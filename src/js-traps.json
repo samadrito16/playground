@@ -1,0 +1,1113 @@
+{
+  "title": "JavaScript traps",
+  "description": "Sixteen JavaScript bugs from production, from a missing await to event loop order and number precision.",
+  "story": "Tapri runs on JavaScript, and Kabir, its senior developer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in JavaScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen JavaScript bugs from production, from a missing await to event loop order and number precision. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Everyday traps",
+      "chapters": [
+        "missing-await",
+        "equality-and-nan",
+        "sort-compare",
+        "floating-point-money",
+        "closures-in-loops",
+        "this-in-callbacks",
+        "shared-objects",
+        "json-loses-types"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Time",
+      "chapters": [
+        "dates-and-time-zones",
+        "foreach-async",
+        "unhandled-rejections",
+        "event-loop-order",
+        "number-precision",
+        "self-triggering-render",
+        "closure-leaks",
+        "regex-backtracking"
+      ]
+    }
+  ],
+  "id": "js-traps",
+  "source": "https://labs.chaicode.com/learn/js-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "missing-await",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "A missing await",
+      "eyebrow": "JavaScript traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "<p>A promise is an object, and in an <code>if</code>, every object counts as true, whatever it will resolve to later:</p>\n<pre><code>const mint = inStock('mint');\nconsole.log(typeof mint, Boolean(mint), !mint);\nconsole.log(Boolean(await mint));</code></pre>\n<pre><code>object true false\nfalse</code></pre>\n<p>So code that forgets the <code>await</code> does not crash, does not warn and prints nothing odd. It takes the wrong branch, quietly, every time. That is why the ticket has no error in it, only a log in the wrong order.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a missing <code>await</code> from its symptoms, make it happen on purpose with a fake that answers on command, fix it, and pin it down with a test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>TAP-311: Orders going out to riders unpaid.</strong> Assigned to you by Kabir. Priority: high. Since: Tuesday's release.</p>\n<p>Ravi, in the ops channel at 6:40 pm: \"Three riders went out today with orders nobody had paid for. 1042 was Imran's, ₹215 of masala chai and bun maska to Indiranagar. The bank declined the UPI payment and the app sent the rider anyway. Before Tuesday this never happened.\"</p>\n<p>The dispatch log for order 1042, with the UPI gateway's lines beside it:</p>\n<pre><code>16:02:11.204  dispatch  order 1042: sent to Imran\n16:02:13.870  upi       order 1042: FAILED, declined by bank</code></pre>\n<p>Kabir: \"Tuesday's release changed one thing in dispatch: <code>isPaid</code> used to read the morning's payment cache, and now it asks the UPI gateway live, so it became <code>async</code>. Look at the times: the rider went out 2.6 seconds before the bank answered. And since Tuesday the log has not held a single order. Reproduce it first, then fix it, then make sure it can never come back. You are in <code>dispatch.js</code>.\"</p>\n<h3>What an async function hands back</h3><p>An <code>async</code> function never hands back its value. It hands back a <strong>promise</strong> of the value, straight away, and the value comes later. Here is a stock check of the same kind, with mint sold out:</p>\n<pre><code>const stock = { getLeft: async (item) =&gt; ({ ginger: 4, mint: 0 })[item] };\n\nasync function inStock(item) {\n  const left = await stock.getLeft(item);\n  return left &gt; 0;\n}\n\nconst answer = inStock('mint');\nconsole.log(answer);\nconsole.log(await answer);</code></pre>\n<pre><code>Promise { &lt;pending&gt; }\nfalse</code></pre>\n<p><code>answer</code> is the promise. Only <code>await answer</code> gives the <code>false</code> inside it.</p>\n<h3>Making it happen on purpose</h3><p>A bug you can only see in production is a bug you cannot fix with confidence. So you <strong>reproduce</strong> it first, on your laptop, every time: you replace the real gateway with a <strong>fake</strong>, a plain object with the same method names that answers whatever you decide. No bank, no network, no waiting.</p>\n<p>A fake can even hold its answer back until you say so. This is how the check makes sure code waits for a slow service before it decides:</p>\n<pre><code>let answer;\nconst stock = {\n  getLeft: (item) =&gt; new Promise((resolve) =&gt; { answer = resolve; }),\n};\n\nasync function reorderIfLow(item) {\n  const left = await stock.getLeft(item);\n  if (left &lt; 5) return 'reordered';\n  return 'enough';\n}\n\nreorderIfLow('ginger').then((r) =&gt; console.log('decided:', r));\nconsole.log('asked the stock service');\nawait Promise.resolve();\nconsole.log('still waiting, nothing decided');\nanswer(4);</code></pre>\n<pre><code>asked the stock service\nstill waiting, nothing decided\ndecided: reordered</code></pre>\n<p>Nothing is decided until the fake answers. Code that decides before that has a missing <code>await</code> somewhere.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. The lab has vitest: <code>it</code> names one test, <code>expect</code> checks a value, and <code>vi.fn</code> makes a fake function that remembers its calls. Here <code>stock.js</code> takes the stock service as its first value, so a test can hand it a fake:</p>\n<pre><code>// stock.js\nexport async function inStock(stock, item) {\n  const left = await stock.getLeft(item);\n  return left &gt; 0;\n}</code></pre>\n<pre><code>// stock.test.js\nimport { it, expect, vi } from 'vitest';\nimport { inStock } from './stock.js';\n\nit('says no when nothing is left', async () =&gt; {\n  const stock = { getLeft: vi.fn(async () =&gt; 0) };\n  expect(await inStock(stock, 'mint')).toBe(false);\n  expect(stock.getLeft).toHaveBeenCalledWith('mint');\n});</code></pre>\n<p>Run from the workspace folder, it passes (output trimmed):</p>\n<pre><code>$ npx vitest run chapters/stock-demo\n ✓ chapters/stock-demo/stock.test.js (1 test) 3ms\n Test Files  1 passed (1)</code></pre>\n<p>Slip a bug into <code>inStock</code> (<code>left &gt;= 0</code>) and the same test stops it (trimmed):</p>\n<pre><code> FAIL  chapters/stock-demo/stock.test.js &gt; says no when nothing is left\nAssertionError: expected true to be false // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix. A test that fails on everything proves nothing, and so does one that only checks one side: code that holds every order would never send an unpaid one out either.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, make an unpaid order go out on purpose, and run it with <code>node repro.js</code> in the case's folder. In <code>dispatch.js</code>, fix the bug. In <code>dispatch.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that holds every order. Then answer Kabir's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: send an unpaid order out on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build a fake UPI gateway, an object whose getPayment(orderId) resolves to { orderId, status: 'FAILED' } for any order, and a fake riders object whose assign(order) resolves to a rider's name. Call dispatchOrder(order, { upi, riders }) from dispatch.js with an order (any id and area) and the two fakes, and resolve to what dispatchOrder resolved to.",
+            "The check runs your reproduce() twice: beside the original dispatch.js it must resolve to 'dispatched' (an unpaid order went out), and beside a fixed dispatch.js it must resolve to 'held'. So it must really call dispatchOrder with a failed payment. No real waiting: the fakes answer straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "dispatch.js: no rider until the bank says yes",
+          "interview": false,
+          "body": [
+            "Fix dispatchOrder(order, { upi, riders }) in dispatch.js. It must wait for the payment's answer before it decides. When the payment's status is SUCCESS, it books a rider with riders.assign(order), exactly once, logs order &lt;id&gt;: sent to &lt;rider&gt; and resolves to 'dispatched'. When the status is FAILED or PENDING, it books no rider, logs order &lt;id&gt;: held, payment not received and resolves to 'held'.",
+            "No rider may be booked, and nothing decided, while the gateway has not answered yet: the check holds the gateway's answer back and looks. Keep isPaid and the two log lines as they are. The check uses its own orders, not 1042, and a fix that holds every order is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "dispatch.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, dispatch.test.js, that would have caught this bug before the release. The check runs your file three times: beside the original dispatch.js, where at least one test must fail; beside the fixed dispatch.js, where every test must pass; and beside a wrong fix that holds every order, paid ones too, where at least one test must fail.",
+            "So test both sides with fake gateways and fake riders, as in your repro: an order whose payment is FAILED resolves to 'held' and gets no rider, and an order whose payment is SUCCESS resolves to 'dispatched'. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: send an unpaid order out on purpose",
+        "dispatch.js: no rider until the bank says yes",
+        "dispatch.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/equality-and-nan",
+          "text": "2. == and NaN"
+        }
+      ],
+      "metaDescription": "A missing await: chapter 1 of JavaScript traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/js-traps/missing-await",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "equality-and-nan",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "== and NaN",
+      "eyebrow": "JavaScript traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell <code>NaN</code> and loose equality from their symptoms, make a bad quantity box happen on purpose, check a number the safe way, and guard it with a test that tries the awkward inputs, not only the easy ones.</p>\n<h3>The ticket</h3><p><strong>TAP-314: Receipts that say ₹NaN, and free bun maska.</strong> Assigned to you by Kabir. Priority: medium. Since: the new quantity box.</p>\n<p>Anjali, in the design channel at 11:15 am: \"A customer sent me a screenshot of her receipt. It says Total: ₹NaN. She had typed 'two' in the quantity box instead of 2. And yesterday someone left the box empty on a bun maska, the kitchen made it, and the receipt charged ₹0 for it. The box is supposed to say Enter a whole number of cups.\"</p>\n<p>The cart log for both orders:</p>\n<pre><code>11:02:47.115  cart  cart 5120: NaN x masala chai\n18:40:09.502  cart  cart 5127: 2 x cutting chai\n18:40:12.881  cart  cart 5127: 0 x bun maska</code></pre>\n<p>Kabir: \"The quantity box went from a number picker to a plain text box last week, so <code>addLine</code> now gets whatever people type, as a string. There is a check in there that is meant to refuse junk, and it has never refused anything. Reproduce it, fix it, then make sure it never comes back. You are in <code>cart.js</code>.\"</p>\n<h3>What Number makes of a text box</h3><p>A text box always gives you a string. <code>Number</code> turns it into a number, and it is more generous than you might think. Here is the kitchen's box for litres of milk delivered:</p>\n<pre><code>for (const typed of ['12', ' 8 ', 'twelve', '', '   ', '2.5'])\n  console.log(JSON.stringify(typed), Number(typed));</code></pre>\n<pre><code>\"12\" 12\n\" 8 \" 8\n\"twelve\" NaN\n\"\" 0\n\"   \" 0\n\"2.5\" 2.5</code></pre>\n<p>Spaces around a number are fine. A word gives <code>NaN</code> (\"not a number\"). And an empty box, or one full of spaces, gives <strong>0</strong>, not an error.</p>\n<h3>NaN equals nothing</h3><p><code>NaN</code> is the one value in JavaScript that is not equal to itself, so no comparison with it is ever true:</p>\n<pre><code>const litres = Number('twelve');\nconsole.log(litres === NaN, litres == NaN, NaN === NaN);\nconsole.log(litres &gt; 0, litres &lt; 0, litres + 5);\nconsole.log(`Milk: ${litres * 60} rupees`);</code></pre>\n<pre><code>false false false\nfalse false NaN\nMilk: NaN rupees</code></pre>\n<p>So a check written as \"is it NaN?\" with <code>===</code> never holds, a check like \"is it below zero?\" lets NaN through too, and NaN spreads through every sum it touches until it lands on a screen. Nothing throws on the way.</p>\n<p>The empty box is the same story told by <code>==</code>. Loose equality turns both sides into numbers first, and the empty string becomes 0:</p>\n<pre><code>console.log('' == 0, '   ' == 0, '0' == 0, '' == '0');\nconsole.log('' === 0, Number('') === 0);</code></pre>\n<pre><code>true true true false\nfalse true</code></pre>\n<p><code>===</code> never converts, which is why it is the one to use. But here the box's text has already gone through <code>Number</code>, so the empty box is a real 0 before any comparison happens.</p>\n<h3>Two isNaN functions</h3><p>There are two, and they disagree. The global <code>isNaN</code> turns its argument into a number first, so the empty box is \"a number\". <code>Number.isNaN</code> is true only for the value NaN itself. <code>Number.isInteger</code> is true only for a whole number, and false for NaN:</p>\n<pre><code>for (const typed of ['twelve', '', '   ', '2.5'])\n  console.log(JSON.stringify(typed), isNaN(typed), Number.isNaN(Number(typed)), Number.isInteger(Number(typed)));</code></pre>\n<pre><code>\"twelve\" true true false\n\"\" false false true\n\"   \" false false true\n\"2.5\" false false false</code></pre>\n<p>Look at the empty box: neither NaN check refuses it, because by then it is 0. Deciding what counts as a quantity is your job, not <code>isNaN</code>'s.</p>\n<h3>A test for a throw</h3><p>New in the guard: checking that a call throws. Wrap the call in an arrow function so vitest can run it and catch the error: <code>expect(() =&gt; receiveMilk('twelve')).toThrow('Enter litres')</code>. A guard for an input check should try the awkward inputs (a word, an empty box, spaces, a decimal, zero) and one good input, or a check that refuses everything would pass it.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, put 'two' in the quantity box on purpose and resolve to the receipt's total, and run it with <code>node repro.js</code> in the case's folder. In <code>cart.js</code>, make <code>addLine</code> refuse anything that is not a whole number of 1 or more. In <code>cart.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that uses the global <code>isNaN</code>. Then answer Kabir's interview question at the bottom of the case.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: put 'two' in the quantity box on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make an empty cart, an object { id, lines: [] } with any id, and add 'two' masala chai to it with addLine(cart, 'masala chai', 'two') from cart.js, the way the quantity box would. Resolve to totalText(cart). If addLine throws, catch the error and resolve to its message instead.",
+            "The check runs your reproduce() twice: beside the original cart.js it must resolve to 'Total: ₹NaN' (the receipt from the ticket), and beside a fixed cart.js it must resolve to 'Enter a whole number of cups', the message the fixed addLine throws. So it must really call addLine with 'two' and catch what it throws. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cart.js: refuse a quantity that is not a number",
+          "interview": false,
+          "body": [
+            "Fix addLine(cart, item, qtyText) in cart.js. qtyText is the text from the quantity box. It must refuse every quantity that is not a whole number of 1 or more by throwing Error('Enter a whole number of cups') and adding no line: 'two', '', '  ', '1.5', '-1' and '0' are all refused. '3' and ' 2 ' are accepted: addLine adds the line { item, qty, amount } with qty as the number 3 or 2 and amount as qty times the item's price, logs cart &lt;id&gt;: &lt;qty&gt; x &lt;item&gt; and returns the line.",
+            "Keep PRICES, totalText, the error's text and the log line as they are. The check uses its own carts and items and tries every quantity above; a fix that refuses words but lets the empty box through is still wrong."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cart.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, cart.test.js, that would have caught this bug. The check runs your file three times: beside the original cart.js, where at least one test must fail; beside the fixed cart.js, where every test must pass; and beside a wrong fix that refuses quantities with the global isNaN, which lets an empty box through as 0, where at least one test must fail.",
+            "So test both sides: 'two' and an empty box are refused with the error 'Enter a whole number of cups', and a real quantity such as '3' or ' 2 ' is added with qty as a number. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: put 'two' in the quantity box on purpose",
+        "cart.js: refuse a quantity that is not a number",
+        "cart.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/missing-await",
+          "text": "1. A missing await"
+        },
+        {
+          "href": "/learn/js-traps/sort-compare",
+          "text": "3. Sort without a compare function"
+        }
+      ],
+      "metaDescription": "== and NaN: chapter 2 of JavaScript traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/js-traps/equality-and-nan",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "sort-compare",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Sort without a compare function",
+      "eyebrow": "JavaScript traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: put masala chai at the bottom on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build the ticket's menu, an array of { name, cups } in this order: masala chai 112, cutting chai 64, bun maska 48, ginger chai 30, parle-g 25 (the names exactly as written here). Call topSellers(menu, 5) from board.js and resolve to the names it gives.",
+            "The check runs your reproduce() twice: beside the original board.js it must resolve to [ 'cutting chai', 'bun maska', 'ginger chai', 'parle-g', 'masala chai' ] (masala chai at the bottom), and beside a fixed board.js it must resolve to [ 'masala chai', 'cutting chai', 'bun maska', 'ginger chai', 'parle-g' ]. So it must really call topSellers with that menu. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "board.js: most cups first, and leave the menu alone",
+          "interview": false,
+          "body": [
+            "Fix topSellers(menu, n) in board.js. menu is an array of { name, cups }. It must return the names of the n items with the most cups, most cups first, and items with the same cups in name order (as localeCompare orders them). When n is more than the menu has, it returns every item's name in that order. The menu it is given must not change in any way: the same items in the same order, because the menu screen shares that array.",
+            "Keep the log line top sellers: &lt;names, comma separated&gt; as it is. The check uses its own menus, with counts such as 1000, 140, 21, 9 and 5, and looks at the menu after each call; a fix that orders the names right but still reorders the menu is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "board.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, board.test.js, that would have caught this bug. The check runs your file three times: beside the original board.js, where at least one test must fail; beside the fixed board.js, where every test must pass; and beside a wrong fix that orders the counts as numbers but still sorts the menu in place, where at least one test must fail.",
+            "So test both things the ticket found: the names come most cups first, on a menu whose counts sort differently as text (100 and 25, say), and the menu you pass in keeps its own order after the call. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: put masala chai at the bottom on purpose",
+        "board.js: most cups first, and leave the menu alone",
+        "board.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/equality-and-nan",
+          "text": "2. == and NaN"
+        },
+        {
+          "href": "/learn/js-traps/floating-point-money",
+          "text": "4. Floating-point money"
+        }
+      ],
+      "metaDescription": "Sort without a compare function: chapter 3 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/sort-compare",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "floating-point-money",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Floating-point money",
+      "eyebrow": "JavaScript traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>JavaScript numbers are binary floating point. A fraction like one tenth has no exact binary form, the same way one third has no exact decimal form (0.3333...). So the number stored is the nearest one there is, and the tiny difference shows when you add:</p>\n<pre><code>console.log(0.1 + 0.2);\nconsole.log(0.1 + 0.2 === 0.3);\nconsole.log(0.7 + 0.1, 1.1 * 3);\nconsole.log((0.1).toFixed(20));</code></pre>\n<pre><code>0.30000000000000004\nfalse\n0.7999999999999999 3.3000000000000003\n0.10000000000000000555</code></pre>\n<p>Rupees with paise are exactly this kind of fraction, and so is a 5% rate. Multiply and add a few of them and the total can land a hair above or below the true amount.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: short-change an exact payment on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build the ticket's cart, an array of lines { item, price, qty }: one bun maska at price 35 and one samosa at price 18. Call isFullyPaid(cart, 5565) from bill.js, where 5565 is what the customer paid in paise (₹55.65, the bill to the paisa), and resolve to what it gives.",
+            "The check runs your reproduce() twice: beside the original bill.js it must resolve to false (an exact payment refused), and beside a fixed bill.js it must resolve to true. So it must really call isFullyPaid with that cart and 5565. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bill.js: count the bill in whole paise",
+          "interview": false,
+          "body": [
+            "Fix billTotal(lines) in bill.js so it counts in whole paise, never in rupees with decimals. Each line's amount is its price in paise (price is in rupees, so 12.5 is 1250 paise) times its qty. Each line's GST is 5% of that amount, rounded to the nearest paisa, a half rounding up (62.5 paise is 63). billTotal returns the sum of every line's amount and GST, a whole number: one bun maska at 35 and one samosa at 18 is 5565, and an empty cart is 0.",
+            "isFullyPaid(lines, paidPaise) must then be true when the customer paid the bill or more, and false when even one paisa is missing. Keep paymentMessage, the 5% GST and the exports as they are. The check uses its own carts, some with prices in paise such as 12.5, 7.5 and 7.35, where rounding each line's GST gives a different bill from rounding the total at the end."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bill.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, bill.test.js, that would have caught this bug. The check runs your file three times: beside the original bill.js, where at least one test must fail; beside the fixed bill.js, where every test must pass; and beside a wrong fix that rounds the float total with toFixed before comparing, where at least one test must fail.",
+            "The wrong fix gets the ticket's cart right, so test two carts: one paid exactly (such as the ticket's) that must count as paid, and one with prices in paise, such as a khari at 12.5 and an osmania biscuit at 7.5, where each line's GST rounds on its own: check its billTotal in whole paise, or that a payment one paisa short is refused. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: short-change an exact payment on purpose",
+        "bill.js: count the bill in whole paise",
+        "bill.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/sort-compare",
+          "text": "3. Sort without a compare function"
+        },
+        {
+          "href": "/learn/js-traps/closures-in-loops",
+          "text": "5. Closures in loops"
+        }
+      ],
+      "metaDescription": "Floating-point money: chapter 4 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/floating-point-money",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "closures-in-loops",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Closures in loops",
+      "eyebrow": "JavaScript traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: crash the rain reminders on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js, with no real waiting. Make two or more riders, each { name, phone }, a fake sms whose send(phone, text) keeps the phone in a list, and a fake schedule(fn, ms) that keeps fn in a list and does not run it. Call scheduleReminders(riders, sms, schedule) from reminders.js. Then run every kept callback yourself, inside a try: if one throws, resolve to the error's message; if none does, resolve to the list of phones messaged.",
+            "The check runs your reproduce() twice: beside the original reminders.js it must resolve to \"Cannot read properties of undefined (reading 'phone')\" (the crash from the ticket), and beside a fixed reminders.js it must resolve to the list of phones messaged, two or more, every one different. So it must really run the callbacks scheduleReminders handed your schedule. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "reminders.js: every rider gets their own reminder",
+          "interview": false,
+          "body": [
+            "Fix scheduleReminders(riders, sms, schedule) in reminders.js. For the rider at index k it must schedule one callback k minutes from now (k * 60000 ms: the first at 0, the next at 60000, and so on). When a callback runs, it sends exactly one SMS to that rider's own phone with reminderText(that rider's name), and logs reminder sent to &lt;name&gt;. Nothing is sent before its callback runs. schedule defaults to setTimeout.",
+            "Keep reminderText, the gap and the log line as they are. The check passes its own schedule, keeps the callbacks and runs them later, last first, and also tries the default setTimeout with fake timers. A fix that skips the missing rider, or sends every rider the last rider's message, is as wrong as the crash."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "reminders.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, reminders.test.js, that would have caught this bug. The check runs your file three times: beside the original reminders.js, where at least one test must fail; beside the fixed reminders.js, where every test must pass; and beside a wrong fix that sends every rider the last rider's message (no crash), where at least one test must fail.",
+            "So schedule reminders for two or more riders with a fake schedule that keeps the callbacks, run them after the call, as in your repro, and check that each rider's own phone got reminderText with their own name. Checking only that nothing throws, or that one SMS per rider went, misses the wrong fix. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: crash the rain reminders on purpose",
+        "reminders.js: every rider gets their own reminder",
+        "reminders.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/floating-point-money",
+          "text": "4. Floating-point money"
+        },
+        {
+          "href": "/learn/js-traps/this-in-callbacks",
+          "text": "6. this in callbacks"
+        }
+      ],
+      "metaDescription": "Closures in loops: chapter 5 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/closures-in-loops",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "this-in-callbacks",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "this in callbacks",
+      "eyebrow": "JavaScript traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: make the kitchen screen's tick fail on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js, with no real waiting. Make a KitchenQueue from kitchen.js for an outlet (any name) and add two orders, each { id }. Start it with a fake schedule(fn, ms) that keeps fn and does not run it (it may return any handle). Then call the kept function once yourself, on its own with nothing in front of it, the way setInterval does, inside a try. If it throws, resolve to the error's message; if not, resolve to { queue, ready }: the ids of the orders still in the queue and of the ready ones.",
+            "The check runs your reproduce() twice: beside the original kitchen.js it must resolve to \"Cannot read properties of undefined (reading 'queue')\" (the error from the ticket), and beside a fixed kitchen.js it must resolve to { queue, ready } with one id in ready and at least one still in the queue. So it must really call the function start handed your schedule. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "kitchen.js: keep each queue's this when the screen ticks",
+          "interview": false,
+          "body": [
+            "Fix KitchenQueue in kitchen.js so that once start(schedule) has run, every call of the function it handed schedule (every 5000 ms) is a tick of that same queue: it moves the first order in this queue's own queue to its own ready list and logs &lt;outlet&gt;: order &lt;id&gt; ready, and does nothing when the queue is empty. Two queues started at once never mix: each tick works on its own queue's orders. stop() stops the ticks. schedule defaults to setInterval, and stop's cancel to clearInterval.",
+            "Keep add, stop, tick and the log line as they are. The check passes its own schedule, keeps the function and calls it on its own, as setInterval does, with two queues at once, and also tries the real setInterval with fake timers. A fix that keeps the queue in a variable outside the class works for one queue, not for two."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "kitchen.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, kitchen.test.js, that would have caught this bug. The check runs your file three times: beside the original kitchen.js, where at least one test must fail; beside the fixed kitchen.js, where every test must pass; and beside a wrong fix that keeps the queue in one variable for the whole module (so every tick works on the queue started last), where at least one test must fail.",
+            "So start two queues, each with its own orders and its own fake schedule, call each kept function on its own, as in your repro, and check that each queue's first order, and only that queue's, is ready. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: make the kitchen screen's tick fail on purpose",
+        "kitchen.js: keep each queue's this when the screen ticks",
+        "kitchen.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/closures-in-loops",
+          "text": "5. Closures in loops"
+        },
+        {
+          "href": "/learn/js-traps/shared-objects",
+          "text": "7. Mutating shared objects"
+        }
+      ],
+      "metaDescription": "this in callbacks: chapter 6 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/this-in-callbacks",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "shared-objects",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Mutating shared objects",
+      "eyebrow": "JavaScript traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>push</code> on a shared array is a perfectly good <code>push</code>. Nothing throws, nothing warns, and the first order looks right. Only the next one is wrong, and the change lasts as long as the module does: in a server, until it restarts.</p>\n<p>Freezing the default does not stop it, because <code>Object.freeze</code> is shallow too: it stops new top-level properties, not changes inside the arrays the object holds.</p>\n<pre><code>const KIT = Object.freeze({ bag: 'thermal', items: ['raincoat'] });\nKIT.items.push('torch');\nconsole.log(KIT.items);\nconsole.log(Object.isFrozen(KIT), Object.isFrozen(KIT.items));</code></pre>\n<pre><code>[ 'raincoat', 'torch' ]\ntrue false</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: make one customer's ginger reach the next order",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a new order with newOrder from orders.js (any item), add the extra 'ginger' to it with addExtra(order, 'ginger'), then make a second new order and resolve to the second order's extras array.",
+            "The check runs your reproduce() twice, each time with a freshly loaded orders.js: beside the original orders.js it must resolve to [ 'ginger' ] (the ginger reached an order that never asked for it), and beside a fixed orders.js it must resolve to []. So it must really make two orders and add ginger to the first. Nothing to wait for: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "orders.js: every order gets its own extras",
+          "interview": false,
+          "body": [
+            "Fix newOrder(item) in orders.js so each new order is a copy of DEFAULT_ORDER that shares nothing with DEFAULT_ORDER or with any other order. Adding an extra to one order with addExtra changes no other order and not DEFAULT_ORDER. Changing a nested value of one order, such as its cup's kind or lid, changes no other order and not DEFAULT_ORDER. After any number of orders, DEFAULT_ORDER is exactly as it was: item 'masala chai', size 'regular', sugar 'normal', extras [] and cup { kind: 'kulhad', lid: false }.",
+            "Keep everything else as it is: DEFAULT_ORDER's values, the item passed in, ids that go up by one, addExtra, and the two log lines (order &lt;id&gt;: new &lt;item&gt;, extras: &lt;extras or none&gt;, and order &lt;id&gt;: added &lt;extra&gt;). The check uses its own extras and changes an order's cup, and a fix that freezes DEFAULT_ORDER still lets the shared extras change."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "orders.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, orders.test.js, that would have caught this bug before it reached customers. The check runs your file three times: beside the original orders.js, where at least one test must fail; beside the fixed orders.js, where every test must pass; and beside a wrong fix that freezes DEFAULT_ORDER but still shares its extras array, where at least one test must fail.",
+            "So test what the customers saw: add an extra to one order, make a later order, and expect the later order's extras to be empty, and the first order to keep its own extra. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: make one customer's ginger reach the next order",
+        "orders.js: every order gets its own extras",
+        "orders.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/this-in-callbacks",
+          "text": "6. this in callbacks"
+        },
+        {
+          "href": "/learn/js-traps/json-loses-types",
+          "text": "8. JSON losing types"
+        }
+      ],
+      "metaDescription": "Mutating shared objects: chapter 7 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/shared-objects",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "json-loses-types",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "JSON losing types",
+      "eyebrow": "JavaScript traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Saving worked. Loading worked. The string even prints like a Date. The crash comes much later, in other code, when something calls a Date method on a string. And <code>structuredClone</code> is no way out here: it keeps Dates and BigInts, but it gives back an object, not text, so it cannot go into a column, a file or a request.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: lose a Date on the way through history",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build an order whose placedAt is a Date (give it an id, items and a note too, but no BigInt points, so today's saveOrder does not throw). Save it with saveOrder from history.js, load the text back with loadOrder, and resolve to typeof the loaded order's placedAt.",
+            "The check runs your reproduce() twice: beside the original history.js it must resolve to 'string' (the Date came back as text), and beside a fixed history.js it must resolve to 'object' (a Date). So it must really save and load an order with a Date. Nothing to wait for: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "history.js: an order comes back as it was saved",
+          "interview": false,
+          "body": [
+            "Fix saveOrder(order) and loadOrder(text) in history.js so that loadOrder(saveOrder(order)) gives the order back: every Date, nested ones too, comes back a Date at the same time; every BigInt comes back the same BigInt, however large; null comes back null; strings, numbers, arrays and plain objects come back as they were.",
+            "saveOrder must still give plain JSON text that JSON.parse can read on its own: write a Date as { \"$date\": \"&lt;its toISOString()&gt;\" } and a BigInt as { \"$bigint\": \"&lt;its digits&gt;\" }, and have loadOrder turn exactly those two shapes back. A string that only looks like a date, such as a customer's note '2026-10-24', must come back a string. Keep daysSince as it is. The check uses its own order, with a Date nested inside another object and a BigInt far past what a number can hold."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "history.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, history.test.js, that would have caught this bug before it shipped. The check runs your file three times: beside the original history.js, where at least one test must fail; beside the fixed history.js, where every test must pass; and beside a wrong fix that turns every string that looks like a date into a Date, where at least one test must fail.",
+            "So test a round trip, saveOrder then loadOrder, of an order with a Date, a BigInt and a note that looks like a date: the Date comes back a Date at the same time, the BigInt the same BigInt, and the note '2026-10-24' a string. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: lose a Date on the way through history",
+        "history.js: an order comes back as it was saved",
+        "history.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/shared-objects",
+          "text": "7. Mutating shared objects"
+        },
+        {
+          "href": "/learn/js-traps/dates-and-time-zones",
+          "text": "9. Dates and time zones"
+        }
+      ],
+      "metaDescription": "JSON losing types: chapter 8 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/json-loses-types",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "dates-and-time-zones",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Dates and time zones",
+      "eyebrow": "JavaScript traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Most of the day, the UTC date and India's date are the same, so the report is right from 5:30 am to midnight. On a laptop set to India time, <code>getHours</code> gives India's hour, so the badge works where it was written and tested. Nothing throws: the code gives a real date and a real hour, just for the wrong place.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: put a midnight order in the wrong day",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make the Date of an order placed at 12:30 am IST on 24 October 2026 (that instant is 7:00 pm UTC on the 23rd, 2026-10-23T19:00:00Z), call businessDay from sales.js with it, and resolve to what businessDay gives.",
+            "The check runs your reproduce() twice, on a machine in UTC like the servers: beside the original sales.js it must resolve to '2026-10-23' (the order lands in the day before), and beside a fixed sales.js it must resolve to '2026-10-24'. So it must really call businessDay with that instant. No real clock: make the instant from a string with its zone in it. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sales.js: India's day and India's hours, on any machine",
+          "interview": false,
+          "body": [
+            "Fix businessDay(date) and isOpen(date) in sales.js so they give India time, whatever zone the machine runs in. businessDay gives the date in IST as 'YYYY-MM-DD': an order at 12:30 am IST on 24 October 2026 belongs to '2026-10-24', one at 11:59 pm IST on the 23rd to '2026-10-23'. isOpen gives true from 6:00 am IST up to, but not including, 11:00 pm IST, and false at other times.",
+            "The check tries instants around midnight, 5:30 am, 6 am and 11 pm IST and across a new year, on a machine whose zone it sets to UTC, Asia/Kolkata and America/New_York in turn: every zone must give the same answers. Neither function may change the Date it is given. Keep stampOrder and its log line as they are. A fix that adds 5.5 hours and then reads the machine's own date and hour is right in one zone only."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sales.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, sales.test.js, that would have caught this bug before it shipped. The check runs your file three times, on a machine in UTC: beside the original sales.js, where at least one test must fail; beside the fixed sales.js, where every test must pass; and beside a wrong fix that adds 5.5 hours and then reads the machine's own date and hour, where at least one test must fail.",
+            "That wrong fix gives the right answers in UTC, so your test must set the zone itself: run the same expectations with process.env.TZ set to 'UTC' and to 'Asia/Kolkata', and put it back afterwards. Test businessDay just after midnight IST and in the evening, and isOpen at 6 am and 11 pm IST. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: put a midnight order in the wrong day",
+        "sales.js: India's day and India's hours, on any machine",
+        "sales.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/json-loses-types",
+          "text": "8. JSON losing types"
+        },
+        {
+          "href": "/learn/js-traps/foreach-async",
+          "text": "10. forEach with async"
+        }
+      ],
+      "metaDescription": "Dates and time zones: chapter 9 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/dates-and-time-zones",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "foreach-async",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "forEach with async",
+      "eyebrow": "JavaScript traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every send still happens, so the messages arrive and the log looks busy. A <code>try</code> around the <code>forEach</code> finishes the moment <code>forEach</code> returns, long before a send fails, so it never catches anything. The rejection is left with nobody handling it (case 11 is about where that goes).</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: a summary that comes before the messages",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make three riders, each { name, phone }, and a fake sms object whose send(phone, text) is an async function that resolves straight away. Call notifyAll(riders, sms) from notify.js, wait for it, and resolve to the sent count in the summary it resolved to.",
+            "The check runs your reproduce() twice: beside the original notify.js it must resolve to 0 (the summary was made before any send had answered), and beside a fixed notify.js it must resolve to 3. So it must really call notifyAll with three riders whose sends succeed. No real waiting: the fake answers straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "notify.js: one SMS at a time, and a true summary",
+          "interview": false,
+          "body": [
+            "Fix notifyAll(riders, sms) in notify.js so it sends one SMS at a time, in the riders' order, each only after the one before has answered. A send that resolves counts as sent and logs sms to &lt;name&gt;: sent. A send that rejects counts as failed, logs sms failed: &lt;the error's message&gt;, and the next rider still gets theirs. After the last answer, notifyAll logs all riders notified: &lt;sent&gt; sent, &lt;failed&gt; failed and resolves to { sent, failed }. It never rejects because an SMS failed, and with no riders it resolves to { sent: 0, failed: 0 }.",
+            "The check holds every answer back and looks: until the first rider's send answers, no other send may start and nothing may be logged or resolved. Keep shiftText and the three log lines as they are. A fix that sends to every rider at once is as wrong as the bug: the gateway takes one message at a time."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "notify.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, notify.test.js, that would have caught this bug before it shipped. The check runs your file three times: beside the original notify.js, where at least one test must fail; beside the fixed notify.js, where every test must pass; and beside a wrong fix that sends to every rider at once with Promise.all, where at least one test must fail.",
+            "So hold the gateway's answers back with a fake send that hands back a promise you settle yourself: start notifyAll, check that only the first send has started and notifyAll has not resolved, answer it, check the second starts, and after the last answer check what notifyAll resolves to. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: a summary that comes before the messages",
+        "notify.js: one SMS at a time, and a true summary",
+        "notify.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/dates-and-time-zones",
+          "text": "9. Dates and time zones"
+        },
+        {
+          "href": "/learn/js-traps/unhandled-rejections",
+          "text": "11. Unhandled promise rejections"
+        }
+      ],
+      "metaDescription": "forEach with async: chapter 10 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/foreach-async",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "unhandled-rejections",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Unhandled promise rejections",
+      "eyebrow": "JavaScript traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: leave a failed receipt unhandled",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build a fake db whose save(order) resolves to an order id, a fake sms whose send(phone, text) rejects with new Error('SMS gateway timeout'), and a log object with info(text) and error(text) functions. Call placeOrder(order, { db, sms, log }) from checkout.js with an order ({ phone, total }) and the fakes, and resolve to the id placeOrder resolved to.",
+            "The check runs your reproduce() twice, each time in a separate node process that records every promise rejection nobody handled: beside the original checkout.js there must be one with the message 'SMS gateway timeout', and beside a fixed checkout.js there must be none, and reproduce() must resolve to the same id both times. So it must really call placeOrder with a gateway that fails, and leave no rejection of its own. No real waiting: the fakes answer straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "checkout.js: a failed receipt never takes the server down",
+          "interview": false,
+          "body": [
+            "Fix placeOrder(order, { db, sms, log }) in checkout.js so a failed receipt is handled and logged, and checkout still does not wait for the SMS. When the SMS gateway rejects, placeOrder still resolves to the id db.save gave, log.error is called once with exactly order &lt;id&gt;: receipt not sent, &lt;the error's message&gt;, and no rejection is left unhandled. When the gateway is slow, placeOrder resolves to the id before the SMS has answered. When it works, the receipt goes to order.phone with sendReceipt's text, and nothing goes to log.error.",
+            "The check runs the failing gateway in a separate node process that records rejections nobody handled, and holds a slow gateway's answer back. Keep sendReceipt, its text and the log.info line as they are. Awaiting the receipt hides the crash, but then checkout fails whenever the SMS gateway does, and waits for it when it is slow; a global unhandledRejection listener does not handle this promise either."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "checkout.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, checkout.test.js, that would have caught this bug before the rush. The check runs your file three times: beside the original checkout.js, where at least one test must fail; beside the fixed checkout.js, where every test must pass; and beside a wrong fix that awaits the receipt, where at least one test must fail.",
+            "vitest reports a rejection nobody handled, but it does not count it as a failed test, so your test must fail through an expect: with an SMS gateway that rejects, expect placeOrder to resolve to the order id, and expect log.error to have been called with the receipt line, after letting the receipt's promise settle. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: leave a failed receipt unhandled",
+        "checkout.js: a failed receipt never takes the server down",
+        "checkout.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/foreach-async",
+          "text": "10. forEach with async"
+        },
+        {
+          "href": "/learn/js-traps/event-loop-order",
+          "text": "12. The event loop order"
+        }
+      ],
+      "metaDescription": "Unhandled promise rejections: chapter 11 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/unhandled-rejections",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "event-loop-order",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The event loop order",
+      "eyebrow": "JavaScript traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Here is a loyalty banner of the same kind: one update on a timer, a later one on a promise.</p>\n<pre><code>const points = { get: async (phone) =&gt; 120 };\n\nfunction showPoints(phone, show) {\n  setTimeout(() =&gt; show('loading points...'), 0);\n  points.get(phone).then((n) =&gt; show(`${n} points`));\n}\n\nshowPoints('98450 12345', (text) =&gt; console.log('banner:', text));</code></pre>\n<pre><code>banner: 120 points\nbanner: loading points...</code></pre>\n<p>The points service answered at once, so its promise callback is a microtask and jumps the queue: the older text is drawn last. With a service that takes 300 ms to answer, the same code prints the two lines the right way round. It is correct only while the other side is slow, and nothing warns you the day it gets fast.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: make the status flip back on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build a fake kitchen, an object whose accept(order) resolves to true at once (an async function that just returns), and a render function that pushes each status it is given into a list. Call trackOrder(order, { kitchen, render }) from status.js with an order (any id) and the two fakes, wait until the screen's timers and promise callbacks have all run, and resolve to the list.",
+            "The check runs your reproduce() twice: beside the original status.js it must resolve to [ 'preparing', 'placed' ] (the older status drawn last), and beside a fixed status.js to [ 'placed', 'preparing' ]. So it must really call trackOrder and wait. No real waiting: a timer of your own of 0 ms, set after trackOrder's, is enough, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "status.js: statuses in the order they happened",
+          "interview": false,
+          "body": [
+            "Fix trackOrder(order, { kitchen, render }) in status.js so the customer sees the statuses in the order they happened: render is called with 'placed' first, as soon as the order is tracked, and then with 'preparing', once kitchen.accept(order) has resolved. Each status is drawn once, and the log line order &lt;id&gt;: screen shows &lt;status&gt; is printed for each, as it is today.",
+            "The order must be right whether the kitchen answers at once, answers later, or answers after a 0 ms timer of its own: the check runs all three with vitest's fake timers, and holds the kitchen's answer back to see that 'placed' is already on screen before the kitchen answers. The check uses its own orders, not 3120, and a fix that never shows 'placed' is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "status.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, status.test.js, that would have caught this bug before the kitchen got fast. The check runs your file three times: beside the original status.js, where at least one test must fail; beside the fixed status.js, where every test must pass; and beside a wrong fix that keeps the timer and skips 'placed' once 'preparing' is on screen, where at least one test must fail.",
+            "So check the whole list of statuses drawn, in order: with a kitchen that answers at once it must be [ 'placed', 'preparing' ]. Holding the kitchen's answer back and checking that 'placed' is already drawn makes a stronger guard. Use fake timers, with no real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: make the status flip back on purpose",
+        "status.js: statuses in the order they happened",
+        "status.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/unhandled-rejections",
+          "text": "11. Unhandled promise rejections"
+        },
+        {
+          "href": "/learn/js-traps/number-precision",
+          "text": "13. Number precision past 2^53"
+        }
+      ],
+      "metaDescription": "The event loop order: chapter 12 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/event-loop-order",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "number-precision",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Number precision past 2^53",
+      "eyebrow": "JavaScript traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>JSON.parse</code> turns digits into a number as it reads them, and rounding is not an error. Here is a loyalty card number, 19 digits:</p>\n<pre><code>const text = '{\"card\":4000123412341234567,\"name\":\"Imran\"}';\nconst { card } = JSON.parse(text);\nconsole.log(card);\nconsole.log(String(card), BigInt(card));</code></pre>\n<pre><code>4000123412341234700\n4000123412341234700 4000123412341234688n</code></pre>\n<p>The digits are gone the moment the text is parsed. <code>String</code> prints the shortest digits that round to the same number, and <code>BigInt</code> gives that number's exact value: neither can bring back digits the number never held. A BigInt cannot come straight out of JSON either (case 8): JSON has only one kind of number.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: give order 9007199254740993 the wrong id on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build the JSON text the partner sends, with one order whose id is 9007199254740993, written as digits in the text (a JSON number, not a string), for example {\"orders\":[{\"id\":9007199254740993,\"outlet\":\"Indiranagar\",\"total\":105}]}. Call parseOrders(body) from partner.js with it, and resolve to the id of the order it gives back.",
+            "The check runs your reproduce() twice: beside the original partner.js it must resolve to '9007199254740992' (someone else's order), and beside a fixed partner.js to '9007199254740993'. So it must really call parseOrders with that id. Write the id inside the text: as a number in your own code it would be rounded before parseOrders saw it. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "partner.js: every id arrives with every digit",
+          "interview": false,
+          "body": [
+            "Fix parseOrders(body) in partner.js so every order's id is kept exactly, digit for digit, as a string: an id of 9007199254740993 in the JSON becomes '9007199254740993', and a small id like 81234 becomes '81234'. Every other field stays as it came: totals, quantities and prices stay numbers, strings stay strings, true and null stay true and null. Keep the log line partner order &lt;id&gt;: &lt;outlet&gt;, ₹&lt;total&gt;, one per order, as it is.",
+            "The check uses its own JSON, with ids of up to 19 digits, two neighbouring ids above 2^53, and spaces and new lines in the text. Turning the id into a string or a BigInt after JSON.parse is too late: the number is rounded while it is parsed."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "partner.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, partner.test.js, that would have caught this bug before the partner went live. The check runs your file three times: beside the original partner.js, where at least one test must fail; beside the fixed partner.js, where every test must pass; and beside a wrong fix that turns the id into a BigInt after JSON.parse, where at least one test must fail.",
+            "So parse JSON text with an id that is not a safe integer (above 9007199254740991, such as 9007199254740993) and expect every digit back as a string. Write the ids inside the JSON text: a number literal that big in the test file is rounded too. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: give order 9007199254740993 the wrong id on purpose",
+        "partner.js: every id arrives with every digit",
+        "partner.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/event-loop-order",
+          "text": "12. The event loop order"
+        },
+        {
+          "href": "/learn/js-traps/self-triggering-render",
+          "text": "14. An infinite re-render"
+        }
+      ],
+      "metaDescription": "Number precision past 2^53: chapter 13 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/number-precision",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "self-triggering-render",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "An infinite re-render",
+      "eyebrow": "JavaScript traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Now add a second subscriber that keeps the same numbers as an object instead of a string, and change the trips again:</p>\n<pre><code>subscribers.push((s) =&gt; {\n  set({ card: { rider: s.rider, trips: s.trips } });\n});\ntry {\n  set({ trips: 5 });\n} catch (error) {\n  console.log(error.name + ':', error.message);\n}</code></pre>\n<pre><code>RangeError: Maximum call stack size exceeded</code></pre>\n<p><code>===</code> compares objects by identity, not by what is inside:</p>\n<pre><code>console.log('4 trips' === '4 trips');\nconsole.log({ trips: 4 } === { trips: 4 });</code></pre>\n<pre><code>true\nfalse</code></pre>\n<p>A fresh object is a change every time, so each call starts another, inside the last, until the call stack is full. Nothing is wrong with the store: the subscriber writes state while it is drawing.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: freeze the cart badge on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a store with createStore from cart-badge.js holding a cart with one item, for example { items: [{ name: 'masala chai', price: 40 }] }, and mount the badge on it with mountBadge(store, draw), where draw counts its calls. Then add a second item the way the Add button does, with the store's set and a new items list. If that throws, resolve to the error's name; if it does not, resolve to how many times draw ran for the added item (not counting the draw when the badge was mounted).",
+            "The check runs your reproduce() twice: beside the original cart-badge.js it must resolve to 'RangeError' (the badge drew itself until the stack ran out), and beside a fixed cart-badge.js to 1. So it must really mount the badge and add an item. Catch the error inside reproduce(); it must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cart-badge.js: one draw for each change",
+          "interview": false,
+          "body": [
+            "Fix mountBadge(store, draw) in cart-badge.js so the badge draws once for each real change. When it is mounted, it draws once, with the label '&lt;count&gt; in cart, ₹&lt;total&gt;' from cartSummary. When an item is added or taken out with the store's set, it draws once, with the new label. When set changes nothing (the same items list again), it does not draw at all. A later change still draws again.",
+            "Keep createStore and cartSummary as they are: other pages use them, and the checkout page calls cartSummary itself. The check uses its own carts and counts the draws: a fix that stops the loop but draws twice per change, or never draws again after the first time, is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cart-badge.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, cart-badge.test.js, that would have caught this bug before Wednesday's release. The check runs your file three times: beside the original cart-badge.js, where at least one test must fail; beside the fixed cart-badge.js, where every test must pass; and beside a wrong fix that draws the badge once and never again, where at least one test must fail.",
+            "So mount the badge on a store, add an item and expect one draw with the new label, then add a second item and expect a second draw with its label. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: freeze the cart badge on purpose",
+        "cart-badge.js: one draw for each change",
+        "cart-badge.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/number-precision",
+          "text": "13. Number precision past 2^53"
+        },
+        {
+          "href": "/learn/js-traps/closure-leaks",
+          "text": "15. Memory leaks from closures"
+        }
+      ],
+      "metaDescription": "An infinite re-render: chapter 14 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/self-triggering-render",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "closure-leaks",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Memory leaks from closures",
+      "eyebrow": "JavaScript traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A flag that says \"closed\" makes a page look closed: it stops sending, and every test of what the page receives passes. The listener and everything it holds are still there. Node's only hint is this warning, printed once, when an emitter gets its eleventh listener for one event (trimmed):</p>\n<pre><code>for (let screen = 1; screen &lt;= 11; screen += 1) {\n  menu.on('price', (item) =&gt; {});\n}</code></pre>\n<pre><code>(node:6423) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 price listeners added to [EventEmitter]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit</code></pre>\n<p><code>setMaxListeners</code> raises the limit and hides the warning. It does not remove a single listener.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: count the listeners nobody removed",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a bus with new EventEmitter() (imported from node:events), then 100 times open a tracking page with openTracking(bus, orderId, send) from tracking.js, with any order id and a send that does nothing, and close it straight away with the close() it returns. Resolve to bus.listenerCount('status'), how many 'status' listeners the bus still has.",
+            "The check runs your reproduce() twice: beside the original tracking.js it must resolve to 100 (every closed page is still on the bus), and beside a fixed tracking.js to 0. So it must really open and close 100 pages. Count, do not measure memory. Node prints a MaxListenersExceededWarning when you run it: that is the ticket's warning. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tracking.js: a closed page lets go",
+          "interview": false,
+          "body": [
+            "Fix openTracking(bus, orderId, send) in tracking.js so close() really stops the tracking: after close(), the page's own listener is off the bus and the page gets no more updates. Other pages keep getting their own updates, even a second page for the same order, and any other 'status' listener on the bus (the kitchen screen's) stays where it is. Calling close() twice is harmless. An open page still gets send(status) for its own order only.",
+            "So after 100 pages are opened and closed, the bus has as many 'status' listeners as before they were opened. The check counts listeners with listenerCount and uses its own bus and orders. A fix that removes every listener on the bus, or only hides the warning with setMaxListeners, is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tracking.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, tracking.test.js, that would have caught this leak before it reached the server. The check runs your file three times: beside the original tracking.js, where at least one test must fail; beside the fixed tracking.js, where every test must pass; and beside a wrong fix whose close() removes every 'status' listener on the bus, where at least one test must fail.",
+            "So open two pages on one bus and close one: the bus must have one 'status' listener left, the closed page must get no update, and the open page must still get its own when you emit one. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: count the listeners nobody removed",
+        "tracking.js: a closed page lets go",
+        "tracking.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/self-triggering-render",
+          "text": "14. An infinite re-render"
+        },
+        {
+          "href": "/learn/js-traps/regex-backtracking",
+          "text": "16. Regex catastrophic backtracking"
+        }
+      ],
+      "metaDescription": "Memory leaks from closures: chapter 15 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/closure-leaks",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "regex-backtracking",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Regex catastrophic backtracking",
+      "eyebrow": "JavaScript traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A regular expression runs synchronously: until it answers, nothing else in the process runs, not a timer, not a request. Here a 10 ms timer waits for one name check:</p>\n<pre><code>const started = performance.now();\nsetTimeout(() =&gt; {\n  console.log('timer due at 10 ms ran at', Math.round(performance.now() - started), 'ms');\n}, 10);\n/^([A-Za-z]+\\s?)+$/.test('a'.repeat(24) + '!');</code></pre>\n<pre><code>timer due at 10 ms ran at 587 ms</code></pre>\n<p>Node serves every customer from one event loop, so one slow check stops all of them. A valid code is quick: the first way to match succeeds. Only a code that fails late is slow, which is why every test of good coupons passed.</p>\n<p>The cure is a pattern where every text can match in <strong>one way only</strong>: each repeated part must start with something the part before it cannot match. There is no library to install (the lab has none), and V8's linear-time engine needs a flag the lab does not set.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: freeze checkout with one coupon on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Call isValidCoupon(code) from coupon.js with a code of 33 capital letters and digits followed by one ! (34 characters, like the ticket's), and resolve to what it returns. Call it directly, not through deadline.js.",
+            "The check runs your reproduce() twice, each time in a separate node process with a deadline: beside the original coupon.js it must still be running after 2 seconds (checkout frozen), and beside a fixed coupon.js it must resolve to false. So it must really call isValidCoupon with a long code that fails late. Beside today's coupon.js, node repro.js does not finish for minutes: that is the bug, so press Ctrl+C."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "coupon.js: a pattern that cannot hang",
+          "interview": false,
+          "body": [
+            "Fix isValidCoupon(code) in coupon.js so it answers at once for any code, while accepting and refusing exactly the same codes as before. Valid: groups of capital letters and digits joined by single dashes, like CHAI40 or MONSOON-2026-FOR-TWO. Refused: anything else, such as lower case, spaces, a dash at the start or the end, two dashes together, any other character, or an empty code. There is no length limit: long festival codes are valid. Keep the log line coupon &lt;code&gt;: valid or refused, one per code, as it is.",
+            "The check uses its own codes, and runs long codes that fail late (up to 46 characters) in a separate process with a 4-second deadline. A length limit alone is not a fix: the old pattern hangs on 34 characters, and a long valid code must still be accepted."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "coupon.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, coupon.test.js, that would have caught this bug before the coupon went out. The check runs your file three times: beside the original coupon.js, where at least one test must fail; beside the fixed coupon.js, where every test must pass; and beside a wrong fix that only refuses codes over 40 characters, where at least one test must fail.",
+            "So run isValidCoupon through runWithDeadline from deadline.js with a bad code shorter than 40 characters (about 34), and a deadline of a second or two (1500 ms is plenty), and expect { timedOut: false, value: false }; also check that a good code is still accepted. Never call isValidCoupon directly with a bad code in the test: a stuck test cannot be stopped, and the check stops the whole run after 20 seconds. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: freeze checkout with one coupon on purpose",
+        "coupon.js: a pattern that cannot hang",
+        "coupon.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-traps/closure-leaks",
+          "text": "15. Memory leaks from closures"
+        }
+      ],
+      "metaDescription": "Regex catastrophic backtracking: chapter 16 of JavaScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-traps/regex-backtracking",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:11:41.861Z"
+}

@@ -1,0 +1,1579 @@
+{
+  "title": "Build a voice agent",
+  "description": "Build a phone voice agent in Python: audio and phone codecs, streaming speech to text and back with asyncio, end of turn, barge-in, tools during a call, Hindi and English, latency and privacy.",
+  "story": "Kickstart services scooters at the door in Nagpur, and its phone line gets 600 calls a day in Hindi, English and Hinglish. You build Bolo, its voice agent, and measure every call: who it understood, how long callers waited and who it cut off.",
+  "summary": "21 chapters and 75 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build a phone voice agent in Python: audio and phone codecs, streaming speech to text and back with asyncio, end of turn, barge-in, tools during a call, Hindi and English, latency and privacy. 21 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Work with real phone audio: PCM, frames, mu-law, resampling and voice activity",
+    "Stream speech to text, the model and text to speech, with end of turn and barge-in",
+    "Handle tools, languages, numbers and mishearings, then measure latency and protect recordings"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Sound and the pipeline",
+      "chapters": [
+        "the-first-call",
+        "sound-as-numbers",
+        "phone-audio",
+        "the-latency-budget",
+        "streaming-speech-to-text",
+        "voice-activity-detection",
+        "end-of-turn"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Real time",
+      "chapters": [
+        "streaming-the-reply",
+        "streaming-speech",
+        "barge-in",
+        "what-was-heard",
+        "turn-taking-and-silence",
+        "tools-during-a-call",
+        "hindi-english-hinglish"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Production",
+      "chapters": [
+        "numbers-dates-and-names",
+        "mishearings",
+        "the-call-server",
+        "measuring-latency",
+        "recordings-and-privacy",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "voice-agent-python",
+  "source": "https://labs.chaicode.com/learn/voice-agent-python",
+  "chapterCount": 21,
+  "taskCount": 75,
+  "chapters": [
+    {
+      "slug": "the-first-call",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "Meet Kickstart, and Bolo's first call",
+      "eyebrow": "Build a voice agent · Chapter 1 of 21",
+      "lead": "By the end of this chapter you can say what a voice agent is and what happens inside one during a call, take a call and look at the sound as it arrives, build the simplest agent that answers a whole call, read the call the way the caller lived it, and say where every second of waiting went. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a voice agent is and what happens inside one during a call, take a call and look at the sound as it arrives, build the simplest agent that answers a whole call, read the call the way the caller lived it, and say where every second of waiting went. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Kickstart</strong>, in Nagpur, services scooters and motorbikes at your door: a mechanic picks the bike up in the morning, services it, and brings it back by evening. Most customers book on the phone, and the phone line gets about 600 calls a day: what does a service cost, do you come on Sunday, move my service to Friday, is my Activa ready. Callers speak Hindi, English, and mostly both in one sentence.</p>\n<p><strong>Kavita</strong> runs the call desk with one colleague. At nine in the morning half the calls ring out. <strong>Rashmi</strong>, Kickstart's founder, wants a voice agent on the line that answers every call, in the caller's own language, and books, moves and cancels services the way Kavita does. <strong>Imran</strong>, the voice engineer, will build it with you, and he has named it <strong>Bolo</strong>.</p>\n<p>Voice agents like this are answering phones across India right now: for banks, clinics, delivery apps and service companies. They are built from three services and a loop that runs in real time. <strong>Tejas</strong>, who looks after Kickstart's bookings and its data, has one condition: an agent that moves a booking must move the right one. Kavita has another: \"Callers hang up after a few seconds of silence. They pause to find a number. They talk while you talk. Bolo has to handle people, not sentences.\"</p>\n<p>Here is why that is hard. Imran wrote a first Bolo in an afternoon. On Kickstart's thirteen test callers, <strong>6 of 13</strong> calls went well. After every sentence, callers waited about <strong>2.6 seconds</strong> for an answer (3.6 seconds on a bad turn). It answered a caller halfway through his sentence. It kept a silent line open for the full 90 seconds. It read prices to an English-speaking caller in Hindi numbers. The Bolo you finish in chapter 20 gets <strong>13 of 13</strong>, answers in about <strong>1.1 seconds</strong>, never cuts a caller off, stops talking when interrupted, and never touches the wrong booking.</p>",
+      "lesson": "<h3>The phone line in the lab</h3><p>Nobody can speak into a lab, so Kickstart's callers are simulated, and the lab has its own phone line. <code>lab callers</code> lists the thirteen of them:</p>\n<pre><code>pandey-price       hi  An Activa owner asks what a service costs, and whether pickup is extra.\nshabnam-sunday     hi  Asks whether Kickstart picks up on Sunday, then about Saturday evening.\ngupta-pauses       hi  Thinks while he talks: pauses for a second in the middle of his sentences.\nkitchen-whistle    hi  Calls from her kitchen: a pressure cooker whistles while the agent is talking.\nfernandes-english  en  Speaks English only; asks the price for his Royal Enfield and how long it takes.\nsilent-line        hi  The line connects, then nobody speaks: a pocket dial, or a bad network.\n...</code></pre>\n<p>Each caller is a small script that <strong>reacts to what it hears</strong>: it waits for a greeting, answers when Bolo stops talking, says \"hello? aap sun rahe hain?\" after six seconds of silence, interrupts when it is in a hurry, and hangs up when it is done. The line plays the caller in real time and records everything, so every chapter can measure Bolo the way a caller would.</p>\n<p>The voices are the lab's <strong>toy speech</strong>: every word is three short tones, like a very fast R2-D2. That sounds silly, and it is on purpose. It has everything real speech has that a voice agent must handle: loudness and silence, words and pauses, timing, noise, a recogniser that can mishear. The speech-to-text and text-to-speech services in the lab behave like real streaming ones (the same messages, the same kinds of delay), and the code you write here works unchanged against real ones.</p>\n<h3>Why the code is async</h3><p>On a call, things happen at once: the caller's sound keeps arriving while Bolo waits for the model, and the line plays Bolo's voice while the caller may start talking. Python's answer is <strong>asyncio</strong>. A function written <code>async def</code> can pause at every <code>await</code> (waiting for the network, say) and let other work run meanwhile. <code>asyncio.run(main())</code> starts the loop that runs it all, once, at the bottom of a script.</p>\n<p>So everything in this lab that waits for the network is awaited: <code>await dial(...)</code>, <code>await call.next()</code>, <code>await transcribe(...)</code>. This chapter's code still does one thing at a time; later chapters run many at once.</p>\n<h3>What arrives: frames</h3><p><code>phone.py</code> is given in this chapter. <code>dial(caller)</code> takes a call, and <code>call.next()</code> gives you what the caller's phone sends: <strong>20 ms of sound at a time</strong>, a frame. Here is a call from Mrs Iyer, after Bolo's greeting:</p>\n<pre><code>call = await dial(\"kitchen-whistle\")\nawait call.play(await speak(GREETING))\nfirst = await call.next()\nprint(len(first), *first[:10])</code></pre>\n<pre><code>320 -4 -120 53 -78 -62 -47 114 61 91 83</code></pre>\n<p>Sound is air pressure going up and down. A microphone measures it 16,000 times a second, and each measurement, a <strong>sample</strong>, is a whole number between -32,768 and 32,767. 20 ms is 320 samples, and a frame here is a numpy array of 320 <code>int16</code> numbers. The ten above are the quiet of her kitchen: small numbers around zero. When she speaks, the numbers grow to thousands (the loudest in her first line is 9,961).</p>\n<p><code>is_speech(frame)</code> asks one question: is this frame loud enough to be someone talking? Here are her first 150 frames after the greeting, <code>#</code> for speech and <code>.</code> for quiet:</p>\n<pre><code>.........##########..........##########..##########..##########..##########..##########..##########..##########..##########..##########...............</code></pre>\n<p>Ten words, a short gap between each, then quiet. (The longer gap after the first word is the comma: \"namaste, jupiter ki ...\".) Chapter 2 opens up the samples and frames; chapter 6 makes <code>is_speech</code> much smarter.</p>\n<h3>Three services and a loop</h3><p>A voice agent turns a caller's sound into Bolo's sound, through three services in a row:</p>\n<ul><li><strong>Speech-to-text</strong> (STT): sound in, words out. <code>transcribe(pcm)</code> here.</li><li><strong>The model</strong>: the conversation in, a reply out. <code>lab-chat</code>, the lab's model, with the same API as OpenAI's.</li><li><strong>Text-to-speech</strong> (TTS): words in, sound out. <code>speak(text)</code> here.</li></ul>\n<p>This chain is called a <strong>cascade</strong>. Some newer models take sound in and give sound out directly (speech-to-speech). Most voice agents on Indian phone lines today are cascades, because you can choose the best recogniser for Hindi, the best model, and the best voice separately, and you can see the text in between: what the caller said, and what the agent decided to say.</p>\n<p>(<code>lab-chat</code> is a predictable stand-in for a real model: it reads the conversation and answers the same way every time, which is what lets the lab measure Bolo. Its habits are the ones real models have on a phone line, made exact. <code>OPENAI_BASE_URL</code> points the official <code>openai</code> package at it; point it and <code>OPENAI_API_KEY</code> at a real provider with your own key, on a machine with internet, and the same loop drives a real model.)</p>\n<p>The package's async client is <code>AsyncOpenAI</code>. Make it inside the async function that uses it (<code>client = AsyncOpenAI()</code> at the start of <code>run_call</code>): an async client belongs to the event loop it first ran in, and a second <code>asyncio.run</code> with the same client fails with <code>RuntimeError: Event loop is closed</code>.</p>\n<h3>Version 0: a walkie-talkie</h3><p>Imran's first Bolo works like a walkie-talkie. It greets the caller, then:</p>\n<ol><li><strong>Listens</strong> until the caller stops. It cannot know when someone has finished a sentence, so it waits for <strong>one full second of silence</strong>: 50 quiet frames in a row.</li><li><strong>Understands</strong> all of it: the whole turn goes to <code>transcribe</code>.</li><li><strong>Thinks</strong>: the whole conversation goes to the model, and it waits for all of the reply.</li><li><strong>Speaks</strong> all of it: the whole reply goes to <code>speak</code>, and <code>call.play</code> plays it. While it plays, it does not listen.</li></ol>\n<p>And round again, until the caller hangs up. The conversation is the same list of messages any chat app sends: a system prompt, Bolo's greeting as an <code>assistant</code> message, and each turn's words as a <code>user</code> message.</p>\n<p>Task 2 writes this loop. It works: Mr Pandey gets his price, Shabnam gets her answer about Sunday. It is also slow, and it is deaf while it talks.</p>\n<h3>The call, as the caller lived it</h3><p>The line keeps a <strong>record</strong> of every call: what the caller said and when, what Bolo said and when, and how long the caller waited. <code>await call_record(call_id)</code> (from the shared <code>kickstart</code> module) reads it as a dict, and <code>lab call</code> prints the last one. Here is version 0 taking a call from Mr Gupta, who thinks while he talks:</p>\n<pre><code>  0.56- 11.80  Bolo    namaste kickstart mein aapka swagat hai main bolo bol rahi hoon bataiye main aapki kya ...\n  6.28- 10.02  caller  haan ji, meri pulsar ki general service kitne ki hai?  Bolo cut in at 10.04 s\n 17.80- 19.33  caller  (nobody answered) hello? aap sun rahe hain?\n 21.92- 30.00  Bolo    ji main sun rahi hoon bataiye main aapki kya madad kar sakti hoon maaf kijiye main sama...  (2590 ms after the caller)\n 25.86- 28.53  caller  aur pickup ka time kya hota hai?  Bolo cut in at 28.54 s\n ...\noutcome: caller_hung_up, not a success\n  ✖ heard the bike price (ek hazaar ek sau ninyaanve)\n  ✖ heard pickup hours (nau ... chhah)\ncut-ins: 2, \"hello?\" from the caller: 1</code></pre>\n<p>(Trimmed: the rest of the call is two more lines.)</p>\n<p>Mr Gupta said \"haan ji, meri pulsar ki\", then paused for a second to think. One second of silence is exactly what version 0 waits for, so it took his half-sentence as a whole turn, heard \"haan ji\" as a yes, and answered \"Kya main aur kuch madad kar sakti hoon?\" right over the rest of his question, which a walkie-talkie never hears. He waited, said \"hello?\", and never got his price. This is a <strong>cut-in</strong>, and chapter 7 is about it.</p>\n<p>For every line the caller said, the record has <code>\"latencyMs\"</code>: from the end of the caller's last word to the start of Bolo's first. That is the silence the caller sat through, and it is the number every voice team watches.</p>\n<h3>Where the seconds go</h3><p>In a conversation between people, the gap between one person stopping and the other starting is usually a fraction of a second. On a phone line, two seconds of silence feels like a dropped call. So how does version 0 spend almost 2.9 seconds on Mrs Iyer's first question? Time each stage on its own, with <code>time.perf_counter()</code> before and after:</p>\n<pre><code>wait for silence: 1000 ms\nspeech to text: 392 ms\nmodel: 904 ms\ntext to speech: 614 ms\ntotal: 2910 ms</code></pre>\n<p>On her real call, the line measured 2,905 ms for that turn: the stages account for almost all of it. The biggest stage is not the model. It is the <strong>second of silence</strong> Bolo waits through before it does anything. Every stage after it waits for the one before to finish completely: all the audio before any words, all the reply before any speech.</p>\n<p>That is the <strong>latency budget</strong>, and most of this lab spends it better: deciding faster that a turn is over (chapters 6 and 7), getting words while the caller is still talking (chapter 5), speaking the first sentence while the model writes the second (chapters 8 and 9).</p>\n<h3>The numbers</h3><p>On Kickstart's thirteen callers:</p>\n<table><thead><tr><th></th><th>Version 0</th><th>Bolo, chapter 20</th></tr></thead><tbody><tr><td>calls that went well</td><td>6 of 13</td><td><strong>13 of 13</strong></td></tr><tr><td>caller's wait, typical (p50)</td><td>2,576 ms</td><td><strong>1,085 ms</strong></td></tr><tr><td>caller's wait, worst 1 in 20 (p95)</td><td>3,579 ms</td><td><strong>1,940 ms</strong></td></tr><tr><td>cut-ins</td><td>2</td><td><strong>0</strong></td></tr><tr><td>silent line</td><td>open for 90 s</td><td><strong>ended at 34.4 s</strong></td></tr></tbody></table>\n<p>The interview task takes one turn apart, stage by stage, and checks your numbers against what the line measured.</p>\n<h3>Your turn</h3><p>Take a call and look at its frames in task 1. Write Bolo's first loop in task 2. Print a call's timeline from the line's record in task 3. In the interview question, find where the seconds go.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first_call.py: listen to a call",
+          "interview": false,
+          "body": [
+            "Take a call and look at what arrives. In an async def main(): await dial(\"pandey-price\") (from phone.py), greet the caller with await call.play(await speak(GREETING)), then read 300 frames with await call.next() and hang up with await call.hangup(). Print, in this order:",
+            "call ID: 300 frames, 6 seconds   (ID is call.id)",
+            "speech in N frames (S s)   (N: the frames is_speech says are speech; S is N x 0.02 with 2 decimals)",
+            "caller: TEXT   (the 300 frames joined with np.concatenate, then transcribed)",
+            "The file ends with asyncio.run(main())."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "first_agent.py: Bolo's first loop",
+          "interview": false,
+          "body": [
+            "Write async def listen_turn(call) and async def run_call(caller). listen_turn reads frames from the first one is_speech says yes to until the 50th quiet frame in a row, keeping every frame in between (short pauses too), and returns them joined into one array, or None when await call.next() gives None. run_call makes client = AsyncOpenAI(), dials the caller, starts the messages with {\"role\": \"system\", \"content\": SYSTEM} and {\"role\": \"assistant\", \"content\": GREETING}, plays speak(GREETING), then until listen_turn gives None: transcribes the turn, adds it as a user message, asks \"lab-chat\" with all the messages, adds the reply as an assistant message and plays speak(reply). Return CallRun(call.id, turns, messages), with one Turn(heard, said) per turn (both given).",
+            "Under if __name__ == \"__main__\":, run asyncio.run(run_call(\"shabnam-sunday\")) and print each turn as caller: HEARD then Bolo: SAID, then call ID: N turns."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "timeline.py: the call, as the line heard it",
+          "interview": false,
+          "body": [
+            "Run run_call(\"meena-first-time\") (from first_agent), then read the line's record with await call_record(run.call_id) (from kickstart). Print every entry of rec[\"lines\"] and rec[\"replies\"] sorted by start, as START  WHO  TEXT (START with 2 decimals, WHO caller or Bolo, two spaces apart). Then, for each line with a \"latencyMs\", in order, print turn N: LATENCY ms, and last slowest: LATENCY ms."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: budget.py, where do the seconds go?",
+          "interview": true,
+          "body": [
+            "Time one turn stage by stage with time.perf_counter(): transcribe(...) on await say(\"namaste ji , mere paas activa hai . uski general service ka kitna lagega ?\"), one \"lab-chat\" request with SYSTEM, GREETING (as the assistant) and the transcript (as the user), and speak(...) of the reply. Print wait for silence: 1000 ms, speech to text: N ms, model: N ms, text to speech: N ms, then total: N ms (the four added up, whole milliseconds). Then run run_call(\"pandey-price\") and print the line measured: N ms (rec[\"latency\"][\"turns\"][0] of its record), and last biggest: STAGE (the name of the slowest stage)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Kickstart's phone line in the lab, its callers, and the lab's toy speech.",
+        "What a call is made of: frames of 20 ms, each a list of numbers.",
+        "Why the code is async: a call is many things happening at once.",
+        "The three services of a voice agent: speech-to-text, the model, text-to-speech.",
+        "Bolo's first loop: listen, understand, think, speak, and listen again.",
+        "A call's record: the timeline as the caller lived it, and the latency of every turn.",
+        "The latency budget: where the seconds go, stage by stage."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/sound-as-numbers",
+          "text": "2. Sound as numbers"
+        }
+      ],
+      "metaDescription": "Learn to say what a voice agent is and what happens inside one during a call, take a call and look at the sound as it arrives, build the simplest agent that…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/the-first-call",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "sound-as-numbers",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "Sound as numbers",
+      "eyebrow": "Build a voice agent · Chapter 2 of 21",
+      "lead": "By the end of this chapter you can say what a sample, a sample rate, a bit depth and a channel are, read and write a WAV file byte by byte, cut audio into 20 ms frames, measure how loud each one is in RMS and dBFS, and work out how many bytes a call sends every second. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a sample, a sample rate, a bit depth and a channel are, read and write a WAV file byte by byte, cut audio into 20 ms frames, measure how loud each one is in RMS and dBFS, and work out how many bytes a call sends every second. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1, <code>phone.py</code> hid the sound from you. <code>call.next()</code> gave you a frame, <code>is_speech(frame)</code> said yes or no, and <code>transcribe</code> and <code>speak</code> took care of the rest. That was enough for a walkie-talkie. It is not enough for anything Bolo has to do next.</p>\n<p><strong>Imran</strong> puts it simply: \"Every fix in this lab is a decision about numbers. When is the caller talking? How loud is the kitchen behind her? Is this the sound of a word or of a pressure cooker? Did the phone network send us 8,000 samples a second or 16,000? You cannot answer any of that until you can look at the numbers yourself.\"</p>\n<p><strong>Tejas</strong> has a more everyday reason. Kickstart keeps call recordings for complaints and for training, and when Bolo gets a call wrong, the bug report is a WAV file. Last week a script that read those files gave garbage on some of them and crashed on others. It assumed every WAV file starts its sound at byte 44. Some do not.</p>\n<p>So in this chapter you open up the sound: the samples, the files they live in, the 20 ms frames a call is made of, and how loud each frame is.</p>",
+      "lesson": "<h3>A sample is a number</h3><p>Sound is air pressure going up and down very fast. A microphone turns pressure into a voltage, and a converter measures that voltage at a fixed pace. Each measurement is a <strong>sample</strong>: one number.</p>\n<p>Three settings decide what the numbers look like:</p>\n<ul><li><strong>Sample rate</strong>: how many samples a second. Kickstart's line uses <strong>16,000</strong> (16 kHz). Phone networks use <strong>8,000</strong>; music uses 44,100 or 48,000; many text-to-speech voices come out at 24,000.</li><li><strong>Bit depth</strong>: how many bits each sample has. Calls in this lab are <strong>16-bit</strong>: whole numbers from <strong>-32,768 to 32,767</strong>. Zero is silence, the ends are as loud as the format can go. In numpy that is the dtype <code>int16</code>.</li><li><strong>Channels</strong>: how many streams of samples. A call is <strong>mono</strong> (one). A recording of a call is often <strong>stereo</strong>: the caller on the left, the agent on the right (chapter 19 makes one).</li></ul>\n<p>Why 16,000? A sample rate can only capture sounds up to <strong>half of it</strong> (this is the Nyquist limit: you need at least two samples per up-and-down of a wave to see it). 16,000 a second catches everything up to 8,000 Hz, which holds all the sounds that make speech clear. Phones, at 8,000 a second, keep only up to 4,000 Hz, and that is chapter 3.</p>\n<p>So one second of a call is 16,000 samples of 2 bytes each: <strong>32,000 bytes</strong>. Remember that number.</p>\n<p>In the lab, every voice is the lab's <strong>toy speech</strong>: a word is three short tones between 500 and 3,250 Hz, like a very fast R2-D2. Each tone is a real wave in real samples, so everything in this chapter is exactly what you would do with a real voice.</p>\n<h3>Inside a WAV file</h3><p>A WAV file is a short header that says how to read the numbers, then the numbers. Here are the first 48 bytes of Mrs Iyer's recording, <code>/workspace/calls/kitchen-whistle-1.wav</code>, in hex (<code>xxd -l 48</code> in the terminal):</p>\n<pre><code>00000000: 5249 4646 84df 0100 5741 5645 666d 7420  RIFF....WAVEfmt \n00000010: 1000 0000 0100 0100 803e 0000 007d 0000  .........&gt;...}..\n00000020: 0200 1000 6461 7461 60df 0100 7600 1300  ....data`...v...</code></pre>\n<p>It is a list of <strong>chunks</strong>. The file starts with <code>RIFF</code>, the size of the rest, and <code>WAVE</code>. Then every chunk is a 4-letter id, its size in 4 bytes, and that many bytes of body:</p>\n<ul><li><code>fmt </code> with size <code>10 00 00 00</code> (16): format code <code>01 00</code> (1 means plain PCM samples), channels <code>01 00</code> (1), rate <code>80 3e 00 00</code>, and so on.</li><li><code>data</code> with size <code>60 df 01 00</code>: the samples, two bytes each.</li></ul>\n<p>Numbers are <strong>little-endian</strong>: the least significant byte comes first, so <code>80 3e 00 00</code> is <code>0x3e80</code>, which is <strong>16,000</strong>. The first sample, <code>76 00</code>, is <code>0x0076</code> = 118: the quiet of her kitchen.</p>\n<p>Python's <code>struct</code> module reads them. <code>struct.unpack_from(\"&lt;I\", data, 4)</code> reads a 4-byte unsigned number at byte 4; the <code>&lt;</code> means little-endian, <code>I</code> is 4 bytes, <code>H</code> is 2. One call can read several fields in a row:</p>\n<pre><code>code, channels, rate = struct.unpack_from(\"&lt;HHI\", body, 0)</code></pre>\n<p>Read those fields, and the samples, and you have:</p>\n<pre><code>Wav(rate=16000, channels=1, bits=16, samples=array([118,  19, -51, ..., -60,   2, 127], shape=(61360,), dtype=int16), seconds=3.835)</code></pre>\n<p>Here is the trap Tejas's script fell into. On a file like this one the samples start at byte 44, and plenty of code just jumps there. But chunks can be different sizes. The mu-law recording in the same folder has an 18-byte <code>fmt </code> chunk (two extra bytes at its end), so its <code>data</code> starts at byte 46, and byte 44 is in the middle of the word <code>data</code>. Other files carry a <code>LIST</code> chunk of song titles or a <code>fact</code> chunk before the sound. The rule is simple: <strong>walk the chunks by their sizes</strong>, skip the ones you do not know, and read <code>data</code> wherever it is. One more detail from the WAV format: a chunk with an odd size is followed by one pad byte.</p>\n<p>When the format is not plain 16-bit PCM, say so instead of guessing:</p>\n<pre><code>ValueError: not 16-bit PCM (format 7, 8 bits)</code></pre>\n<p>Format 7 is <strong>mu-law</strong>, 8 bits a sample, what phone networks carry. That is chapter 3.</p>\n<h5>From bytes to samples</h5>\n<p><code>np.frombuffer(body, dtype=\"&lt;i2\")</code> turns the data chunk's bytes into samples in one step: <code>&lt;i2</code> is a signed, 2-byte, little-endian number. It is fast because it does not copy anything: the array <strong>looks straight at the file's bytes</strong>. And Python's <code>bytes</code> cannot change, so neither can the array:</p>\n<pre><code>ValueError: assignment destination is read-only</code></pre>\n<p>That is what you get the first time anyone tries to change a sample, a bleep over a card number in chapter 19, say. Add <code>.astype(np.int16)</code> and the samples are a copy of their own, which you can change. (One more surprise from <code>frombuffer</code>: a byte count that is not a multiple of 2 raises <code>ValueError: buffer size must be a multiple of element size</code>.)</p>\n<h3>Frames</h3><p>A voice agent never waits for a whole recording. It works on <strong>frames</strong>: small, equal pieces of audio, one after another. Kickstart's line sends one every <strong>20 ms</strong>, which is 320 samples at 16 kHz. Twilio, Exotel and Plivo stream calls in 20 ms frames too, and speech recognisers and voice activity detectors are built around frames of 10 to 30 ms.</p>\n<p>Why 20 ms? Short enough that Bolo can react within a few frames of something happening, long enough to hold several up-and-downs of even a low voice. Mrs Iyer's 3.835 seconds are <strong>191 whole frames</strong>; the last 240 samples do not fill a frame and are dropped. In numpy a frame is a slice, <code>pcm[at:at + 320]</code>.</p>\n<p>Here are the first twelve samples of frame 30, in the middle of her first word:</p>\n<pre><code>8957 7030 -3884 -9753 -3881 6849 9200 4 -9047 -6846 3859 9754</code></pre>\n<p>Big numbers, swinging from positive to negative and back: a tone.</p>\n<h3>How loud is a frame?</h3><p>The biggest sample in frame 30 is 9,936. But the biggest sample is a bad measure of loudness: a single click in a quiet frame can reach 30,000. What you want is the <strong>typical size</strong> of all the samples. That is the <strong>RMS</strong> (root mean square):</p>\n<ol><li>take each sample as a fraction of full scale (divide by 32,768),</li><li>square it (so negative and positive both count),</li><li>average the squares,</li><li>take the square root.</li></ol>\n<p>The answer runs from 0 (silence) to about 1 (as loud as 16 bits can go). That lone click of 30,000 has an RMS of only <strong>0.0512</strong>; frame 30 has <strong>0.2122</strong>.</p>\n<p>Do the arithmetic in floats. numpy keeps an <code>int16</code> array's arithmetic in <code>int16</code>, and the square of 9,000 does not fit in 16 bits: it <strong>wraps around</strong> without a word. Square frame 30's samples as they are, and its RMS comes out as <strong>0.0011</strong>, quieter than the line's hiss. Dividing by 32,768 first makes the numbers floats (<code>float64</code>), and then nothing overflows.</p>\n<p>Engineers usually say loudness in <strong>decibels relative to full scale</strong>, <strong>dBFS</strong>: <code>20 × log10(rms)</code>. Full scale is 0 dBFS, and everything quieter is negative:</p>\n<table><thead><tr><th>RMS</th><th>dBFS</th><th>What it is</th></tr></thead><tbody><tr><td>0.5</td><td>-6.02</td><td>half of full scale</td></tr><tr><td>0.25</td><td>-12.04</td><td>a quarter: every halving is about 6 dB</td></tr><tr><td>0.2122</td><td>-13.5</td><td>Mrs Iyer's voice, frame 30</td></tr><tr><td>0.02</td><td>-34.0</td><td><code>is_speech</code>'s threshold in chapter 1</td></tr><tr><td>0.0023</td><td>-52.8</td><td>her line's quiet, frame 3</td></tr></tbody></table>\n<p>A frame of all zeros has an RMS of 0, and <code>math.log10(0)</code> raises <code>ValueError: math domain error</code> (numpy's gives minus infinity, which breaks every comparison and average you put it in). Give it <strong>-120 dBFS</strong>, far below anything 16 bits can hold (the smallest non-zero sample is about -90 dBFS).</p>\n<p>That last row matters. A phone line is never silent: there is always a little hiss, the <strong>noise floor</strong>. Here are Mrs Iyer's first 120 frames, <code>#</code> above -20 dBFS, <code>+</code> between -34 and -20, <code>.</code> below -34:</p>\n<pre><code>.........................#########+..........#########+..#########+..##########..##########..##########..##########..###</code></pre>\n<p>Half a second of floor, then words: nine loud frames each (three tones of about 60 ms), a short gap between words, a longer one at her comma. The gap between the floor (-53) and her voice (-13.5) is about 40 dB. Chapter 6 builds a voice activity detector on exactly this.</p>\n<p>Step through her first frames:</p>\n<h3>Writing a WAV</h3><p>Writing is reading backwards: a 44-byte header with the numbers worked out from the samples, then the samples. <code>struct.pack(\"&lt;I\", n)</code> writes a 4-byte number; the fields you compute are the <strong>byte rate</strong> (rate × channels × 2) and the <strong>block align</strong> (channels × 2: one sample of every channel).</p>\n<p>The samples need care too. <code>arr.tobytes()</code> writes each number in the array's own size, and not every array is <code>int16</code>. Build samples from a list of Python ints, <code>np.array([118, 19, -51, ...])</code>, and numpy picks <code>int64</code>: 8 bytes a number. A tenth of a second of Mrs Iyer's call (1,600 samples, <code>w.samples[16000:17600]</code>) is 3,200 bytes as <code>int16</code> and <strong>12,800</strong> as <code>int64</code>. A file of the second kind claims 16-bit samples and carries four times as many bytes, so every player and the STT read it wrong. <code>np.asarray(pcm).astype(\"&lt;i2\").tobytes()</code> gives 2 bytes a sample, whatever came in.</p>\n<p>The STT reads the rate from your header, so a WAV with a wrong header is not just ugly: it is heard wrong. Task 3 checks yours by sending it to the STT.</p>\n<h3>A call on the wire</h3><p>On a real phone line the frames arrive over a WebSocket, as JSON text. Here is the line's <code>start</code> message for a call, and the first frame after it (trimmed):</p>\n<pre><code>{\"event\":\"start\",\"call_id\":\"CAmvxabhpgy0jiir\",\"caller\":{\"from\":\"+91 98810 66xxx\"},\"media_format\":{\"encoding\":\"audio/l16\",\"sample_rate\":16000,\"channels\":1},\"frame_ms\":20}\n{\"event\":\"media\",\"seq\":0,\"t\":0,\"payload\":\"+v/W/0IAIQBDAHkAov9RAEYAf/95AKD/n/+BAIf/9//9/3AA4v+y/5n/h/8dAIL/UACA/3kAjf9//2YAUADx/67/...</code></pre>\n<p>The <code>start</code> message tells you how to read everything after it: <code>audio/l16</code> (linear 16-bit) at 16,000 Hz, one channel. Each <code>payload</code> is the frame's 640 bytes written as <strong>base64</strong>, because JSON can only carry text. Base64 spends 4 characters for every 3 bytes, so the payload is longer than the audio it carries. Twilio and Exotel send media in this same shape, with mu-law at 8,000 Hz inside (chapter 3).</p>\n<p>In Python, the <code>websockets</code> package opens the connection: <code>async with connect(url) as ws:</code> and then <code>async for raw in ws:</code> gives one message at a time, as it arrives. Sending is awaited too: <code>await ws.send(text)</code>.</p>\n<p>The interview question is how many bytes that is per second and per hour, and you will measure it on a real call.</p>\n<h3>The numbers</h3><table><thead><tr><th></th><th>One frame (20 ms)</th><th>One second</th></tr></thead><tbody><tr><td>samples at 16 kHz</td><td>320</td><td>16,000</td></tr><tr><td>bytes at 16 bits</td><td>640</td><td>32,000</td></tr><tr><td>frames</td><td>1</td><td>50</td></tr></tbody></table>\n<p>A call is a steady stream: fifty frames a second, every second, whether anyone is talking or not.</p>\n<h3>Your turn</h3><p>Read a WAV file chunk by chunk in task 1. Cut a call into frames and find its loudest and quietest moments in task 2. Write a trimmed WAV that the STT hears in task 3. In the interview question, count what a live call costs on the wire.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "read_wav.py: read a WAV file by hand",
+          "interview": false,
+          "body": [
+            "Write read_wav(data) giving a Wav (given: rate, channels, bits, samples, seconds). Walk the chunks from byte 12 by their sizes (a chunk of odd size has one pad byte); read rate, channels and bits from \"fmt \" with struct.unpack_from, and the samples from \"data\" with np.frombuffer(body, dtype=\"&lt;i2\").astype(np.int16) (a copy you can change); skip any other chunk. Raise ValueError when the format is not 1 or the bits are not 16. seconds is samples / channels / rate.",
+            "Under if __name__ == \"__main__\":, read CALLS / \"farhan-status-1.wav\" and print farhan-status-1.wav: RATE Hz, 1 channel, BITS bits, then N samples, S s (2 decimals), first 5: and the first five samples, and loudest: L (the largest sample, ignoring its sign)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "frames.py: frames and loudness",
+          "interview": false,
+          "body": [
+            "Write frames(pcm, size=320) (whole frames of size samples, one after another; a short last piece is dropped), rms(frame) (each sample over 32768 as a float, squared, averaged, square-rooted) and dbfs(frame) (20 x log10(rms), and -120.0 for a frame of zeros).",
+            "Under if __name__ == \"__main__\":, cut CALLS / \"anil-reschedule-1.wav\" into frames and print anil-reschedule-1.wav: N frames of 20 ms, then loudest: and quietest: as frame I at T s, rms R, D dBFS (T 2 decimals, R 4, D 1; the first frame if two tie), then speech (above -34 dBFS): N frames."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "write_wav.py: write a WAV file by hand",
+          "interview": false,
+          "body": [
+            "Write write_wav(pcm, rate=16000, channels=1) giving bytes: the 44-byte header (RIFF, 36 + data bytes, WAVE, a 16-byte fmt chunk with format 1, channels, rate, byte rate rate x channels x 2, block align channels x 2, 16 bits, then data and its size, all with struct.pack little-endian) and every sample as 2 bytes, whatever the array's dtype.",
+            "Under if __name__ == \"__main__\":, read CALLS / \"shabnam-sunday-1.wav\", keep the frames from the first one above -34 dBFS to the last one (both included), write them to shabnam-trimmed.wav, POST the file to the STT (VOICE + /v1/listen), and print shabnam-sunday-1.wav: S s, kept frames FIRST to LAST: S s, wrote shabnam-trimmed.wav: N bytes, and the STT heard: TEXT."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: call_bytes.py, how many bytes is a call?",
+          "interview": true,
+          "body": [
+            "In an async def main(), connect with websockets to WS + /v1/line?caller=pandey-price and read its JSON messages (async for raw in ws): the start message has the call_id, each media message a base64 payload. Keep the first 150 payloads, then await ws.send of {\"event\": \"hangup\"} and stop reading. Print call ID: 150 media messages, 3.00 s of audio; one message: C characters of base64, B bytes, N samples; a second of audio: B bytes, C characters on the wire; base64 adds P% (whole number); an hour of one call: M MB (million bytes, 1 decimal). The file ends with asyncio.run(main())."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Samples, sample rate, bit depth and channels: what the numbers mean.",
+        "A WAV file from the inside: chunks, little-endian numbers, and why the header is not always 44 bytes.",
+        "Frames: 20 ms at a time, the unit every voice system works in.",
+        "Loudness: RMS and decibels (dBFS), and the line's own quiet.",
+        "Writing a WAV that players and the STT read back.",
+        "What a call costs on the wire: bytes a second, and base64 inside JSON."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/the-first-call",
+          "text": "1. Meet Kickstart, and Bolo's first call"
+        },
+        {
+          "href": "/learn/voice-agent-python/phone-audio",
+          "text": "3. Phone audio: 8 kHz and mu-law"
+        }
+      ],
+      "metaDescription": "Learn to say what a sample, a sample rate, a bit depth and a channel are, read and write a WAV file byte by byte, cut audio into 20 ms frames, measure how…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/sound-as-numbers",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "phone-audio",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "Phone audio: 8 kHz and mu-law",
+      "eyebrow": "Build a voice agent · Chapter 3 of 21",
+      "lead": "By the end of this chapter you can say why phone calls carry 8,000 samples a second, encode and decode G.711 mu-law by hand, change a sample rate without changing the sound, take a call on a phone network's line in both directions, and recognise the \"wrong sample rate\" bug from what the recogniser hears. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say why phone calls carry 8,000 samples a second, encode and decode G.711 mu-law by hand, change a sample rate without changing the sound, take a call on a phone network's line in both directions, and recognise the \"wrong sample rate\" bug from what the recogniser hears. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapters 1 and 2, Kickstart's line sent Bolo clean 16-bit audio at 16,000 samples a second. That is the lab's friendly default. Kickstart's real number is different: a customer dials from a mobile phone, the call crosses the phone network, and a telephony provider hands it to Bolo over a WebSocket. What arrives there is <strong>8,000 samples a second</strong>, and often <strong>8 bits a sample in mu-law</strong>, not 16.</p>\n<p><strong>Imran</strong> has seen the same week happen at three companies: \"The demo worked on the laptop. On the first real call the bot heard nothing at all. Somebody had told the recogniser the audio was 16,000 a second when the phone network sent 8,000. Every voice sounded like a chipmunk, twice as high and twice as fast, and the recogniser gave up.\"</p>\n<p>Bolo's code so far assumes one format. In this chapter it learns the phone network's: why it is 8 kHz, what mu-law does to a sample, how to change the rate, and what each mistake sounds like to a recogniser.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "mulaw.py: mu-law, the phone network's 8 bits",
+          "interview": false,
+          "body": [
+            "Write mulaw_encode(pcm) giving bytes, one a sample, and mulaw_decode(data) giving a numpy array of int16, exactly as G.711 does them (bias 132, clip 32635; the steps are in the starter), one sample at a time as Python ints.",
+            "Under if __name__ == \"__main__\":, print pandey-price-1-mulaw.wav: N bytes, S s at 8000 Hz; your mu-law of pandey-price-1-8k.wav: M of N bytes match; round trip: largest error E, on a sample of S (the first sample where |decoded - original| is largest); and the STT heard: TEXT for the file's bytes decoded and sent as 16-bit PCM at 8000 Hz."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resample.py: from 8,000 to 16,000 samples a second",
+          "interview": false,
+          "body": [
+            "Write resample(pcm, frm, to): the same samples when the rates are equal; otherwise len(pcm) * to // frm int16 samples, where sample i is the input at x = i * frm / to, mixed linearly between samples floor(x) and the next (the last sample when there is no next), rounded with round().",
+            "Under if __name__ == \"__main__\":, resample CALLS / \"pandey-price-1-8k.wav\" to 16000 and print pandey-price-1-8k.wav: N samples at 8000 Hz, at 16000 Hz: N samples, S s, first 6: and your first six samples, and the STT heard: TEXT (sent with sample_rate=16000)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "mulaw_call.py: a call on a phone network's line",
+          "interview": false,
+          "body": [
+            "In an async def main(), turn the greeting into 16 kHz speech (POST VOICE + /v1/speak), then connect to WS + /v1/line?caller=shabnam-sunday&amp;codec=mulaw. On start, send the greeting as one media message (resampled to 8000, mu-law, base64) and a mark. Once the mark comes back, keep 300 media payloads and hang up. Print call ID: ENCODING at RATE Hz, B bytes a frame; caller (decoded and resampled): TEXT (each frame decoded, resampled to 16000, joined, sent with sample_rate=16000); caller (mu-law to the STT): TEXT (the bytes as they came, with sample_rate=8000&amp;encoding=mulaw). The file ends with asyncio.run(main())."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: chipmunk.py, the wrong format",
+          "interview": true,
+          "body": [
+            "POST raw bytes (no WAV header) of Mr Pandey's line to VOICE + /v1/listen four ways and print, for each, NAME: D s, heard \"TEXT\" (D the answer's duration, 2 decimals): 8 kHz sent as 16000 (the 8 kHz samples with sample_rate=16000), 16 kHz sent as 8000, mu-law sent as 16-bit PCM (the mu-law bytes with sample_rate=8000), and 8 kHz sent as 8000."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The phone band: why 8,000 samples a second is enough for speech, and what it loses.",
+        "G.711 mu-law: 8 bits a sample, with fine steps for quiet sounds and coarse ones for loud sounds.",
+        "Resampling between 8,000 and 16,000, and why going down needs care.",
+        "A call on a mu-law line: decode what comes in, encode what goes out.",
+        "Codecs at a glance: G.711, AMR, Opus, MP3, and why a live call avoids some of them.",
+        "The chipmunk bug, and its cousins, measured."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/sound-as-numbers",
+          "text": "2. Sound as numbers"
+        },
+        {
+          "href": "/learn/voice-agent-python/the-latency-budget",
+          "text": "4. The latency budget"
+        }
+      ],
+      "metaDescription": "Learn to say why phone calls carry 8,000 samples a second, encode and decode G.711 mu-law by hand, change a sample rate without changing the sound, take a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/phone-audio",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "the-latency-budget",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "The latency budget",
+      "eyebrow": "Build a voice agent · Chapter 4 of 21",
+      "lead": "By the end of this chapter you can put a stopwatch on every stage of every turn of a live call, check that your stages add up to what the caller lived through, report a typical turn and a bad turn (p50 and p95), measure a model's time to first token and first sentence, and write a latency budget: how long each stage may take for Bolo to answer in about a second. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put a stopwatch on every stage of every turn of a live call, check that your stages add up to what the caller lived through, report a typical turn and a bad turn (p50 and p95), measure a model's time to first token and first sentence, and write a latency budget: how long each stage may take for Bolo to answer in about a second. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rashmi</strong> listened to a morning of version 0's calls. \"It answers everything right,\" she said, \"and every caller sounds unsure whether anyone is there.\" Chapter 1 timed one turn and found 2.9 seconds. One turn is a story; a budget needs every turn.</p>\n<p><strong>Kavita</strong> knows the cost without a stopwatch. In a conversation between people, the gap between one person stopping and the other starting is usually a few hundred milliseconds. Past a second, a caller starts to wonder. Past a few seconds, they say \"hello?\", and some hang up.</p>\n<p><strong>Imran</strong> has watched teams fix the wrong thing: \"Someone spends a week on a faster voice and saves 100 ms, while the bot still waits a full second before it does anything. Time every stage on real calls first. Then decide.\"</p>\n<p>Version 0 cannot tell you where its time goes: it has no clocks, and one turn's numbers say nothing about the next. In this chapter you add them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "turn_clock.py: a stopwatch on every turn",
+          "interview": false,
+          "body": [
+            "Write async def timed_call(caller): version 0's loop from chapter 1, giving ClockedCall(call_id, turns), each ClockedTurn(heard, said, Stages(silence, stt, model, tts)) in whole milliseconds (all given). silence runs from when the turn's last speech frame arrived to when the turn ended (50 quiet frames later); stt, model and tts time transcribe, the \"lab-chat\" request and speak, with time.perf_counter(). The four add up to what the line measured for that turn.",
+            "Under if __name__ == \"__main__\":, run timed_call(\"shabnam-sunday\") and print, per turn, turn N: silence S + stt T + model M + tts P = SUM ms; the line: L ms (L from rec[\"latency\"][\"turns\"] of await call_record(call_id))."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "first_token.py: the first token, the first sentence, the whole reply",
+          "interview": false,
+          "body": [
+            "Write async def time_reply(model, messages): a streamed request (stream=True, read with async for), giving Timing(first_token_ms, first_sentence_ms, whole_ms, chunks, text) (given): the milliseconds from the start to the first chunk with text, to the first chunk containing . ? or !, and to the end; the number of chunks with text; and the whole text.",
+            "Under if __name__ == \"__main__\":, time SYSTEM, GREETING and Meena's question (\"namaste main pehli baar service karwa rahi hoon poora process bataiye na\") with \"lab-chat\" and \"lab-chat-mini\", print MODEL: first token A ms, first sentence B ms, whole reply C ms (N chunks) for each, then the same words: yes or no."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: budget.py, a latency budget",
+          "interview": true,
+          "body": [
+            "Write pct(xs, p): nearest rank (sort a copy; the value at rank ceil(p / 100 x n), from 1).",
+            "Under if __name__ == \"__main__\":, run timed_call(\"pandey-price\") and timed_call(\"meena-first-time\") and, at the same time (asyncio.gather), time_reply(\"lab-chat\", ...) on the three QUESTIONS (given). Print end of turn, speech to text, model and text to speech as NAME: V ms -&gt; S ms (V: the p50 of that stage over every turn of both calls; S: 300, 100, the p50 of first_sentence_ms, 120), then total: V ms -&gt; S ms, then the line: p50 A ms, p95 B ms over N turns from both records' latency turns."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A stopwatch on a live turn: where each clock starts and stops.",
+        "Checking yourself against the line: your stages must add up to its latency.",
+        "p50 and p95: the typical turn and the bad turn, and why not the average.",
+        "Time to first token and time to first sentence, against the whole reply.",
+        "A smaller model: what it saves, and what it may cost.",
+        "The latency budget: where about a second can go."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/phone-audio",
+          "text": "3. Phone audio: 8 kHz and mu-law"
+        },
+        {
+          "href": "/learn/voice-agent-python/streaming-speech-to-text",
+          "text": "5. Streaming speech-to-text"
+        }
+      ],
+      "metaDescription": "Learn to put a stopwatch on every stage of every turn of a live call, check that your stages add up to what the caller lived through, report a typical turn…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/the-latency-budget",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "streaming-speech-to-text",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "Streaming speech-to-text",
+      "eyebrow": "Build a voice agent · Chapter 5 of 21",
+      "lead": "By the end of this chapter you can stream a call's audio to a speech-to-text service as it arrives, tell a partial from a final and know which one to act on, read word times, confidence and language, force a final with finalize, and give Bolo ears that hear a turn about 400 ms after the caller stops instead of a second and a half. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stream a call's audio to a speech-to-text service as it arrives, tell a partial from a final and know which one to act on, read word times, confidence and language, force a final with finalize, and give Bolo ears that hear a turn about 400 ms after the caller stops instead of a second and a half. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4's budget said where version 0's time goes. Before Bolo even thinks about a reply, every turn spends:</p>\n<ul><li><strong>a full second</strong> of silence, because Bolo cannot tell that the caller has finished, and</li><li><strong>another 300 to 400 ms</strong> of batch speech-to-text, because the STT gets the audio only after that second, all at once.</li></ul>\n<p>Both waits come from one habit: version 0 treats a turn as a <strong>recording</strong>. It collects the whole thing, then hands it over. <strong>Imran</strong>'s line for this lab is \"a call is a stream, not a request\", and this is the first place it pays: the STT can listen <strong>while</strong> the caller talks. By the time she stops, it has already heard every word but the last.</p>\n<p><strong>Kavita</strong> adds the human side: \"Callers do not wait for a beep. When they stop, they expect you to be there.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stt.py: a streaming speech-to-text client",
+          "interview": false,
+          "body": [
+            "Write async def listen(sample_rate=16000, encoding=\"linear16\", endpointing=300, utterance_end_ms=1000) and the Listener class. listen connects to WS + /v1/listen with the four settings in the query and returns a Listener. The Listener's reader task (async for raw in ws) calls on_partial(text, words), on_final(final), on_speech_started(at) and on_utterance_end(last_word_end) for the STT's messages; send(audio) sends an int16 array's bytes or bytes as one binary message; finalize() and close() send {\"type\": \"finalize\"} and {\"type\": \"close\"}. The three are plain methods: they queue, and a writer task awaits ws.send in order.",
+            "Under if __name__ == \"__main__\":, send CALLS / \"fernandes-english-1.wav\" in 20 ms frames and a second of quiet, print final: TEXT (START to END s, LANGUAGE) for each final and utterance end: last word at T s, then close."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "live_words.py: words while she is still talking",
+          "interview": false,
+          "body": [
+            "In an async def main(), listen(endpointing=300), start a clock, and send CALLS / \"meena-first-time-1.wav\" one 20 ms frame every 20 ms, then frames of quiet until the final comes. Print N ms  partial: TEXT for each partial and N ms  final: TEXT for the final (N since the clock started), then partials: P, F of them not the start of the final, and her last word ended at E ms; the final came D ms later (E from the final's last word, D your final's time minus E)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: streaming_ears.py, hear while the caller talks",
+          "interview": true,
+          "body": [
+            "Write async def streaming_ears(line): listen(endpointing=300), send every frame from line.on_audio, give each final with speech_final and some text as the next turn (agent.py's Turns), and when line.ended is done close the stream and give None. Never use partials.",
+            "Under if __name__ == \"__main__\":, run run_call(\"shabnam-sunday\") and run_call(\"shabnam-sunday\", ears=streaming_ears) at once, and print version 0's ears: A, B, C ms (p50 P), streaming ears: A, B, C ms (p50 P) from each record's latency turns, then saved at p50: N ms."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Streaming STT: audio in over a WebSocket, words out while the caller talks.",
+        "Partials and finals: a guess that changes, and a result that does not.",
+        "Words with times, confidence and language, in every final.",
+        "Endpointing: how the STT decides the speech is over, and finalize.",
+        "Ears for Bolo: turns from finals, plugged into the agent, measured on a call."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/the-latency-budget",
+          "text": "4. The latency budget"
+        },
+        {
+          "href": "/learn/voice-agent-python/voice-activity-detection",
+          "text": "6. Voice activity detection"
+        }
+      ],
+      "metaDescription": "Learn to stream a call's audio to a speech-to-text service as it arrives, tell a partial from a final and know which one to act on, read word times…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/streaming-speech-to-text",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "voice-activity-detection",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "Voice activity detection",
+      "eyebrow": "Build a voice agent · Chapter 6 of 21",
+      "lead": "By the end of this chapter you can build an energy voice activity detector (VAD) frame by frame, give it a minimum length so a bang is not speech and a hangover so a comma is not the end, set its threshold from the line's own noise floor, and say why an energy VAD cannot tell a pressure cooker from a voice, and what can. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build an energy voice activity detector (VAD) frame by frame, give it a minimum length so a bang is not speech and a hangover so a comma is not the end, set its threshold from the line's own noise floor, and say why an energy VAD cannot tell a pressure cooker from a voice, and what can. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every voice agent keeps asking one question, fifty times a second: <strong>is anyone talking?</strong> Bolo needs the answer to know when a caller has started (so it can listen, or stop talking: chapter 10), when a caller has gone quiet (chapter 7), and when nobody has said anything for too long (chapter 12).</p>\n<p>Version 0 answers it with <code>is_speech(frame)</code>: one frame, louder than a fixed threshold. <strong>Kavita</strong> has already listed what that gets wrong: \"Callers ring from kitchens, from the road, from shops. A door slams. The TV is on. A pressure cooker whistles in the middle of your sentence. And people pause between words, at commas, while they think.\" A single frame cannot tell any of that from speech.</p>\n<p><strong>Imran</strong> wants the question answered properly before anything is built on it: \"If Bolo stops talking every time a cooker whistles, Mrs Iyer never hears the end of a sentence.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "vad.py: a voice activity detector",
+          "interview": false,
+          "body": [
+            "Write class Vad (threshold=0.02, min_speech_ms=80, hangover_ms=300, frame_ms=20) whose push(frame) gives (\"speech_start\", at) once min_speech_ms of loud frames (rms &gt;= threshold) come in a row, at the start of the first of them, and (\"speech_end\", at) once hangover_ms of quiet frames come in a row, at the start of the first quiet one (3 decimals), else None. Write segments(frames, **opts) giving a Segment(start, end) (given) for each start and end, closing an open one at the end of the frames.",
+            "Under if __name__ == \"__main__\":, print hangover 20 ms: N segments: S-E ... and hangover 300 ms: N segments: S-E ... for CALLS / \"joshi-hold-1.wav\" (2 decimals)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "noise_floor.py: a threshold over the line's own quiet",
+          "interview": false,
+          "body": [
+            "Write noise_floor(frames) (the 10th percentile of the frames' rms, nearest rank) and threshold(floor, margin_db=12) (floor * 10 ** (margin_db / 20)).",
+            "Under if __name__ == \"__main__\":, for the samples of CALLS / \"farhan-status-1.wav\" and the same samples with_hum (given), print NAME: floor F (D dBFS), threshold T (D dBFS), N segments (F and T 4 decimals, D 1; segments with your threshold), then with a hum, fixed 0.02: N segments."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: whistle.py, the pressure cooker",
+          "interview": true,
+          "body": [
+            "In an async def main(), for CALLS / \"whistle.wav\" and then CALLS / \"joshi-hold-1.wav\": segments of its frames, and a new listen() fed one frame every 20 ms (then 25 frames of quiet, 0.2 s, close, await wait_closed), keeping the first speech_started's at and the words of every final. Print NAME: the VAD hears S-E ...; the STT: speech at T s, W words (or the STT: no speech, W words; none for no segments), then verdict: loud, but not speech, speech, or quiet."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "An energy VAD: loud frames become speech, quiet frames end it.",
+        "A minimum length, so a 60 ms door bang is not speech.",
+        "A hangover, so a comma or a thinking pause does not end it too soon.",
+        "Segments: the stretches of speech in a recording.",
+        "A threshold over the noise floor, so a noisy line still works.",
+        "The whistle problem, and the STT's own voice detector as a smarter VAD."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/streaming-speech-to-text",
+          "text": "5. Streaming speech-to-text"
+        },
+        {
+          "href": "/learn/voice-agent-python/end-of-turn",
+          "text": "7. When has the caller finished?"
+        }
+      ],
+      "metaDescription": "Learn to build an energy voice activity detector (VAD) frame by frame, give it a minimum length so a bang is not speech and a hangover so a comma is not the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/voice-activity-detection",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "end-of-turn",
+      "partNumber": 1,
+      "partTitle": "Sound and the pipeline",
+      "title": "When has the caller finished?",
+      "eyebrow": "Build a voice agent · Chapter 7 of 21",
+      "lead": "By the end of this chapter you can say why silence alone cannot tell you that a caller has finished, use the words they stopped on to decide how long to wait, take back an answer that started too soon, measure the trade between cutting people off and making them wait, and ask the speech-to-text for its final the moment you know the turn is over. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say why silence alone cannot tell you that a caller has finished, use the words they stopped on to decide how long to wait, take back an answer that started too soon, measure the trade between cutting people off and making them wait, and ask the speech-to-text for its final the moment you know the turn is over. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Sound and the pipeline",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On a call, nobody says \"over\". People stop talking for all kinds of reasons: the sentence is finished, they are taking a breath, they are thinking of the next word, they are looking for a booking number. <strong>Kavita</strong> hears it all day at the desk: \"Callers stop in the middle of a sentence. Mr Gupta says 'meri pulsar ki...' and then thinks. If you jump in there, he loses his place and gets annoyed.\"</p>\n<p>Every voice agent has to guess, many times a call, whether the caller has finished. Guess too early and Bolo talks over people (a <strong>cut-in</strong>). Guess too late and every caller sits through extra silence after every sentence. Version 0 waited for one full second of quiet, and still cut Mr Gupta off twice, because he thinks for longer than a second.</p>\n<p>The speech-to-text from chapter 5 already has a silence rule of its own, <strong>endpointing</strong>: after 300 ms of quiet it sends a final. That is fast, and it is wrong in both directions: 300 ms is long enough to end a turn in the middle of Mr Gupta's thinking, and Mr Pandey's breath after \"mere paas activa hai.\" is 390 ms. This chapter makes Bolo decide like Kavita does: by the silence, and by the words.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "turns.py: does this turn sound finished?",
+          "interview": false,
+          "body": [
+            "Write sounds_unfinished(words) (True when the last word is in OPEN_ENDINGS; False for no words) and turn_wait(words) (LONG_WAIT when the words sound unfinished, 0 when they sound finished). OPEN_ENDINGS and LONG_WAIT are given in the file. Only the last word counts: \"kitne ki hai\" ends on \"hai\" and sounds finished."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "turn_taker.py: when has the caller finished?",
+          "interview": false,
+          "body": [
+            "Write class TurnTaker(wait_for, on_turn) with final(f), speech_started(at) and answered(). final keeps the final's text and words and starts the timer again (loop.call_later) for wait_for(every word of the turn so far) ms; when it fires, on_turn gets the turn's finals joined with spaces and gives back the reply's task, which you keep. A final whose words ended before the caller started again (f[\"end\"] earlier than the last speech_started at) starts no timer. speech_started stops the timer and takes back a turn given but not yet answered aloud: it cancels that turn's task and puts its words in front of the next turn's. answered() means Bolo has started to speak, so the last turn stays. On Mr Gupta's, Mr Pandey's and Shabnam's calls through the given agent: no cut-ins, every call goes well, and the typical wait (p50) is under 1.5 s."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trade.py: the trade, measured",
+          "interview": false,
+          "body": [
+            "After await add_thinker() (given), run \"gupta-thinks-longer\" (who stops to think for 1.6 s) and \"pandey-price\" with run_call under three settings, all six calls at once with asyncio.gather: \"endpointing 1000\" (Opts(endpointing=1000, semantic_turns=False)), \"endpointing 300\" (Opts(endpointing=300, semantic_turns=False)) and \"endpointing 300 + words\" (Opts(endpointing=300, semantic_turns=True)). For each setting in that order print CALLER, SETTING: ID, cut-ins N, latency A/B/C ms for each call (from its record), then SETTING: cut-ins N, p50 P ms (the cut-ins added, and the lower middle of both calls' latency turns sorted)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: finalize.py, a final without the wait",
+          "interview": true,
+          "body": [
+            "Write async def final_after(text, use_finalize): stream await say(text) and 1.5 s of silence to listen(endpointing=1000) in real time (a frame every 20 ms), keeping the latest partial's words; with use_finalize, at the 10th quiet frame in a row (rms 0.02 or less) call stt.finalize() if turn_wait(the partial's words) is 0. Give how many ms after the last word the final came (from when frame math.ceil(f[\"end\"] / 0.02) was sent). Print endpointing 1000, general service kitne ki hai ?: final N ms after the last word (without finalize), then the same with finalize as with finalize, general service kitne ki hai ?: ..., then with finalize, meri pulsar ki: ..."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Endpointing: how long the speech-to-text waits for silence, and the trade it makes.",
+        "Semantic end of turn: a turn that ends on \"ki\", \"aur\" or \"my number is\" is not over.",
+        "Two clocks: audio time on every message, and why it matters which came first.",
+        "Taking a turn back: answering is a guess, and a wrong guess can be undone if Bolo has not spoken yet, by cancelling the reply's task.",
+        "finalize: asking for the final now, instead of waiting for the silence rule."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/voice-activity-detection",
+          "text": "6. Voice activity detection"
+        },
+        {
+          "href": "/learn/voice-agent-python/streaming-the-reply",
+          "text": "8. Streaming the model's reply"
+        }
+      ],
+      "metaDescription": "Learn to say why silence alone cannot tell you that a caller has finished, use the words they stopped on to decide how long to wait, take back an answer that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/end-of-turn",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "streaming-the-reply",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Streaming the model's reply",
+      "eyebrow": "Build a voice agent · Chapter 8 of 21",
+      "lead": "By the end of this chapter you can stream a model's reply, cut the stream into sentences the moment each one is complete, send the first sentence to speech while the model is still writing the rest, make the model write for the ear instead of the eye, and say how much of the model's time the caller no longer waits for. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stream a model's reply, cut the stream into sentences the moment each one is complete, send the first sentence to speech while the model is still writing the rest, make the model write for the ear instead of the eye, and say how much of the model's time the caller no longer waits for. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Meena is calling Kickstart for the first time: \"poora process bataiye na\", tell me how it all works. Bolo's answer is three sentences: how booking and pickup work, when the scooter comes back, how to pay. The model takes about 1.7 seconds to write all three. Until this chapter, Bolo waited for all of it before saying a word.</p>\n<p>That is how you read a chat reply on a screen: it arrives, you read it. On a phone the caller hears one word at a time, at the speed of speech, so she does not need the third sentence until she has heard the first two, which takes about seven seconds. Every millisecond spent waiting for the rest of the reply is silence she sits through for nothing. <strong>Imran</strong> puts it the way he puts everything: \"A call is a stream, not a request. The reply is a stream too.\"</p>\n<p>There is a second problem hiding in the same place. The model writes the way models write for screens: prices in <strong>bold</strong>, lists with bullets. Text-to-speech reads every character it is given. Mr Pandey asked the price on a test call with a plain prompt, and heard this:</p>\n<pre><code>scooter ki general service star star aath sau ninyaanve rupaye star star ki hai</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "speech.py: sentences as they stream",
+          "interview": false,
+          "body": [
+            "Write class Sentences with push(delta) and rest(). push adds delta to the text kept and gives back a list of every sentence now complete, trimmed, with its punctuation: a sentence ends at . ? ! or । followed by white space (a space or a line break), except a full stop right after a word in ABBREVIATIONS (given: Dr, Mr, Mrs, Ms, Rs, No, St). A full stop with nothing after it yet (\"hai.\") is not complete. rest() gives what is left, trimmed, and keeps nothing. The result must be the same whether the text comes a character at a time or in big pieces."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "for_the_ear.py: write for the ear",
+          "interview": false,
+          "body": [
+            "Write SYSTEM, Bolo's system prompt, saying Bolo is the voice agent on Kickstart's phone line in Nagpur (scooter and motorbike service at the customer's door), on a phone call, answering in short spoken sentences in the caller's language: with it, the model's replies to the check's questions have no * and no line starting with - or #. Write for_speech(text): take out every * and #, the list markers at the start of a line (- * • and 1.), turn line breaks into single spaces, trim, and keep everything else. On Mrs Iyer's call with a prompt that never says \"phone call\", the caller must not hear \"star\"; Mr Pandey's call with your SYSTEM must go well."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stream_reply.py: speak while the model writes",
+          "interview": false,
+          "body": [
+            "Write async def stream_reply(messages, speak): make an AsyncOpenAI client inside it, send one \"lab-chat\" request with stream=True and read it with async for; push each chunk's chunk.choices[0].delta.content (skip None and \"\") into a Sentences and speak every sentence it gives at once; speak rest() when the stream ends (if not empty); return the whole text. For Meena's question the three sentences are spoken one by one, the first long before the stream ends; cancelling the task that runs it stops it at once. On Mr Pandey's, Shabnam's and Meena's calls through the given agent, callers wait less (p50) than with the whole reply first, and Meena's first answer comes more than 250 ms sooner."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: first_sentence.py, the first sentence, not the whole reply",
+          "interview": true,
+          "body": [
+            "Stream one \"lab-chat\" reply to Meena's question (SYSTEM, GREETING as the assistant, then \"namaste main pehli baar service karwa rahi hoon poora process bataiye na\"), timing with time.perf_counter() from just before create() the first delta with text, the first sentence push() gives, and the end of the stream. Print first token: N ms, first sentence: N ms: SENTENCE, whole reply: N ms, K sentences, and speech can start N ms sooner (whole reply minus first sentence). The file ends with asyncio.run(main())."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Streaming a model's reply: stream=True, deltas, and async for.",
+        "Sentences from a stream: where a sentence ends, and the full stops that do not end one.",
+        "Speaking while the model writes: the first sentence goes to speech at once.",
+        "Writing for the ear: the system prompt, and markdown taken out in code.",
+        "Time to first sentence: what the caller waits for now, instead of the whole reply."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/end-of-turn",
+          "text": "7. When has the caller finished?"
+        },
+        {
+          "href": "/learn/voice-agent-python/streaming-speech",
+          "text": "9. Streaming text-to-speech"
+        }
+      ],
+      "metaDescription": "Learn to stream a model's reply, cut the stream into sentences the moment each one is complete, send the first sentence to speech while the model is still…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/streaming-the-reply",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "streaming-speech",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Streaming text-to-speech",
+      "eyebrow": "Build a voice agent · Chapter 9 of 21",
+      "lead": "By the end of this chapter you can drive a streaming text-to-speech service over a WebSocket, keep each reply in its own context, send its audio to the line chunk by chunk as it is made, know at every moment how much of a reply the caller has actually heard, and explain why a fast voice is made far ahead of the caller. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can drive a streaming text-to-speech service over a WebSocket, keep each reply in its own context, send its audio to the line chunk by chunk as it is made, know at every moment how much of a reply the caller has actually heard, and explain why a fast voice is made far ahead of the caller. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8 hands Bolo's reply over a sentence at a time. Now look at what happens to a sentence after that. The way Imran first wired it, each sentence went to <code>POST /v1/speak</code>, which makes <strong>all</strong> of the sentence's audio and then sends it back: about 280 ms, plus 12 ms a word, before the first sound. A twelve-word sentence costs over 400 ms of silence before the caller hears its first word.</p>\n<p>Real speech services (ElevenLabs, Cartesia, Sarvam, OpenAI) offer a streaming way: a WebSocket that takes text as you have it and sends audio back in small chunks while it is still making the rest. The first chunk of a sentence comes about 120 ms after the sentence is complete.</p>\n<p>There is a second reason, and the next two chapters depend on it. Once audio goes to the line, Bolo loses sight of it: the line plays it in real time, seconds after it was sent. When <strong>Ritesh</strong> interrupts (chapter 10), Bolo has to know what he actually heard and what he never did (chapter 11). <strong>Rashmi</strong> asked the question plainly after listening to a test call: \"How do we know what the customer heard? Not what we sent. What they heard.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tts.py: streaming speech",
+          "interview": false,
+          "body": [
+            "Write class Speaker(ws) and async def speaker(). speaker() connects to f\"{WS}/v1/speak/stream?sample_rate=16000\" and gives a Speaker (RuntimeError if it cannot connect). A task reads the socket with async for: each \"audio\" message calls on_audio(ctx, the audio as a numpy int16 array, its words), each \"done\" calls on_done(ctx, seconds). say(ctx, text, language=\"hi-IN\") sends {\"type\": \"text\", \"context_id\", \"text\", \"language\"}; flush(ctx, language=\"hi-IN\") sends {\"type\": \"flush\", \"context_id\", \"language\"}; cancel(ctx) sends {\"type\": \"cancel\", \"context_id\"}; all three return at once (a queue and one writer task); await close() closes the socket. Chunks are 3200 samples (200 ms at 16 kHz); contexts stay apart; a complete sentence comes back before any flush; the language reaches the service (en-IN reads ₹899 as \"eight hundred ninety nine rupees\"); a cancelled context sends no more audio and no done."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "playback.py: what has been played",
+          "interview": false,
+          "body": [
+            "Write class Playback(line) with send(ctx, pcm) (line.play(pcm), then line.mark(f\"{ctx}:{seconds sent for ctx so far:.3f}\")), marked(name) (ctx played up to those seconds), finish(ctx), played_to(ctx) (0 to begin with), played(ctx) (a future, done once ctx is finished and all its marks are back, at once if it sent nothing) and clear() (line.clear(); every context not played to the end is over and its played() is done; marks that come back after the clear do not move its played_to). On Mr Pandey's, Shabnam's and Meena's calls through the given agent: every call goes well, a mark comes back for every one sent, no silence inside a reply reaches 400 ms, the typical wait (p50) is at most 1,300 ms and more than 100 ms below the same calls with each sentence made all at once."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ahead.py, how far ahead is the audio?",
+          "interview": true,
+          "body": [
+            "Speak Meena's whole reply (the three sentences in the file) in one context with your Speaker: say() then flush(). Time from just before say() the first and the last chunk, keep the seconds from on_done, and close the speaker. Print first audio: N ms, then made S s of audio in MAKING ms: X times faster than it plays (MAKING = last minus first chunk, S with 2 decimals, X = S / (MAKING / 1000) with 1 decimal), then when the last chunk came, R s of it had not been played yet (R = S - MAKING / 1000, 2 decimals). The file ends with asyncio.run(main())."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Streaming text-to-speech: contexts, text in, audio chunks and word times out, flush and done.",
+        "A WebSocket client in asyncio: a reader task with async for, and a queue with one writer task.",
+        "Audio to the line as it comes: no waiting for a sentence's whole audio.",
+        "Marks: bookmarks in the audio that come back when the caller has heard up to them.",
+        "Played, not sent: how far the caller has heard, at any moment.",
+        "Faster than real time: why most of a reply is made long before it is played."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/streaming-the-reply",
+          "text": "8. Streaming the model's reply"
+        },
+        {
+          "href": "/learn/voice-agent-python/barge-in",
+          "text": "10. Barge-in: when the caller talks over Bolo"
+        }
+      ],
+      "metaDescription": "Learn to drive a streaming text-to-speech service over a WebSocket, keep each reply in its own context, send its audio to the line chunk by chunk as it is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/streaming-speech",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "barge-in",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Barge-in: when the caller talks over Bolo",
+      "eyebrow": "Build a voice agent · Chapter 10 of 21",
+      "lead": "By the end of this chapter you can let Bolo listen while it talks, tell a real interruption from a \"haan\", a pressure cooker or a half-heard guess, stop a reply everywhere it lives at once, say why a barge-in on loudness alone fails, and take apart the time between a caller cutting in and Bolo going quiet. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let Bolo listen while it talks, tell a real interruption from a \"haan\", a pressure cooker or a half-heard guess, stop a reply everywhere it lives at once, say why a barge-in on loudness alone fails, and take apart the time between a caller cutting in and Bolo going quiet. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Ritesh</strong> is in a hurry. He asks what a service includes and what it costs, and six words into Bolo's answer he cuts in: \"achha achha, pickup aaj ho jayega kya?\" (OK, OK, can you pick it up today?). People do this all the time on the phone, and they expect the other side to stop.</p>\n<p>Bolo so far does not. It talks to the end of its reply whatever the caller does. Here is Ritesh's call, from the line's record:</p>\n<pre><code> 10.06- 15.92  Bolo       scooter ki general service mein engine oil badla jaata hai air\n                          filter aur spark plug saaf hote hain aur brake aur chain check hote hain\n 11.40- 13.07  interrupt  achha achha, pickup aaj ho jayega kya?\n 16.20- 18.40  Bolo       scooter ki general service aath sau ninyaanve rupaye ki hai</code></pre>\n<p>Bolo talked over him for <strong>4,520 ms</strong>: through his whole question, and on for almost three seconds after it, then on to the price he had stopped waiting for. <strong>Kavita</strong> has a word for agents like that: \"a recording\". Callers hang up on recordings.</p>\n<p>But \"stop when the caller makes a sound\" is not the answer either. Meena says \"haan\" while Bolo explains the process: she is listening, not asking to speak. Mrs Iyer's pressure cooker whistles for 1.3 seconds in the middle of her answer. Stop for either, and those callers lose the answer they asked for.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "interruption.py: is the caller interrupting?",
+          "interview": false,
+          "body": [
+            "Write def is_interruption(words) -&gt; bool: True when at least one word has a confidence of 0.5 or more and is not in BACKCHANNELS (given in the file), False otherwise (no words, only listening noises like \"haan\" and \"achha achha\", or only a guessed word below 0.5). Each word is a dict with \"word\", \"start\", \"end\" and \"confidence\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "barge_in.py: stop talking",
+          "interview": false,
+          "body": [
+            "Write def stop_talking(ctx, task, speaker, playback): playback.clear(), speaker.cancel(ctx) and task.cancel() (task is the reply's asyncio task). Through the given agent: Bolo stops within 1,200 ms of Ritesh talking over it, with a clear, and the reply's speech context is cancelled; Mrs Iyer's pressure cooker does not stop Bolo and her call goes well; Meena's \"haan\" and \"achha\" do not stop Bolo and her call goes well."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "loud.py: a barge-in on loudness",
+          "interview": false,
+          "body": [
+            "Write class LoudSound with push(frame) -&gt; bool: True once 3 frames in a row have an RMS above 0.05, and while they stay loud; a quieter frame starts the count again. Under if __name__ == \"__main__\":, run an async main() that imports run_call from agent, calls \"kitchen-whistle\" twice at once with barge_in=\"words\" and barge_in=\"energy\" (both with loud_sound=LoudSound), and for each in that order prints WAY: Bolo said \"TEXT\"; the list heard: yes or no (TEXT is rec[\"replies\"][1][\"text\"] of the call's record; yes when its goal \"brakes\" was met)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: talk_over.py, where does the talk-over go?",
+          "interview": true,
+          "body": [
+            "Run run_call(\"ritesh-hurry\"), read its record, and print Ritesh started talking over Bolo at T s (the interrupt's \"at\"), the first real word, WORD, ended at T s (run.stops[0]), Bolo stopped at T s (\"agentStoppedAt\"), then talk-over: N ms: A waiting for a real word, B to stop (N is \"talkOverMs\"; A from his start to the word's end, B from the word's end to the stop, in whole milliseconds; times with 2 decimals). The file ends with asyncio.run(main())."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Full duplex: Bolo listens while it talks, through the same speech-to-text.",
+        "What counts as an interruption: sure words that are not listening noises.",
+        "Stopping everywhere at once: the line's queue, the speech still being made, the reply's task.",
+        "Cancelling a task: task.cancel() and asyncio.CancelledError.",
+        "Why loudness alone fails: a barge-in on energy, measured.",
+        "Talk-over: where the time between \"he cut in\" and \"Bolo stopped\" goes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/streaming-speech",
+          "text": "9. Streaming text-to-speech"
+        },
+        {
+          "href": "/learn/voice-agent-python/what-was-heard",
+          "text": "11. Keeping the conversation true"
+        }
+      ],
+      "metaDescription": "Learn to let Bolo listen while it talks, tell a real interruption from a \"haan\", a pressure cooker or a half-heard guess, stop a reply everywhere it lives at…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/barge-in",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "what-was-heard",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Keeping the conversation true",
+      "eyebrow": "Build a voice agent · Chapter 11 of 21",
+      "lead": "By the end of this chapter you can work out exactly which words of a reply the caller heard before cutting in, put only those words in the conversation the model reads, and explain the bug every voice agent with barge-in has until it does this: the model believing it said things the caller never heard. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can work out exactly which words of a reply the caller heard before cutting in, put only those words in the conversation the model reads, and explain the bug every voice agent with barge-in has until it does this: the model believing it said things the caller never heard. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 10 taught Bolo to stop when Ritesh cuts in. He asked what a service includes <strong>and what it costs</strong>, interrupted six words into the answer to ask about pickup, got his pickup answer, and hung up. He never heard the price. The call failed.</p>\n<p>Nothing crashed, and every part did its job. The bug is in what Bolo <strong>remembers</strong>. The conversation it sends to the model on every turn still says Bolo gave the whole answer:</p>\n<pre><code>assistant: Scooter ki general service mein engine oil badla jaata hai, air filter aur\n           spark plug saaf hote hain, aur brake aur chain check hote hain. Scooter ki\n           general service ₹899 ki hai.</code></pre>\n<p>Ritesh heard \"scooter ki general service mein engine oil badla jaata hai\". The model reads its own message, sees the price there, and does what any model does: it does not repeat what it has already said. On the next turn it answers only the new question. <strong>Tejas</strong>, who cares most about records matching reality, put it simply: \"The history is a record. A record of things that did not happen is worse than no record.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "heard.py: the words the caller heard",
+          "interview": false,
+          "body": [
+            "Write heard_words(words, played_to): the words whose \"end\" is at or before played_to, joined with spaces, with \"...\" straight after the last one when some words were not heard; \"\" when no word was heard (or there are no words)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "history.py: keep the conversation true",
+          "interview": false,
+          "body": [
+            "Write cut_reply(history, heard): change the list it is given; replace the last assistant message with {\"role\": \"assistant\", \"content\": heard}, or remove it when heard is \"\"; leave every other message alone. Through the given agent (which calls it in the reply's except asyncio.CancelledError): after Ritesh cuts in, the history holds what he heard (ending in \"...\", the same words the line says he heard, at most two words short), he hears his price later in the call, and Mr Pandey's call (never interrupted) keeps every reply whole and goes well."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: as_i_said.py, the \"as I said\" bug",
+          "interview": true,
+          "body": [
+            "Call \"ritesh-hurry\" twice at once, with run_call(..., truncate=False) then truncate=True. For each in that order, with NAME \"whole reply kept\" then \"cut to what was heard\", print NAME, in the history: TEXT (the second assistant message), NAME, Ritesh heard: TEXT (rec[\"replies\"][1][\"text\"] of the record), NAME, next reply: TEXT (the third assistant message) and NAME: price heard yes or no (the goal \"price\")."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What was heard: the speech's word times and the line's marks, together.",
+        "Where the cut happens: in the reply task's except asyncio.CancelledError.",
+        "Cutting the reply: replace Bolo's last message with what the caller heard.",
+        "Why it matters to the model: a model treats its own messages as said.",
+        "The \"as I said\" bug: measured, side by side with the fix, on the same caller."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/barge-in",
+          "text": "10. Barge-in: when the caller talks over Bolo"
+        },
+        {
+          "href": "/learn/voice-agent-python/turn-taking-and-silence",
+          "text": "12. Turn-taking and silence"
+        }
+      ],
+      "metaDescription": "Learn to work out exactly which words of a reply the caller heard before cutting in, put only those words in the conversation the model reads, and explain…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/what-was-heard",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "turn-taking-and-silence",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Turn-taking and silence",
+      "eyebrow": "Build a voice agent · Chapter 12 of 21",
+      "lead": "By the end of this chapter you can tell a caller's \"haan\" from a real turn, keep a silent line from staying open, end a call politely when nobody is there, and stay quiet while a caller goes to find a number. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell a caller's \"haan\" from a real turn, keep a silent line from staying open, end a call politely when nobody is there, and stay quiet while a caller goes to find a number. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bolo can now hear the caller while it talks, stop when they cut in, and keep the conversation true to what they heard. That makes it sensitive, and <strong>Kavita</strong> has seen what a sensitive agent gets wrong. \"People make noises while you talk. Meena says <em>haan</em>, <em>achha</em>, the whole time. That is her saying <em>go on</em>, not <em>stop</em>.\" She has two more: \"Sometimes the line connects and nobody is there: a pocket dial, a bad network. I say hello twice, then I put the phone down. And when someone says <em>ek minute</em>, I wait. I don't keep asking if they're there.\"</p>\n<p>Bolo does none of that yet. On Meena's call it stops at her first \"haan\", answers it as if it were a question, and she never hears how payment works. On a silent line it greets, then waits, and waits: the line stays open for the full <strong>90 seconds</strong> until the phone network gives up. <strong>Rashmi</strong> does the sum: an open line is a phone channel and a speech-to-text stream, paid by the minute, doing nothing, and a real caller in the queue behind it.</p>\n<p>None of this is about words. It is about <strong>who has the floor</strong>: whose turn it is to speak, and what silence means.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "backchannel.py: \"haan\" is not a turn",
+          "interview": false,
+          "body": [
+            "Write is_backchannel(words: list[str]) -&gt; bool. It is True when the words are only a listening noise: one or two words, every one of them in this list: haan, haanji, ji, achha, accha, acha, hmm, hm, ok, okay, theek, right, yes, yeah. It is False for no words at all, and for anything with another word in it (\"haan ek minute\" is a real turn).",
+            "The given agent.py asks it about what the caller says while Bolo talks. Meena's call (meena-first-time) through agent.py must succeed with no clears: Bolo never stops for her \"haan\" and \"achha\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "silence.py: the silent line",
+          "interview": false,
+          "body": [
+            "Write REPROMPT (\"Hello? Kya aap mujhe sun pa rahe hain?\"), LEAVING (\"Lagta hai line mein dikkat hai. Main call rakh rahi hoon. Dhanyavaad!\") and class SilenceWatch, made with SilenceWatch(say, hangup, busy, wait=6.0): say is async, hangup and busy are plain functions. quiet() starts the clock again (loop.call_later); when wait seconds pass: if busy() is True, it starts the clock again; else, while there have been fewer than 2 reprompts since the caller last spoke, it awaits say(REPROMPT) and calls quiet(); else it awaits say(LEAVING) and only then calls hangup(). heard() stops the clock and sets the count of reprompts back to 0. hold(seconds) makes the next wait that long, once. stop() stops the clock for good.",
+            "The silent line (silent-line) through agent.py must end by Bolo's hang-up within 45 s, after two reprompts and the whole goodbye."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: hold.py, \"ek minute\"",
+          "interview": true,
+          "body": [
+            "Write hold_for(text: str) -&gt; float. It gives 20 (seconds) when the caller asks Bolo to wait: \"ek minute\", \"one minute\", \"just a second\", \"hold on\", \"ruko\" or \"rukiye\", or any word that starts with \"dhoondh\" (looking for something). It gives 0 for everything else: \"kitne minute lagenge\" is a question, not a hold.",
+            "The given agent.py passes a wait above 0 to your SilenceWatch's hold(seconds). Mr Joshi (joshi-hold, a 7 s hold) and a caller who takes 15 s to find her number must hear no reprompt while they look, and both calls must succeed."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Backchannels: the \"haan\" and \"achha\" that mean I am listening, and why they are not turns.",
+        "A silent caller: reprompt after six seconds, say goodbye after two, hang up yourself.",
+        "Silence that is not silence: Bolo thinking, Bolo talking, the caller mid-sentence.",
+        "A timer in asyncio: loop.call_later, and a task for the part that has to wait.",
+        "The goodbye has to be heard: why you hang up after the goodbye has played, not after you sent it.",
+        "Holds: \"ek minute\" means wait longer, once."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/what-was-heard",
+          "text": "11. Keeping the conversation true"
+        },
+        {
+          "href": "/learn/voice-agent-python/tools-during-a-call",
+          "text": "13. Tools during a call"
+        }
+      ],
+      "metaDescription": "Learn to tell a caller's \"haan\" from a real turn, keep a silent line from staying open, end a call politely when nobody is there, and stay quiet while a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/turn-taking-and-silence",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "tools-during-a-call",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Tools during a call",
+      "eyebrow": "Build a voice agent · Chapter 13 of 21",
+      "lead": "By the end of this chapter Bolo can look up, move and cancel Kickstart's bookings in the middle of a call, run the lookups it needs at the same time, and never leave the caller in silence while a slow system answers. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Bolo can look up, move and cancel Kickstart's bookings in the middle of a call, run the lookups it needs at the same time, and never leave the caller in silence while a slow system answers. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Most of Kickstart's calls are not questions about prices. They are \"move my service to Friday\", \"is my Activa ready\", \"cancel tomorrow's pickup\". <strong>Tejas</strong> runs the bookings system, and it has an API: look up a booking, find free slots, reschedule, cancel, log a complaint. His condition from chapter 1 still stands: \"move the right booking, or none.\"</p>\n<p>Bolo has no way to touch a booking yet. Here is Anil, who wants tomorrow's service moved to the day after:</p>\n<pre><code>  5.72- 10.14  caller  namaste, mera booking number k s chaar chaar do teen hai. kal ki service parson kar dij...\n 11.32- 14.82  Bolo    maaf kijiye main abhi booking check nahi kar sakti hamari team aapko call karegi  (1180 ms after the caller)\n 15.28- 16.40  caller  das baje wala theek hai.\n 17.56- 21.06  Bolo    maaf kijiye main abhi booking check nahi kar sakti hamari team aapko call karegi  (1160 ms after the caller)\noutcome: caller_hung_up, not a success</code></pre>\n<p>Fast, polite, and useless: Kavita's desk gets a callback to make. Giving the model tools fixes that, the way the agents labs showed. The new problem is <strong>time</strong>. Tejas's API is slow at peak hours: a lookup takes 1.2 seconds, the free slots 0.7, a reschedule 0.9. In a chat window nobody notices. On a phone line, every one of those milliseconds is silence the caller sits through, and after three seconds of it people start saying \"hello?\".</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tools.py: Kickstart's bookings, as tools",
+          "interview": false,
+          "body": [
+            "Write TOOLS, five tools in the chat completions format ({\"type\": \"function\", \"function\": {\"name\", \"description\", \"parameters\": {\"type\": \"object\", \"properties\", \"required\"}}}): lookup_booking (booking_id), find_slots (date, YYYY-MM-DD), reschedule_booking (booking_id, date, time as HH:MM), cancel_booking (booking_id) and log_complaint (summary; booking_id optional). The names in brackets are each tool's required parameters.",
+            "Write async def run_tool(name: str, args_text: str) -&gt; str. It parses args_text (the model's arguments, a JSON string), calls Kickstart's bookings API at VOICE with httpx.AsyncClient (GET /api/bookings/ID, GET /api/slots?date=DATE, POST /api/bookings/ID/reschedule with {\"date\", \"time\"}, POST /api/bookings/ID/cancel with {}, POST /api/complaints with {\"summary\", \"booking_id\"}) and returns the API's JSON text, refusals too. It never raises: arguments that are not JSON, or a name it does not know, give JSON text with an \"error\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "run_tools.py: tools without dead air",
+          "interview": false,
+          "body": [
+            "Write async def run_tools(calls: list[dict], filler, slow: float = 0.6) -&gt; list[str]. calls are {\"id\", \"name\", \"arguments\"}. It starts every call at once with run_tool (asyncio.gather); if they are not all done after slow seconds it calls filler() once (a timer: loop.call_later, cancelled when the results are in) and does not wait for the filler to be heard; when all are done it returns the results in the calls' order. Calls done within slow get no filler.",
+            "The given agent.py runs the model's tool calls with it. Anil's call (anil-reschedule) must succeed, with the filler heard on both slow turns and his wait before Bolo's first word at most 2,500 ms on each."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: dead_air.py, what a slow tool sounds like",
+          "interview": true,
+          "body": [
+            "Take two calls from Anil at the same time (asyncio.gather): run_call(\"anil-reschedule\", filler=False) and run_call(\"anil-reschedule\") (from agent). For each, read its record with await call_record(run.call_id) and print, first the one without: without the filler: A / B / C ms, success BOOL, then with the filler: A / B / C ms, success BOOL (\"latencyMs\" of each of the caller's lines that has one, in order, joined with \" / \"). Last, print longest wait: X ms -&gt; Y ms (the largest wait without the filler, then with it)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Kickstart's bookings as tools: five definitions, and one function that runs any of them.",
+        "A tool's failure is a result, never an exception in the middle of a call.",
+        "Parallel tool calls with asyncio.gather: the lookup and the slots at the same time.",
+        "The filler phrase: \"Ek second, main check kar rahi hoon\", only when a tool is slow, timed with loop.call_later.",
+        "Measuring dead air: the caller's wait on the turns that use tools, with and without the filler."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/turn-taking-and-silence",
+          "text": "12. Turn-taking and silence"
+        },
+        {
+          "href": "/learn/voice-agent-python/hindi-english-hinglish",
+          "text": "14. Hindi, English and Hinglish"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Bolo can look up, move and cancel Kickstart's bookings in the middle of a call, run the lookups it needs at the same time, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/tools-during-a-call",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "hindi-english-hinglish",
+      "partNumber": 2,
+      "partTitle": "Real time",
+      "title": "Hindi, English and Hinglish",
+      "eyebrow": "Build a voice agent · Chapter 14 of 21",
+      "lead": "By the end of this chapter Bolo hears which language each caller speaks, turn by turn, and answers in a voice that caller can follow: Hinglish to Shabnam, English to Mr Fernandes, with the numbers in the right language. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Bolo hears which language each caller speaks, turn by turn, and answers in a voice that caller can follow: Hinglish to Shabnam, English to Mr Fernandes, with the numbers in the right language. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rashmi's</strong> first rule for Bolo, back in chapter 1: every call answered <em>in the caller's language</em>. Kickstart's callers are mostly Hinglish speakers, who mix Hindi and English in every sentence (\"achha, toh saturday ko shaam ko aa sakte ho?\"). Some speak only English: Mr Fernandes, who has just moved to Nagpur, and Farhan, who books from his office.</p>\n<p>The model already does half of this: it answers in English when the caller speaks English. Here is Mr Fernandes anyway, with Bolo as it is:</p>\n<pre><code>  5.72-  9.36  caller  hi, i have a royal enfield classic. what does a general service cost?\n 10.44- 16.40  Bolo    a general service for a bike costs ek hazaar ek sau ninyaanve rupaye that includes an o...  (1084 ms after the caller)\n 16.86- 19.26  caller  sorry, how much was that? in english please.\n 20.28- 25.56  Bolo    sorry i didnt catch that could you say it again  (1019 ms after the caller)\n ...\n 28.66- 32.36  Bolo    most services are done the same day and your bike is back by saat p m  (1213 ms after the caller)\noutcome: caller_hung_up, not a success\n  ✖ heard the price in English (one thousand one hundred ninety nine)\n  ✖ heard when it comes back (seven)</code></pre>\n<p>The model wrote English: \"A general service for a bike costs ₹1,199.\" He heard \"ek hazaar ek sau ninyaanve rupaye\", asked for English, and still never got his price. The words were right. <strong>The voice</strong> was wrong: Bolo speaks every reply with the Hindi voice, and a voice reads numbers in its own language.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "detect.py: which language is this?",
+          "interview": false,
+          "body": [
+            "Write language_of(words: list[str]) -&gt; str | None. Count the words that are in HINDI and the words that are in ENGLISH (from words.py); every other word (names, brands, and words both languages use, like \"bike\", \"service\", \"ok\") counts for neither. With no counted word it gives None; it gives \"en\" when the English words are at least 80% of the counted ones, and \"hi\" otherwise."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "call_language.py: Bolo's voice follows the caller",
+          "interview": false,
+          "body": [
+            "Write class CallLanguage: CallLanguage(start=\"hi\"); heard(words: list[str]) switches to the language of a turn's words and returns it (\"hi\" or \"en\"), keeping the language the call already had when language_of gives None; the property voice gives \"en-IN\" for English and \"hi-IN\" for Hindi.",
+            "The given agent.py calls heard() on every turn and speaks every reply and fixed phrase in that voice. Mr Fernandes (fernandes-english), Farhan (farhan-status) and Shabnam (shabnam-sunday) must all succeed, and no English caller may ask for English again."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: two_voices.py, the same text in two voices",
+          "interview": true,
+          "body": [
+            "Send \"A general service for a bike costs ₹1,199.\" and then \"Bike ki general service ₹1,199 ki hai.\" to the text-to-speech service (POST VOICE/v1/speak with JSON {\"text\", \"language\", \"format\": \"json\"}), each with language \"hi-IN\" and then \"en-IN\". For each, print LANGUAGE: and the answer's words (the \"word\" of each entry of its \"words\" list, joined with spaces): four lines in all."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "How a voice reads text: words as written, numbers and symbols in the voice's language.",
+        "Hinglish: why a few English words do not make a caller English.",
+        "Detecting the language of a turn, the way the model does.",
+        "Following the caller: the language decided again on every turn, kept when a turn says nothing."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/tools-during-a-call",
+          "text": "13. Tools during a call"
+        },
+        {
+          "href": "/learn/voice-agent-python/numbers-dates-and-names",
+          "text": "15. Numbers, dates and names, said aloud"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Bolo hears which language each caller speaks, turn by turn, and answers in a voice that caller can follow: Hinglish to Shabnam…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/hindi-english-hinglish",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "numbers-dates-and-names",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Numbers, dates and names, said aloud",
+      "eyebrow": "Build a voice agent · Chapter 15 of 21",
+      "lead": "By the end of this chapter you can turn what a caller says (\"k s chaar chaar ek saat\", \"shukravaar ko, saadhe das baje\") into values Kickstart's systems understand, and make Bolo say booking numbers and phone numbers so that a caller can write them down. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn what a caller says (\"k s chaar chaar ek saat\", \"shukravaar ko, saadhe das baje\") into values Kickstart's systems understand, and make Bolo say booking numbers and phone numbers so that a caller can write them down. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Kickstart's phone line almost every booking call has a number in it: a booking number, a date, a time, a phone number to call back on. <strong>Tejas</strong> puts it plainly: \"If the number is wrong, everything after it is wrong. And if the caller cannot follow the number, they cannot tell you it is wrong.\"</p>\n<p>Numbers are hard on a voice line in both directions. Coming in, the speech-to-text gives them as words, the way they were said. Going out, a voice reads digits as an amount. Here is Sunita, who wants to cancel her service, with Bolo as it is (it already reads an unsure number back before acting on it; chapter 16 opens that up):</p>\n<pre><code>  5.72- 10.00  caller  namaste, mera booking number k s chaar chaar ek saat hai. meri service cancel kar dijiye.\n 11.28- 14.98  Bolo    main confirm kar loon aapka booking number k s chaar hazaar chaar sau athaarah hai sahi  (1279 ms after the caller)\n 15.44- 18.60  caller  kya? number ek ek karke boliye.\n 19.86- 23.56  Bolo    main confirm kar loon aapka booking number k s chaar hazaar chaar sau athaarah hai sahi  (1263 ms after the caller)\n 24.02- 24.85  caller  theek hai, dhanyavaad.\noutcome: caller_hung_up, not a success\n  ✖ KS-4417 (hers) cancelled</code></pre>\n<p>Bolo did the careful thing and read the number back. It read \"KS-4418\" as \"k s four thousand four hundred eighteen\" (in Hindi). Sunita could not check that against the card in her hand, asked for it digit by digit, got the same again, and gave up. Her service is still booked, and she thinks Kickstart cannot cancel a booking.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "spoken.py: what the caller said, as values",
+          "interview": false,
+          "body": [
+            "Write three readers of the words speech-to-text gives (number words from number_words.py).",
+            "booking_id(words): \"k s\" (or \"ks\") followed by number words that make four digits, each 0 to 9 one digit and each 10 to 99 two (\"chavaalees satrah\" is 44 17; \"forty four\" is one number, 44), as \"KS-\" and the digits; None when there is no \"k s\" with four digits after it.",
+            "date_of(words, today=\"2026-11-16\") as YYYY-MM-DD: aaj or today is today; kal or tomorrow the next day; parson the day after; a weekday (somvaar to ravivaar, monday to sunday) the next one after today; \"N tareekh\" day N of this month; \"N november\" (any month) that day. None when no date is said.",
+            "time_of(words) as HH:MM, from \"N baje\": subah N is the morning; dopahar, shaam and raat are after noon (dopahar baarah is 12:00); with none of them 7 to 12 are as said and 1 to 6 in the afternoon. saadhe N is N:30, sava N is N:15, paune N is (N-1):45, dedh baje 13:30, dhaai baje 14:30; \"N a m\" is the morning and \"N p m\" the afternoon. None when no time is said."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "for_speech.py: numbers said the way the caller needs them",
+          "interview": false,
+          "body": [
+            "Write for_speech(text: str) -&gt; str, a reply as it should be spoken: every code of 2 to 4 capitals, maybe a dash, and 3 to 6 digits (KS-4417, CMP-7001) becomes its letters and digits one at a time (\"K S 4 4 1 7\"); every phone number of ten digits in two groups of five (98220 11401, maybe with +91 before it) becomes its digits one at a time with a comma between the groups. Everything else stays as it is: \"₹1,199\", \"18 November\" and \"10 baje\" are read right already.",
+            "The given agent.py sends every reply through it. Sunita (sunita-mishear) and Rahul, an English caller who cancels his booking, must hear their numbers digit by digit, and both calls must succeed."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: round_trip.py, does the caller hear the number you mean?",
+          "interview": true,
+          "body": [
+            "For the text \"Booking KS-4423.\", with language \"hi-IN\" and then \"en-IN\", and each time as written and then as for_speech(text): make it speech (POST VOICE/v1/speak with JSON {\"text\", \"language\", \"sample_rate\": 16000}; the body is the audio), make that audio text again (POST it to VOICE/v1/listen?sample_rate=16000; the JSON's \"text\"), and read it with booking_id. Print LANGUAGE as written: WORDS -&gt; ID and LANGUAGE for speech: WORDS -&gt; ID (ID is None when booking_id finds none): four lines."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Numbers as words: what a speech-to-text gives you, and why Hindi numbers are a list, not a pattern.",
+        "Reading spoken forms into values: booking numbers (one at a time, in pairs, in English), dates (kal, parson, shukravaar, bees november) and times (saadhe das, paune nau, shaam chaar baje).",
+        "Writing values for the ear: codes and phone numbers one digit at a time; prices, dates and times left alone.",
+        "A round trip test: text to speech to text to a value, to prove a caller hears the number you mean."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/hindi-english-hinglish",
+          "text": "14. Hindi, English and Hinglish"
+        },
+        {
+          "href": "/learn/voice-agent-python/mishearings",
+          "text": "16. When Bolo mishears"
+        }
+      ],
+      "metaDescription": "Learn to turn what a caller says (\"k s chaar chaar ek saat\", \"shukravaar ko, saadhe das baje\") into values Kickstart's systems understand, and make Bolo say…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/numbers-dates-and-names",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "mishearings",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "When Bolo mishears",
+      "eyebrow": "Build a voice agent · Chapter 16 of 21",
+      "lead": "By the end of this chapter Bolo knows which words it did not hear well, tells the model so, reads an unsure booking number back before acting on it, and confirms before it does anything that cannot be undone. On a noisy line, it cancels the right booking, or none. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Bolo knows which words it did not hear well, tells the model so, reads an unsure booking number back before acting on it, and confirms before it does anything that cannot be undone. On a noisy line, it cancels the right booking, or none. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sunita calls to cancel tomorrow's service. Her TV is on, loud, and it covers the last digit of her booking number just as she says it. Here is her call with Bolo as it would be without this chapter (tools, filler, digits for speech, everything but what this chapter adds):</p>\n<pre><code>  5.70-  9.98  caller  namaste, mera booking number k s chaar chaar ek saat hai. meri service cancel kar dijiye.\n 11.68- 17.02  Bolo    ek second main check kar rahi hoon aapki booking k s chaar chaar ek aath cancel ho gayi...  (1699 ms after the caller)\n 17.48- 19.35  caller  nahi, chaar chaar ek saat. saat.\n 20.52- 23.16  Bolo    aapki booking k s chaar chaar ek aath cancel ho gayi hai  (1169 ms after the caller)\noutcome: caller_hung_up, not a success\n  ✖ KS-4417 (hers) cancelled\n  ✖ KS-4418 (Farhan's) untouched</code></pre>\n<p>She said <em>saat</em> (seven). The line heard <em>aath</em> (eight). KS-4418 is a real booking: <strong>Farhan's</strong> scooter pickup, tomorrow at nine. Bolo looked it up, cancelled it, and told Sunita it was done. She corrected the digit, and it was too late: the cancel had gone through, and Bolo said so again. Tomorrow Farhan waits for a mechanic who is not coming, and Sunita's mechanic turns up at a house where nobody wants him.</p>\n<p><strong>Tejas</strong> has said it since chapter 1: \"move the right booking, or none.\" This is the call he meant.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "unsure.py: marking what Bolo did not hear well",
+          "interview": false,
+          "body": [
+            "Write mark_unsure(words: list[Word], min_confidence: float = 0.6) -&gt; str. It joins the words (\"word\" of each) with spaces and puts \"(?)\" right after each word whose \"confidence\" is under min_confidence: \"k s chaar chaar ek aath(?) hai\". No words give \"\". A word at exactly min_confidence is not marked.",
+            "The given agent.py makes each final the speech-to-text sends into the caller's message with it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "careful.py: telling the model what (?) means",
+          "interview": false,
+          "body": [
+            "Write CAREFUL, one or two sentences for Bolo's system prompt (the given agent.py adds them after its own): what a word marked (?) means, and what to do about it (read an unsure booking number back and wait for a yes before acting on it; confirm before cancelling anything).",
+            "Sunita (sunita-mishear) calls over a TV to cancel her service, KS-4417. Her call must succeed, and Farhan's KS-4418 must not be touched."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: wrong_booking.py, one noisy digit",
+          "interview": true,
+          "body": [
+            "Take Sunita's call twice, one after the other, each time after await reset_bookings(): first with run_call(\"sunita-mishear\", careful=False) (no marks and no CAREFUL), then with run_call(\"sunita-mishear\"). After each, print without confirming: cancelled IDS, success BOOL and then with confirming: cancelled IDS, success BOOL. IDS are the \"booking_id\" of every booking whose \"status\" is \"cancelled\" after that call (from await bookings()), joined with \", \", and BOOL is \"success\" from the call's record."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why speech-to-text mishears: noise, near neighbours, and the confidence it gives each word.",
+        "Marking unsure words in the text the model reads: aath(?).",
+        "Telling the model what the mark means: a line in the system prompt.",
+        "Read back and confirm before anything you cannot undo.",
+        "Measuring the fix: the same noisy call, with and without it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/numbers-dates-and-names",
+          "text": "15. Numbers, dates and names, said aloud"
+        },
+        {
+          "href": "/learn/voice-agent-python/the-call-server",
+          "text": "17. The call server"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Bolo knows which words it did not hear well, tells the model so, reads an unsure booking number back before acting on it, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/mishearings",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "the-call-server",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "The call server",
+      "eyebrow": "Build a voice agent · Chapter 17 of 21",
+      "lead": "By the end of this chapter you can put Bolo on a phone number the way telephony providers do it: run a WebSocket server, let the line call it, give every call its own Bolo, take many calls at once, speak the phone network's mu-law, and close everything a call opened when it ends. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put Bolo on a phone number the way telephony providers do it: run a WebSocket server, let the line call it, give every call its own Bolo, take many calls at once, speak the phone network's mu-law, and close everything a call opened when it ends. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Until now Bolo has <strong>dialled in</strong>: <code>run_call(\"pandey-price\")</code> opened a socket to the line and asked for a caller. That is handy in a lab, and it is not how a phone number works. When somebody rings Kickstart's number, the telephony provider (Exotel, Twilio, Plivo and others all work this way) <strong>opens a WebSocket to a server you run</strong> and streams the call to it. Your code does not choose who calls or when. It waits, and answers.</p>\n<p><strong>Kavita</strong> puts it plainly: \"At nine in the morning six people ring at once. Bolo can't say 'one at a time, please'.\" <strong>Tejas</strong> adds his own rule: \"And one caller's words must never end up in another caller's call. Not the transcript, not the booking.\"</p>\n<p>So Bolo needs a <strong>call server</strong>: a program that listens on a port, treats every connection as one call, gives each call its own speech-to-text, text-to-speech and history, and cleans up when the call ends. Everything else Bolo does stays exactly the same.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first_dial.py: the line dials you",
+          "interview": false,
+          "body": [
+            "Start a websockets server (serve from websockets.asyncio.server) on port 9170, then ask the line to call it: POST VOICE/v1/line/dial with {\"caller\": \"pandey-price\", \"url\": \"ws://127.0.0.1:9170\", \"codec\": \"mulaw\"}. In the handler, print connected for the connected message and start: CALL_ID, ENCODING at RATE Hz for the start message; count the media messages and send {\"event\": \"hangup\"} at the 150th. When the socket closes, print CALL_ID: N frames of B bytes, S s (B: one payload decoded from base64; S with 2 decimals), and let main() end."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "call_server.py: Bolo's call server",
+          "interview": false,
+          "body": [
+            "Write async def accept(ws) (reads until the start message, then a Line with id and codec set, and a task that gives every later message to line.handle and stops the line when the socket closes), async def start_server(port, opts=FULL) (a CallServer: every connection gets its own listen() and speaker(), runs converse(line, Services(stt, tts), opts), then closes both) and async def dial(caller, port, codec=\"pcm16\") (POST /v1/line/dial; the call_id).",
+            "Under if __name__ == \"__main__\":, serve on 9171, dial \"pandey-price\" on the mu-law line and print CALL_ID pandey-price CODEC: success, latency A / B / C ms, then active calls: N."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: six_calls.py, six calls at once",
+          "interview": true,
+          "body": [
+            "Start your server on 9173 and dial the six callers in the starter at once, each with its codec. When every record is in, print CALLER  CODEC  ok|FAIL  A/B/C ms per call, then OK/6 calls, p50 A ms, p95 B ms over N turns (nearest rank over every turn), then STT streams: N opened, M closed (from GET /lab/stt, the streams opened since you began), then active calls: N."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "The telephony way round: the line dials your server (POST /v1/line/dial).",
+        "What arrives first: connected, then start with the call's id and audio format, then frames.",
+        "The mu-law line: 8 kHz, one byte a sample, 160 bytes a frame.",
+        "A server with websockets: one connection is one call, one handler runs it.",
+        "Per-call state: why nothing about a call may live outside it.",
+        "One event loop, many calls: why it works, and the one thing that breaks it.",
+        "Cleanup: every stream a call opened is closed when it ends."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/mishearings",
+          "text": "16. When Bolo mishears"
+        },
+        {
+          "href": "/learn/voice-agent-python/measuring-latency",
+          "text": "18. Measuring latency"
+        }
+      ],
+      "metaDescription": "Learn to put Bolo on a phone number the way telephony providers do it: run a WebSocket server, let the line call it, give every call its own Bolo, take many…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/the-call-server",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "measuring-latency",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Measuring latency",
+      "eyebrow": "Build a voice agent · Chapter 18 of 21",
+      "lead": "By the end of this chapter you can run Bolo on every caller a few at a time, turn the line's records into the numbers voice teams watch (calls that went well, p50 and p95 of the caller's wait, cut-ins, talk-over), compare two versions of Bolo fairly, and find out what each layer is worth by switching it off. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run Bolo on every caller a few at a time, turn the line's records into the numbers voice teams watch (calls that went well, p50 and p95 of the caller's wait, cut-ins, talk-over), compare two versions of Bolo fairly, and find out what each layer is worth by switching it off. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rashmi</strong> has one question before Bolo goes on Kickstart's number: \"Is it ready?\" Each chapter so far measured one piece on the two or three callers it was built for. That says the piece works. It does not say Bolo works, because a change that fixes Mr Gupta can slow down everybody else, and nobody would see it.</p>\n<p><strong>Kavita</strong> knows what \"ready\" means from the desk: every caller gets what they rang for, nobody waits long after a sentence, nobody is cut off or talked over. <strong>Imran</strong> turns that into numbers: run every caller, read what the line measured, and look at the typical turn <strong>and</strong> the bad one. Teams that run voice agents for a living watch exactly these numbers, per turn, after every change.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stats.py: the numbers of a suite",
+          "interview": false,
+          "body": [
+            "Write pct(xs, p) (nearest rank: sort a copy, the value at rank ceil(p / 100 x n) counting from 1; math.nan for none) and summarize(recs) giving a Summary (given) of calls, ok, turns, p50, p95, max, cut_ins, nudges and talk_over: p50, p95 and max of every call's [\"latency\"][\"turns\"] in one list, cut-ins and nudges added up, talk_over the longest \"talkOverMs\" of the interrupt barge-ins (0 if none)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "suite.py: every caller, a few at a time",
+          "interview": false,
+          "body": [
+            "Write async def run_suite(run, ids, par=6): reset the bookings, keep at most par calls going (start the next as soon as one ends), read each call_record(call_id, 15), and return the records in the order of ids.",
+            "Under if __name__ == \"__main__\":, run every caller from callers() with run_call from agent.py, 7 at a time, and print CALLER  ok|FAIL  OUTCOME  A/B/C ms  cut-ins N per call, then OK/N calls, T turns: p50 A ms, p95 B ms, max C ms, then cut-ins N, nudges N, longest talk-over N ms."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "versus.py: version 0 against Bolo",
+          "interview": false,
+          "body": [
+            "Run run_suite with version 0 (naive.py) and with Bolo (agent.py) on pandey-price, gupta-pauses and fernandes-english at the same time. Print NAME  CALLER: ok|FAIL, cut-ins N, turns A/B/C ms for each call (version 0's first), then NAME: OK/N calls, p50 A ms, p95 B ms, cut-ins C for each side, then the typical wait is N ms shorter."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: ablation.py, what is each layer worth?",
+          "interview": true,
+          "body": [
+            "Write async def ablate(off, callers): run_suite on the callers with every layer on and with run_call(caller, **off), at the same time; {\"full\": ..., \"off\": ...}, a summarize of each. Under if __name__ == \"__main__\":, run the three CASES in the starter at once (semantic_turns on gupta-pauses, barge_in on ritesh-hurry, language on farhan-status) and print LAYER off, CALLER: FULL -&gt; OFF, each side as OK/N ok, cut-ins C, talk-over T ms."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The suite: every caller, a few calls at a time, in about a minute and a half.",
+        "A pool of asyncio workers that starts the next call as soon as any one ends.",
+        "p50 and p95 of every turn, and why the mean hides the bad turn.",
+        "Cut-ins and talk-over: the two ways a voice agent is rude.",
+        "A fair comparison: version 0 against Bolo, same callers, same time.",
+        "Ablation: switch one layer off and measure what it was worth."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/the-call-server",
+          "text": "17. The call server"
+        },
+        {
+          "href": "/learn/voice-agent-python/recordings-and-privacy",
+          "text": "19. Recordings, transcripts and privacy"
+        }
+      ],
+      "metaDescription": "Learn to run Bolo on every caller a few at a time, turn the line's records into the numbers voice teams watch (calls that went well, p50 and p95 of the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/measuring-latency",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "recordings-and-privacy",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Recordings, transcripts and privacy",
+      "eyebrow": "Build a voice agent · Chapter 19 of 21",
+      "lead": "By the end of this chapter you can record a call the way the caller lived it, from nothing but what Bolo sent and received; find card numbers, phone numbers and OTPs in a transcript; bleep them out of the sound; and keep them away from the model and every log they would otherwise reach. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can record a call the way the caller lived it, from nothing but what Bolo sent and received; find card numbers, phone numbers and OTPs in a transcript; bleep them out of the sound; and keep them away from the model and every log they would otherwise reach. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Kavita</strong> wants to listen to calls. When a caller says \"Bolo told me pickup was free\", she wants to hear what Bolo really said. When Bolo gets something wrong, Imran wants the call to replay it. Every call centre records its calls for exactly these reasons.</p>\n<p><strong>Tejas</strong> looks after Kickstart's data, and a recording worries him. Callers say things on the phone they should not: a card number when a payment failed, an OTP they were sent, their phone number. Bolo even asks them never to share a card number, but people read it out anyway, in groups of four, before anyone can stop them. A recording of that call is a copy of the card. So is its transcript. So is the request that sent those words to the model, and the complaint the model logged.</p>\n<p>Tejas's rule is short: \"Keep the call. Never keep the card.\" Bolo so far keeps nothing of its own, and it sends every word it hears straight to the model, card numbers included.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "recorder.py: Bolo's own recording",
+          "interview": false,
+          "body": [
+            "Write class Tape: Tape(line) replaces the line's on_audio, play and clear with functions that also call the old ones, and gives caller(), bolo() and wav(): the caller's frames joined; Bolo's audio placed at max(the call's time, where its queue ends), with whatever had not played by a clear dropped; a stereo WAV at 16 kHz, caller left, Bolo right.",
+            "Under if __name__ == \"__main__\":, record run_call(\"pandey-price\", on_line=...) to pandey.wav and print wrote pandey.wav: CALL_ID, A s of the caller, B s of Bolo, then the line: S s."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "redact.py: find the numbers nobody should keep",
+          "interview": false,
+          "body": [
+            "Write find_numbers(words) (every run of digit words in Hindi or English: 12 or more a card, 10 or 11 a phone, 6 to 9 an otp, fewer kept; each span a dict with kind, start_word, end_word, start and end) and redact(words) (the words joined by spaces, each span replaced by [card], [phone] or [otp])."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bleep.py: bleep the recording",
+          "interview": false,
+          "body": [
+            "Record run_call(\"kiran-card\") with your Tape, get each channel's words with times from POST VOICE/v1/listen, and write a 1 kHz tone over every span find_numbers finds (20 ms either side). Print caller: and Bolo: with each channel's redacted words, bleeped: KIND START-END s, ... for the caller's spans, then write the stereo WAV to kiran-redacted.wav and print wrote kiran-redacted.wav."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: to_the_model.py, where else did it go?",
+          "interview": true,
+          "body": [
+            "Run run_call(\"kiran-card\", redact=redact) after DELETE VOICE/lab/requests. Print the model was sent: FIRST USER MESSAGE, longest run of digits sent to the model: N (over every user message in GET VOICE/lab/requests), complaint logged: SUMMARY (the last /api/complaints entry in GET VOICE/lab/backend's log), then kiran-card: success or not a success."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A recording from a media stream: two channels, the caller left and Bolo right.",
+        "The call's clock: where Bolo's audio belongs, given that it is sent faster than it plays.",
+        "What a clear means for a recording: audio the caller never heard.",
+        "Numbers in a transcript: runs of digit words, and which runs are a card, a phone or an OTP.",
+        "Bleeping: replacing the sound of a number with numpy, using the speech-to-text's word times.",
+        "Where a number travels: the model's requests, a tool's arguments, the logs; and redacting before any of them.",
+        "What to keep, and for how long."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/measuring-latency",
+          "text": "18. Measuring latency"
+        },
+        {
+          "href": "/learn/voice-agent-python/capstone",
+          "text": "20. Capstone: Bolo"
+        }
+      ],
+      "metaDescription": "Learn to record a call the way the caller lived it, from nothing but what Bolo sent and received; find card numbers, phone numbers and OTPs in a transcript…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/recordings-and-privacy",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Capstone: Bolo",
+      "eyebrow": "Build a voice agent · Chapter 20 of 21",
+      "lead": "By the end of this chapter Bolo is one agent in four files of your own: its words, its brain, its phone number and its scoreboard. It answers all thirteen of Kickstart's callers, callers it has never met, and calls on the mu-law line; it keeps recordings with no card numbers in them; and you can show, in the line's own numbers, that it is ready. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Bolo is one agent in four files of your own: its words, its brain, its phone number and its scoreboard. It answers all thirteen of Kickstart's callers, callers it has never met, and calls on the mu-law line; it keeps recordings with no card numbers in them; and you can show, in the line's own numbers, that it is ready. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rashmi</strong> wants Bolo on Kickstart's real number next week, and she has one question: \"Is it ready?\" Imran's answer is not \"it works on my calls\". It is a scoreboard: every caller, measured from the caller's side.</p>\n<p><strong>Kavita</strong> adds a warning. \"The thirteen callers are people I know. On Monday, Bolo meets people I do not.\" A Bolo that passes because it learned thirteen sentences will fail on the fourteenth. <strong>Tejas</strong> has two lines that must hold on every call: the wrong booking is never touched, and no card number is kept or sent anywhere.</p>\n<p>You built every piece in the chapters before this one, each in its own folder, each tested on the callers it was for. Here they become one Bolo, and the checks call it the way Kickstart's line will.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "speech.py: Bolo's words",
+          "interview": false,
+          "body": [
+            "Bring every text piece into one file: Sentences (push(delta) gives the sentences now complete; \"4.5\", \"₹1,199\" and \"Dr.\" end none; rest()), for_speech (no markdown, booking and phone numbers digit by digit), is_backchannel, real_words, sounds_unfinished, HOLD, GOODBYE, find_numbers and redact (card, phone and OTP runs, spans with kind, start_word, end_word, start and end).",
+            "The check tries each on cases it makes up."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bolo.py: Bolo",
+          "interview": false,
+          "body": [
+            "Write async def converse(line, services, opts=FULL, <strong>changes) and async def run_call(caller, opts=FULL, </strong>changes) (codec=\"mulaw\" for the mu-law line): the whole agent from your chapters, with the given line, STT, TTS and tools and your speech.py: streaming STT, semantic end of turn, the streamed model into streamed speech, marks, barge-in on words, the history cut to what was heard, backchannels, silence and hold, tools in parallel with a filler, the caller's language, numbers for speech, unsure words confirmed, and the caller's numbers redacted before the model.",
+            "The check calls it on callers it adds (an English caller who pauses after \"and\", a caller who interrupts) and on Sunita and Mrs Iyer over the mu-law line."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "server.py: Bolo on a phone number",
+          "interview": false,
+          "body": [
+            "Write async def start_server(port) (a CallServer with port, active() and close()): your call server from chapter 17 running converse with a Tape on the line, its own STT and TTS per call, both closed at the end; then, in recordings next to the file (Path(__file__).parent), CALL_ID.wav (stereo, every card, phone and OTP run bleeped on both channels) and CALL_ID.txt (caller: and Bolo: lines of redacted words).",
+            "The check dials Kiran and Mr Gupta on the mu-law line and Meena on the PCM line, then listens to what you saved."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "scoreboard.py: Bolo on every caller",
+          "interview": false,
+          "body": [
+            "Run every caller from callers() through your run_call, 7 at a time, and print CALLER  ok|FAIL  OUTCOME  A/B/C ms  cut-ins N for each, then OK/13 calls, T turns: p50 A ms, p95 B ms, max C ms, then cut-ins N, nudges N, longest talk-over N ms.",
+            "The check reads the same calls from the line: 13/13, p50 at most 1.3 s, p95 at most 2.3 s, no cut-ins, talk-over under 1.2 s, KS-4418 untouched, the silent line ended by Bolo, and no card number sent to the model."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The whole agent, as a few files with clear jobs.",
+        "What each piece is for: the caller it saves, measured with it switched off.",
+        "Callers you have never met: why the check adds its own, and what that tests.",
+        "Bolo on a phone number: the call server, the recorder and the bleep in one handler.",
+        "The scoreboard: thirteen callers, the thresholds, and reading a call that fails."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/recordings-and-privacy",
+          "text": "19. Recordings, transcripts and privacy"
+        },
+        {
+          "href": "/learn/voice-agent-python/interview-round",
+          "text": "21. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Bolo is one agent in four files of your own: its words, its brain, its phone number and its scoreboard. It answers all thirteen of…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/capstone",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Interview round",
+      "eyebrow": "Build a voice agent · Chapter 21 of 21",
+      "lead": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: a mu-law byte, a VAD that waits for the end of a sentence, a sentence splitter's edges, the \"as I said\" bug, p95 from samples, and the chipmunk. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: a mu-law byte, a VAD that waits for the end of a sentence, a sentence splitter's edges, the \"as I said\" bug, p95 from samples, and the chipmunk. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "6 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bolo is on Kickstart's line, and Rashmi wants a second voice engineer so Imran can take a holiday. <strong>Imran</strong> runs the interview the way he reviews code: \"Short problems, ten minutes each. I do not care whether you remember an API. I care whether you know the edge that breaks a voice agent on a real call, and whether you measure instead of guessing.\" <strong>Kavita</strong> adds the question about commas (her callers pause in the middle of every sentence), <strong>Tejas</strong> the one about p95 (his dashboard), and the last one is Imran's favourite: the agent that works in every test and hears nonsense on the phone.</p>\n<p>Each question uses one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases, and several end with real audio: a recording from the line, a live call, a live stream. The ideas are below, as a refresher and as the things an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: mulaw_byte.py, a mu-law byte",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write decode(byte) (G.711 mu-law to a 16-bit sample: flip the bits; sign, exponent, mantissa; ((mantissa &lt;&lt; 3) + 0x84) &lt;&lt; exponent, minus 0x84) and encode(sample) (the other way, sizes capped at 32635). The check tries all 256 bytes and samples across the range, then decodes Mr Pandey's mu-law recording with your decode and listens to it at 8 kHz."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: vad.py, a VAD that waits",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write segments(frames, threshold=0.02, min_ms=80, hangover_ms=300): speech segments of 20 ms frames, as Segment(start, end) in seconds: a loud frame (RMS over threshold) starts one, hangover_ms of quiet ends it at the end of its last loud frame, and one with less than min_ms of loud frames is dropped. The check makes two sentences with commas and a door bang between them, then reads Mr Gupta's line with its 1.1 s pause."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: splitter.py, a splitter edge",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write class Sentences: push(delta) returns the sentences now complete (. ? ! or । with white space after; \"4.5\" and Dr., Mr., Mrs., Rs., No. end none), stripped; rest() returns what is left. The check streams replies cut into pieces anywhere: a full stop in its own piece, a decimal split at the dot, a title, a booking number, a Hindi full stop."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: as_i_said.py, the \"as I said\" bug",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write heard_of(words, played_to): the words of a cut reply that ended by played_to (0.05 s to spare), joined, with ... when some were cut, \"\" when none played. The check tries cases it makes up, then runs Ritesh's call with your heard_of in the given agent: the history must hold what he heard, and he must hear his price."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: p95.py, p95 from samples",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write percentile(xs, p) (nearest rank: sort a copy, the value at rank ceil(p / 100 x n), math.nan for none) and suite_p95(recs) (every turn of every call in one list). The check tries twenty real turns and compares with the line's own p95 for Ritesh's call."
+          ]
+        },
+        {
+          "label": "Task 6 · interview question",
+          "title": "Interview: chipmunk.py, the chipmunk",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write stt_query(media_format): the speech-to-text's query string for a line's media_format: its sample_rate, and encoding mulaw for audio/x-mulaw or linear16 for audio/l16; raise ValueError for anything else. The check streams a mu-law line and a PCM line to the speech-to-text with your settings and reads what it heard."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, name the edge, build the smallest thing that runs, then try it on real audio.",
+        "The six ideas again, at interview depth: mu-law (chapter 3), voice activity detection (6), splitting a streamed reply (8), the history after a barge-in (11), percentiles (4 and 18), and sample rates (3)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/voice-agent-python/capstone",
+          "text": "20. Capstone: Bolo"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: a mu-law byte, a VAD that waits for the end of a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/voice-agent-python/interview-round",
+      "index": 20,
+      "number": 21
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:44:57.088Z"
+}

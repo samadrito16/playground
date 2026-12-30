@@ -1,0 +1,1430 @@
+{
+  "title": "JS Unboxed",
+  "description": "15 days, 15 tools you use every day, rebuilt from scratch: from curry and retry to signals, a bundler, React hooks and a tiny Redis.",
+  "story": "A 15-day challenge for developers past the basics. Each day you open up one tool you already use and build a small working version that passes real tests.",
+  "summary": "15 chapters and 80 tasks in JavaScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "15 days, 15 tools you use every day, rebuilt from scratch: from curry and retry to signals, a bundler, React hooks and a tiny Redis. 15 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Write async code that retries, limits and cancels",
+    "Know how Immer, Zod, signals and React hooks work inside",
+    "Build a parser, a bundler, a list diff and a TCP server"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Warm-up: sharpen the basics",
+      "chapters": [
+        "pipelines",
+        "immutable-paths",
+        "undo-redo"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Async: where most developers get stuck",
+      "chapters": [
+        "retry",
+        "task-pool",
+        "schema-validator",
+        "log-streams"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Under the hood",
+      "chapters": [
+        "produce",
+        "signals",
+        "filter-language"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Boss level: the tools behind the tools",
+      "chapters": [
+        "test-runner",
+        "bundler",
+        "list-diff",
+        "hooks-runtime",
+        "tiny-redis"
+      ]
+    }
+  ],
+  "id": "js-unboxed",
+  "source": "https://labs.chaicode.com/learn/js-unboxed",
+  "chapterCount": 15,
+  "taskCount": 80,
+  "chapters": [
+    {
+      "slug": "pipelines",
+      "partNumber": 1,
+      "partTitle": "Warm-up: sharpen the basics",
+      "title": "Pipelines",
+      "eyebrow": "JS Unboxed · Chapter 1 of 15",
+      "lead": "By the end of this chapter you can build pipe, compose and curry from scratch, and use them to turn a messy data job into small steps that each do one thing. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build pipe, compose and curry from scratch, and use them to turn a messy data job into small steps that each do one thing. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Warm-up: sharpen the basics",
+        "5 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "<p>Finance sends you an orders export from the payments dashboard. The names have extra spaces, amounts are text like <code>'₹1,250'</code>, cancelled orders are still in it, and a webhook that fired twice has added a duplicate. They want a clean list, sorted by amount, by this evening.</p>\n<p>The usual first try is one big function with one loop: trim here, parse there, skip this, push that. It works until someone asks for one more rule. Then the order of the rules matters, a fix for one step breaks another, and you cannot test \"the part that parses amounts\" on its own, because it is not a part. It is line 23 of a loop.</p>\n<p>The fix is old and simple: write each rule as a tiny function, and join the functions into a pipeline. Lodash, Ramda, Redux and RxJS all ship the same few helpers for this. Today you write them yourself.</p>",
+      "lesson": "<h3>A function that returns a function</h3><p>A function is a value like any other. It can be returned from another function, and the returned one remembers the variables around it:</p>\n<pre><code>const withGst = (rate) =&gt; (amount) =&gt; Math.round(amount * (1 + rate / 100));\nconst gst18 = withGst(18);\nconst gst5 = withGst(5);\nconsole.log(gst18(1000), gst5(1000));\nconsole.log(typeof gst18, gst18.length);</code></pre>\n<pre><code>1180 1050\nfunction 1</code></pre>\n<p><code>withGst(18)</code> has finished running, but <code>gst18</code> still knows its <code>rate</code>. That kept variable is a closure. Everything today is built on it.</p>\n<h3>Pipe and compose</h3><p>Three small steps turn a product name into a URL. Called by hand, they nest, and you read them from the inside out:</p>\n<pre><code>const trim = (s) =&gt; s.trim();\nconst slug = (s) =&gt; s.toLowerCase().replaceAll(' ', '-');\nconst prefix = (s) =&gt; `/products/${s}`;\nconsole.log(prefix(slug(trim('  Masala Chai Mix '))));</code></pre>\n<pre><code>/products/masala-chai-mix</code></pre>\n<p><code>pipe(trim, slug, prefix)</code> gives you one function that runs the same three steps in the order you read them. <code>compose(prefix, slug, trim)</code> runs them in the order they nest, right to left, which is how maths writes f(g(x)). Same work, two directions.</p>\n<p>One edge case catches people: a pipe with no steps. If your code folds over the list of steps with no starting value, an empty list fails like this:</p>\n<pre><code>TypeError: Reduce of empty array with no initial value</code></pre>\n<p>A pipe of nothing should simply hand the value back.</p>\n<h3>When is a function \"full\"?</h3><p>Currying turns a function of three arguments into one you can feed in any groups: <code>volume(2)(3)(4)</code> or <code>volume(2, 3)(4)</code>. To know when enough arguments have arrived, curry reads <code>fn.length</code>, the number of declared parameters. It has surprises:</p>\n<pre><code>console.log(((a, b, c) =&gt; 0).length);\nconsole.log(((a, b = 2, c) =&gt; 0).length);\nconsole.log(((...nums) =&gt; 0).length);\nconsole.log(Math.max.length, parseInt.length);</code></pre>\n<pre><code>3\n1\n0\n2 2</code></pre>\n<p>Counting stops at the first default value, and a rest parameter counts as nothing. Lodash and Ramda let you pass the arity yourself for these cases.</p>\n<p>Fixing the first argument is called partial application, and <code>bind</code> can already do it:</p>\n<pre><code>function invoiceLine(currency, qty, price) {\n  return `${qty} x ${currency}${price}`;\n}\nconst inRupees = invoiceLine.bind(null, '₹');\nconsole.log(inRupees(2, 450));\nconsole.log(inRupees.length);</code></pre>\n<pre><code>2 x ₹450\n2</code></pre>\n<h3>The shared-state trap</h3><p>A closure can keep one array alive between calls. Sometimes that is exactly what you want:</p>\n<pre><code>function makeTagger() {\n  const tags = [];\n  return (tag) =&gt; {\n    tags.push(tag);\n    return tags.join(', ');\n  };\n}\nconst tagOrder = makeTagger();\nconsole.log(tagOrder('urgent'));\nconsole.log(tagOrder('cash on delivery'));</code></pre>\n<pre><code>urgent\nurgent, cash on delivery</code></pre>\n<p>For a tagger this is right. For curry it is the classic bug: if every call pushes into one shared array, the second use of a partial sees the first use's arguments. Each partial needs its own copy of what it has collected so far.</p>\n<h3>Placeholders</h3><p>Sometimes the argument you know is not the first one. Ramda's <code>R.__</code> and Lodash's <code>_</code> hold a place: the next real argument fills the first hole, and extra arguments go on the end.</p>\n<h3>Where you see this at work</h3><ul><li>Ramda's <code>pipe</code>, <code>compose</code>, <code>curry</code> and <code>R.__</code>, and Lodash/fp's <code>flow</code> and <code>flowRight</code>, are exactly today's tools.</li><li>Redux's <code>compose</code> joins store enhancers, and RxJS's <code>pipe</code> chains operators the same way.</li><li>Interviews ask \"implement curry\", \"make sum(1)(2)(3) work\" and \"write compose\". You will have written all three.</li></ul>\n<h3>Your turn</h3><p>Your five tasks are at the top, all in <code>exercise.js</code>, one function each. Watch the edges: a pipe with no steps, a step that is not a function, an order whose amount is <code>'N/A'</code>, and a partial that is used twice. Task 4 is the curry interview question, so keep every partial independent.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pipe: join functions left to right",
+          "interview": false,
+          "body": [
+            "Write pipe(...fns). It returns one new function. Calling that function runs the steps from left to right: the first step gets every argument of the call, and each later step gets the value the step before it returned. The last step's value is the result. For example, pipe(Math.max, double) called with 1, 5 and 3 gives 10.",
+            "pipe() with no steps returns a function that gives back its first argument unchanged. The piped function can be called many times, and each step runs once per call.",
+            "If any step is not a function, pipe itself throws a TypeError straight away, when the pipe is built, not when it is called."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "compose: join functions right to left",
+          "interview": false,
+          "body": [
+            "Write compose(...fns). It is pipe the other way round: compose(f, g, h) called with x gives f(g(h(x))). The last step gets every argument of the call, and the first step's value is the result.",
+            "compose() with no steps gives back its first argument. A step that is not a function throws a TypeError when compose is called. Do not change the array of steps you were given: the composed function is called many times and must give the same answers each time."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cleanOrders: clean a messy orders list",
+          "interview": false,
+          "body": [
+            "Write cleanOrders(orders). It returns a clean new list after these five steps, in this order:",
+            "1. Drop orders whose status is cancelled, ignoring case and spaces around it (a status written as ' CANCELLED ' counts too).",
+            "2. Turn amount into a number of rupees. A number stays as it is. Text such as ₹1,250 or ₹ 2,000 loses its ₹ sign, commas and spaces, so ₹89.50 gives 89.5. If the result is not a real number (N/A, or empty text), drop the order.",
+            "3. If an id appears more than once, keep only the first one still in the list.",
+            "4. Tidy the customer name: no spaces around it, one space between words, each word with a capital first letter and the rest small, so '  priya   sharma ' becomes 'Priya Sharma'.",
+            "5. Sort by amount, highest first. Orders with equal amounts keep the order they had.",
+            "Each order in the result is a new object with exactly three keys: id, customer and amount. Do not change the input. An empty list gives an empty list."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: curry, collect arguments in any groups",
+          "interview": true,
+          "body": [
+            "Write curry(fn). It returns a curried version of fn that collects arguments over one or more calls, in any groups. As soon as it has at least fn.length arguments, it calls fn with all of them (extra ones too) and returns what fn returns. Until then, each call returns a new function that waits for more. So for a three-parameter volume function, volume(2)(3)(4), volume(2, 3)(4), volume(2)(3, 4) and volume(2, 3, 4) all give the same answer.",
+            "A call with no arguments just waits. A function with no parameters (fn.length is 0) runs on the first call. fn must not run before all its arguments have arrived.",
+            "Partials must be reusable: after byTwo = volume(2), byTwo(3)(4) and byTwo(5)(1) both work, in any order and as many times as you like."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "curryWithGaps: curry with placeholders",
+          "interview": false,
+          "body": [
+            "Write curryWithGaps(fn). It works like curry, but any argument can be the placeholder __ (exported at the top of the file). A placeholder holds a place for an argument that comes later.",
+            "When a call arrives, its arguments first fill the holes from left to right, and any that are left over go on the end. A new argument that is itself __ leaves its hole open. fn runs once the first fn.length places are all filled with real values, never with __.",
+            "For a join3 that joins three values with dashes: join3(__, 'b') then ('a', 'c') gives a-b-c, join3(__, __, 'c') then ('a') then ('b') gives a-b-c, and join3(__, 'b') then (__, 'c') then ('a') also gives a-b-c. join3(__, __, __) still waits. Partials can be reused, as in curry."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Functions as values: a function can take functions and return a new one, which is all pipe and compose are.",
+        "Closures: a returned function keeps the variables it was made with, and that is where partial arguments live.",
+        "Currying and partial application: fix some arguments now, give the rest later, and why fn.length decides when \"later\" is.",
+        "Placeholders: leave a hole for an argument that comes later."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/immutable-paths",
+          "text": "2. Immutable paths"
+        }
+      ],
+      "metaDescription": "Learn to build pipe, compose and curry from scratch, and use them to turn a messy data job into small steps that each do one thing. A hands-on JS Unboxed…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/pipelines",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "immutable-paths",
+      "partNumber": 1,
+      "partTitle": "Warm-up: sharpen the basics",
+      "title": "Immutable paths",
+      "eyebrow": "JS Unboxed · Chapter 2 of 15",
+      "lead": "By the end of this chapter you can read, set, update and remove a value deep inside nested data without changing the original, while every untouched branch stays the same object. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read, set, update and remove a value deep inside nested data without changing the original, while every untouched branch stays the same object. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Warm-up: sharpen the basics",
+        "6 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "<p>A user changes the quantity of one item in their cart. Your reducer does <code>state.cart.items[1].qty = 3</code> and returns <code>state</code>. The number in the store is right, but the screen does not update. React and Redux decide \"did anything change?\" by comparing references, and you handed back the very same object:</p>\n<pre><code>const cart = { items: [{ sku: 'TEA-250', qty: 1 }] };\nconst before = cart;\ncart.items[0].qty = 2;\nconsole.log(before === cart, before.items[0].qty);</code></pre>\n<pre><code>true 2</code></pre>\n<p>So you copy. But a spread copies one level, a deep clone copies everything (and then every memoised component re-renders), and writing <code>{ ...state, cart: { ...state.cart, items: ... } }</code> by hand for every field is how bugs get in. Today you write the helpers that Redux reducers, form libraries and <code>lodash.get</code> users lean on every day.</p>",
+      "lesson": "<h3>Copies are shallow</h3><pre><code>const order = { id: 7, address: { city: 'Pune' } };\nconst copy = { ...order };\ncopy.address.city = 'Mumbai';\nconsole.log(order.address.city, copy.address === order.address);</code></pre>\n<pre><code>Mumbai true</code></pre>\n<p>The spread made a new outer object, but <code>address</code> is still the one object both of them point at. <code>Object.freeze</code> has the same blind spot:</p>\n<pre><code>const config = Object.freeze({ api: { retries: 3 } });\nconfig.api.retries = 10;\nconsole.log(config.api.retries, Object.isFrozen(config.api));</code></pre>\n<pre><code>10 false</code></pre>\n<p>Inside an ES module (strict mode, like your exercise file) a write to the frozen level itself does not fail quietly. It throws:</p>\n<pre><code>TypeError: Cannot add property timeout, object is not extensible</code></pre>\n<p>That is useful in development: freeze your state all the way down, and any accidental mutation shows up as an error at the exact line.</p>\n<h3>Cloning everything is not the answer</h3><pre><code>const big = { user: { name: 'Asha' }, cart: { items: [] } };\nconst cloned = structuredClone(big);\nconsole.log(cloned.user === big.user, cloned.cart === big.cart);</code></pre>\n<pre><code>false false</code></pre>\n<p><code>structuredClone</code> is a true deep copy, so nothing is shared. Every component that checks \"is my slice the same object?\" now says no, even the ones whose data did not change. It is also slow on a big store.</p>\n<h3>Structural sharing</h3><p>The trick Redux, Immer and Immutable.js all use: when you change one leaf, make new copies only of the objects on the path from the root to that leaf. Everything else is reused by reference.</p>\n<p>Arrays need copying too, and modern JavaScript has methods that return a changed copy instead of changing the array:</p>\n<pre><code>const steps = ['pack', 'ship', 'deliver'];\nconsole.log(steps.with(1, 'SHIP'), steps.toSpliced(0, 1), steps);\nconst user = { name: 'Asha', password: 'x9!' };\nconst { password, ...safe } = user;\nconsole.log(safe, user);</code></pre>\n<pre><code>[ 'pack', 'SHIP', 'deliver' ] [ 'ship', 'deliver' ] [ 'pack', 'ship', 'deliver' ]\n{ name: 'Asha' } { name: 'Asha', password: 'x9!' }</code></pre>\n<h3>Paths as text</h3><p>Form libraries name fields like <code>'address.pin'</code>, and config tools read keys from strings. Square brackets do not work with text keys, and a plain split on dots keeps the brackets stuck to the key:</p>\n<pre><code>const form = { address: { pin: '411001' } };\nconst field = 'address.pin';\nconsole.log(form[field], field.split('.'));\nconsole.log('items[1].qty'.split('.'));\nconst saved = { coupon: null };\nconsole.log(saved.coupon ?? 'none', saved.discount ?? 'none');</code></pre>\n<pre><code>undefined [ 'address', 'pin' ]\n[ 'items[1]', 'qty' ]\nnone none</code></pre>\n<p>The last line is the other trap. <code>??</code> treats a real <code>null</code> and a key that does not exist the same way. A safe reader must only use the fallback when the value is really missing.</p>\n<h3>Where you see this at work</h3><ul><li><code>lodash.get</code>, <code>lodash.set</code> and <code>lodash/fp</code>'s <code>set</code> are getIn and setIn; React Hook Form and Formik use the same dotted paths for field names.</li><li>Redux reducers and Immer return new state with shared branches, which is why <code>useSelector</code> and <code>React.memo</code> can skip work.</li><li>Interviews ask \"implement lodash.get\", \"deep freeze an object\" and \"why must React state not be mutated?\".</li></ul>\n<h3>Your turn</h3><p>Your six tasks are at the top, all in <code>exercise.js</code>, one function each. The check freezes its input, so any mutation throws. Watch the edges: a value that is there but <code>null</code> or <code>false</code>, a set that changes nothing (return the same object), a cycle in deepFreeze, and an array item that must leave no hole. Task 2 is the <code>lodash.get</code> interview question.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "toPath: turn a path into keys",
+          "interview": false,
+          "body": [
+            "Write toPath(path). path is text like cart.items[1].qty. Return its keys as an array, in order: dots separate keys, a number in square brackets becomes a real number, and everything else stays text, even digits after a dot. So 'cart.items[1].qty' gives ['cart', 'items', 1, 'qty'], 'matrix[2][0]' gives ['matrix', 2, 0], and 'orders.10.total' gives ['orders', '10', 'total'].",
+            "The empty text gives an empty array, and '[0].name' gives [0, 'name']. If path is already an array, return a new array with the same keys (a copy, not the same array)."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: getIn, read a deep value safely",
+          "interview": true,
+          "body": [
+            "Write getIn(obj, path, fallback). path is text (use your toPath) or an array of keys. Follow the keys through obj and return what is at the end.",
+            "If something on the way is null or undefined, do not throw: return fallback. If the value at the end is undefined, return fallback too. Values that are there but falsy (null, false, 0, empty text) are returned as they are, not replaced. The empty path gives obj itself. fallback is undefined when it is not passed."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "deepFreeze: freeze every level",
+          "interview": false,
+          "body": [
+            "Write deepFreeze(value). Freeze value and every object and array inside it, at any depth, with Object.freeze, then return the same value (not a copy). After deepFreeze(state), changing state.cart.items[0].qty throws a TypeError.",
+            "Data can have cycles, where a points to b and b points back to a: this must not loop forever. A parent that is already frozen may still have children that are not, so look inside it too. A number, text or null comes back as it is."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "setIn: set a deep value without changing anything",
+          "interview": false,
+          "body": [
+            "Write setIn(obj, path, value). Return a new root with the value at path set, without changing obj. Copy only the objects and arrays on the path; every other branch must be the very same object as before (structural sharing). Arrays stay arrays when copied. For example, after next = setIn(state, 'cart.items[1].qty', 3), next.user is the same object as state.user, but next.cart is a new object.",
+            "If the value is already there (compare with Object.is), return obj itself. A missing container on the way is made: an array when the next key is a number, otherwise an object. Something on the way that is not an object or array (a number, null) is replaced by a new container. The empty path returns value itself."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "updateIn: update a deep value with a function",
+          "interview": false,
+          "body": [
+            "Write updateIn(obj, path, fn). Like setIn, but the new value is fn(current value). fn gets undefined when nothing is there yet. All the setIn rules hold: only the path is copied, other branches are shared, arrays stay arrays, missing containers are made, and if fn returns the same value (Object.is) you return obj itself.",
+            "For example, updateIn(state, 'stats.visits', a function that adds one to the value or to 0) makes a new stats object with visits 1."
+          ]
+        },
+        {
+          "label": "Task 6",
+          "title": "removeIn: remove a deep key",
+          "interview": false,
+          "body": [
+            "Write removeIn(obj, path). Return a new root without the key at the end of path. In an object, the key is gone (not set to undefined). In an array, the item is taken out and later items move down, with no hole left. Copy only the path and share everything else; the input keeps its key.",
+            "If the path is not there (any step missing, or the last key not present), return obj itself. The empty path gives undefined."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "Paths: turn text like 'cart.items[1].qty' into keys you can walk.",
+        "Safe reads: tell \"missing\" apart from a real null.",
+        "Freezing: why Object.freeze is shallow, and how to go deep.",
+        "Structural sharing: copy only the path you change and point at everything else."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/pipelines",
+          "text": "1. Pipelines"
+        },
+        {
+          "href": "/learn/js-unboxed/undo-redo",
+          "text": "3. Undo and redo"
+        }
+      ],
+      "metaDescription": "Learn to read, set, update and remove a value deep inside nested data without changing the original, while every untouched branch stays the same object. A…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/immutable-paths",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "undo-redo",
+      "partNumber": 1,
+      "partTitle": "Warm-up: sharpen the basics",
+      "title": "Undo and redo",
+      "eyebrow": "JS Unboxed · Chapter 3 of 15",
+      "lead": "By the end of this chapter you can build a history store with undo, redo, a memory limit, grouped changes and a timeline you can jump around, the engine behind every editor's Ctrl+Z. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build a history store with undo, redo, a memory limit, grouped changes and a timeline you can jump around, the engine behind every editor's Ctrl+Z. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Warm-up: sharpen the basics",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Your team ships an invoice editor. Support tickets say the same thing: \"I deleted three lines by mistake and lost ten minutes of work.\" The product manager wants Ctrl+Z and Ctrl+Shift+Z by Friday, and \"Apply discount to all lines\" must undo in one step, not twenty.</p>\n<p>The first idea is to save a copy of the invoice after every change in an array and move an index back and forth. Then the bugs arrive: a change after an undo leaves stale \"future\" copies around, a long session eats memory, one button press creates twenty entries, and if anything mutates a saved copy, your history quietly rewrites itself:</p>\n<pre><code>const saved = [];\nconst doc = { text: 'Hello' };\nsaved.push(doc);\ndoc.text = 'Hello world';\nsaved.push(doc);\nconsole.log(saved);</code></pre>\n<pre><code>[ { text: 'Hello world' }, { text: 'Hello world' } ]</code></pre>\n<p>Both \"snapshots\" are the same object. History only works when every change makes a new value, exactly what Day 2 gave you.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: createHistory, undo and redo",
+          "interview": true,
+          "body": [
+            "Write createHistory(initial). It returns an object with: present (a getter for the current value), set(value) which makes value the present and returns it, undo() which goes one step back and returns the present, redo() which goes one step forward and returns the present, and two getters canUndo and canRedo that are true when there is something to undo or redo.",
+            "Undo with nothing to undo, and redo with nothing to redo, change nothing and return the present. A new set after an undo drops everything you could have redone. Values are kept as they are (the same objects, never copies), and two histories never share anything."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "createHistory: updater functions, no empty steps, a limit",
+          "interview": false,
+          "body": [
+            "Extend createHistory(initial, options).",
+            "set also takes a function: when it is given a function, call it with the present and use what it returns as the new value.",
+            "If the new value is the same as the present (compare with Object.is), set records nothing, keeps the redo stack, and returns the present.",
+            "options.limit is the largest number of undo steps to keep. When there are more, drop the oldest. No options or no limit means no limit at all. A limit of 0 keeps no undo steps. For example, with limit 3, after setting 1 to 6 on a history that started at 0, you can undo only three times: to 5, 4 and 3."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "createHistory: batch many changes into one step",
+          "interview": false,
+          "body": [
+            "Add batch(fn) to the history. It calls fn and returns what fn returns. Every set inside fn changes the present straight away, but the whole batch becomes one undo step. A batch inside a batch is part of the outer one.",
+            "If the present at the end is the same as at the start (Object.is), nothing is recorded. If fn throws, the present goes back to what it was before the batch, nothing is recorded, and the error is thrown on to the caller. undo, redo and jump called inside a batch throw an Error."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "createHistory: a timeline and jump",
+          "interview": false,
+          "body": [
+            "Add timeline() and jump(index). timeline() returns an object with states, a new array of every state from oldest to newest (the undo steps, then the present, then the redo steps), and index, the position of the present in it. For example, after setting v1, v2 and v3 on a history that started at v0 and undoing once, timeline() gives states ['v0', 'v1', 'v2', 'v3'] and index 2.",
+            "jump(index) makes states[index] the present and returns it. The states before it become undo steps and the ones after it redo steps, so the timeline itself does not change. A set after a jump drops the states after it. An index that is not a whole number from 0 to the last index throws a RangeError. The limit still holds."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "createHistory: listeners for every real change",
+          "interview": false,
+          "body": [
+            "Add subscribe(listener). It returns an unsubscribe function; calling that twice is fine. Call every listener with the present after each real change: a set that records a step, an undo or redo that moved, a jump to a different index, and the end of a batch that changed the present (once for the whole batch).",
+            "Never call listeners for a change that does nothing, during a batch, or for a batch that threw. When a listener runs, the history's present is already the new value."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Snapshots: store whole values, cheap thanks to structural sharing.",
+        "Closures as private storage: state nobody outside can touch, read through getters.",
+        "Memory limits: keep only the newest steps, and the slice trap.",
+        "Grouping and rollback: many changes as one step, undone if anything throws."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/immutable-paths",
+          "text": "2. Immutable paths"
+        },
+        {
+          "href": "/learn/js-unboxed/retry",
+          "text": "4. Retry with back-off"
+        }
+      ],
+      "metaDescription": "Learn to build a history store with undo, redo, a memory limit, grouped changes and a timeline you can jump around, the engine behind every editor's Ctrl+Z…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/undo-redo",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "retry",
+      "partNumber": 2,
+      "partTitle": "Async: where most developers get stuck",
+      "title": "Retry with back-off",
+      "eyebrow": "JS Unboxed · Chapter 4 of 15",
+      "lead": "By the end of this chapter you can wrap any flaky async call in a retry that waits longer after each failure, spreads clients out with jitter, gives up on errors that will never succeed, times out hung attempts and stops the moment the caller cancels. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can wrap any flaky async call in a retry that waits longer after each failure, spreads clients out with jitter, gives up on errors that will never succeed, times out hung attempts and stops the moment the caller cancels. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Async: where most developers get stuck",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Your checkout calls a payment gateway. Most days it is fine, but at 8 pm on a sale day it answers <code>503 Service Unavailable</code> a few times a minute, and each failure is a lost order. The quick fix is a loop that calls again straight away. Now it is worse: every failing client hits the gateway again in the same millisecond, the gateway stays down longer, and a request that hangs for 60 seconds holds the user's spinner the whole time. When the user closes the tab, your loop keeps going anyway.</p>\n<p>Good retries are a small piece of code with a lot of judgement in it: when to wait, how long, which errors are worth another try, how long one try may take, and how to stop. <code>p-retry</code>, <code>axios-retry</code> and every cloud SDK make these choices. Today you make them yourself.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "backoffDelay: how long to wait after a failure",
+          "interview": false,
+          "body": [
+            "Write backoffDelay(attempt, options). attempt is the number of the attempt that just failed, from 1. Return base times factor to the power of (attempt minus 1), but never more than max. The options and their defaults are: base 100, factor 2, max Infinity, jitter false, random Math.random. options may be missing completely.",
+            "With jitter true, return a random whole number from 0 up to, but not including, that delay: random() times the delay, rounded down. random is a function that gives a number from 0 to 1.",
+            "So backoffDelay(1) is 100, backoffDelay(3) is 400, backoffDelay(5, { max: 500 }) is 500, and backoffDelay(3, { jitter: true, random: a function giving 0.5 }) is 200."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: retry, try again and wait longer",
+          "interview": true,
+          "body": [
+            "Write retry(fn, options). It returns a promise. Call fn(attempt), with attempt counting from 1. fn may return a value, return a promise, or throw. When it succeeds, resolve with its value.",
+            "When it fails and attempts are left, wait backoffDelay(attempt, options) ms with setTimeout, passing the same options so base, factor, max, jitter and random work, then try again. After options.attempts tries (default 3), reject with the last error. attempts 1 means no retry at all. options may be missing.",
+            "For example, with an fn that fails twice and then gives paid, retry(fn) calls it at 0 ms, 100 ms and 300 ms and resolves with paid."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "retry: only retry what can succeed",
+          "interview": false,
+          "body": [
+            "Add two options to retry. options.retryIf(error, attempt): when it returns false, reject with that error at once, with no wait and no more attempts. Without retryIf, every error is retried.",
+            "options.onRetry(error, attempt, delay): call it just before each wait, with the error, the number of the attempt that failed, and the delay you are about to wait (with jitter, the real jittered delay). Never call onRetry after the last attempt, or when retryIf said no."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "retry: a signal and a time limit per attempt",
+          "interview": false,
+          "body": [
+            "Give every attempt its own AbortSignal from a new AbortController, and call fn(attempt, signal).",
+            "With options.timeout (ms), an attempt that has not finished in time fails with an Error whose name is TimeoutError and whose message is like Attempt 2 timed out after 1000 ms, with the real numbers. Abort that attempt's signal with this same error. A late answer from a timed-out attempt is ignored. Without a timeout, fn still gets a signal, which is never aborted.",
+            "Clear every timer you no longer need: when retry has finished, no timer of yours may be left waiting."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "retry: cancel from outside with an AbortSignal",
+          "interview": false,
+          "body": [
+            "Support options.signal, the caller's AbortSignal. When it aborts, reject at once with options.signal.reason and stop: no more attempts and no timers left running.",
+            "If it is already aborted, reject without ever calling fn. If it aborts during a wait, clear the wait's timer. If it aborts during an attempt, abort that attempt's own signal too, with the same reason, and clear the attempt's time limit. An abort after retry has finished changes nothing."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Exponential back-off and jitter: wait 100, 200, 400 ms, and add randomness so a thousand clients do not retry together.",
+        "Which errors to retry: a 503 may pass next time, a 400 never will.",
+        "Promise races: a result and a timer compete, the first one wins.",
+        "AbortController: cancel work from outside, and pass cancellation down to each attempt."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/undo-redo",
+          "text": "3. Undo and redo"
+        },
+        {
+          "href": "/learn/js-unboxed/task-pool",
+          "text": "5. Task pool"
+        }
+      ],
+      "metaDescription": "Learn to wrap any flaky async call in a retry that waits longer after each failure, spreads clients out with jitter, gives up on errors that will never…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/retry",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "task-pool",
+      "partNumber": 2,
+      "partTitle": "Async: where most developers get stuck",
+      "title": "Task pool",
+      "eyebrow": "JS Unboxed · Chapter 5 of 15",
+      "lead": "By the end of this chapter you can run hundreds of async jobs with a fixed number in flight, get the results back in order, choose between failing fast and collecting every result, and pace calls with a token bucket so you never break an API's rate limit. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run hundreds of async jobs with a fixed number in flight, get the results back in order, choose between failing fast and collecting every result, and pace calls with a token bucket so you never break an API's rate limit. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Async: where most developers get stuck",
+        "6 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Marketing wants a fresh GST invoice PDF for all 2,000 customers of the month. Each PDF is one call to an invoice API that allows 10 requests a second and dislikes more than 5 open connections. Your first version is one line: <code>Promise.all(customers.map(makeInvoice))</code>. It opens 2,000 requests in the same instant, the API answers <code>429 Too Many Requests</code> to most of them, and your laptop runs out of sockets.</p>\n<p>A <code>for</code> loop with <code>await</code> inside fixes the flood but takes forever: one invoice at a time, while the API could happily handle five. What you want sits in between: a fixed number in flight, the next one starting the moment a slot frees up, and a steady pace. <code>p-limit</code>, <code>p-map</code> and <code>Bottleneck</code> do this in production. Today you build them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: promisePool, at most limit tasks at once",
+          "interview": true,
+          "body": [
+            "Write promisePool(tasks, limit). tasks is an array of functions; each one starts some work and returns a value or a promise. Run them with at most limit running at once: start limit tasks straight away, and each time one finishes, start the next one that has not started yet. Resolve with all the results in the same order as tasks, not the order they finished.",
+            "No tasks gives an empty array, and a limit bigger than the number of tasks is fine. A limit that is not a whole number from 1 (0, 1.5, the text '2') rejects with a RangeError."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "promisePool: stop at the first failure",
+          "interview": false,
+          "body": [
+            "Make promisePool fail fast. If any task fails, by rejecting or by throwing straight away, promisePool rejects with that first error. After a failure no new task starts, even when a slot frees up. Tasks that were already running may finish, but their results are not used."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "settlePool: run everything, report everything",
+          "interview": false,
+          "body": [
+            "Write settlePool(tasks, limit). It works like promisePool, with the same limit, the same order and the same RangeError for a bad limit, but every task runs and the promise never rejects because of a task. Each result is an object like the ones Promise.allSettled gives: status fulfilled with value, or status rejected with reason (the error itself, the same object).",
+            "A task that throws straight away gives a rejected result. No tasks gives an empty array."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "createLimiter: a limiter you keep",
+          "interview": false,
+          "body": [
+            "Write createLimiter(limit). It returns a function, call it run. run(fn, ...args) returns a promise of fn(...args), but fn starts only when fewer than limit functions of this limiter are running; otherwise the call waits in a queue, first in, first out. When fn throws straight away, the promise rejects and the slot is free again.",
+            "The returned function also has two read-only properties: activeCount (how many are running now) and pendingCount (how many are waiting). A bad limit throws a RangeError straight away, when createLimiter is called."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "createTokenBucket: tokens that refill over time",
+          "interview": false,
+          "body": [
+            "Write createTokenBucket({ capacity, refillPerSecond }). The bucket holds at most capacity tokens and starts full. It gains refillPerSecond tokens every second, bit by bit (half a token after half the time), never above capacity. Work the refill out from Date.now() whenever someone asks: no timers for this task.",
+            "The bucket has a tokens getter (how many tokens there are now, which may have a fraction) and tryTake(n), with n 1 by default. tryTake takes n tokens and returns true, or takes nothing and returns false when there are not enough. An n of 0 or less, or more than capacity, throws a RangeError, because it could never work."
+          ]
+        },
+        {
+          "label": "Task 6",
+          "title": "createTokenBucket: take waits for a token",
+          "interview": false,
+          "body": [
+            "Add take(n) to the bucket, with n 1 by default. It returns a promise that resolves when n tokens have been taken for it. Waiters are served first come, first served: a small take never jumps ahead of a big one that is waiting, and tryTake returns false while anyone is waiting.",
+            "Do not poll. Set one timer for exactly when the first waiter can be served (round the milliseconds up), and leave no timer behind when nobody is waiting. A count that could never work rejects with a RangeError. With capacity 2 and refillPerSecond 2, four take calls resolve at 0, 0, 500 and 1000 ms."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "Tasks as functions: why a promise is already running, and a function is not.",
+        "Promise pools: a few workers sharing one queue, results in order.",
+        "Fail fast or settle all: the Promise.all and Promise.allSettled choice, for pools.",
+        "Token buckets: a rate limit with bursts, worked out from the clock."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/retry",
+          "text": "4. Retry with back-off"
+        },
+        {
+          "href": "/learn/js-unboxed/schema-validator",
+          "text": "6. Schema validator"
+        }
+      ],
+      "metaDescription": "Learn to run hundreds of async jobs with a fixed number in flight, get the results back in order, choose between failing fast and collecting every result…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/task-pool",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "schema-validator",
+      "partNumber": 2,
+      "partTitle": "Async: where most developers get stuck",
+      "title": "Schema validator",
+      "eyebrow": "JS Unboxed · Chapter 6 of 15",
+      "lead": "By the end of this chapter you can build a small Zod: schemas you chain like s.string().min(2), that check any nested value and say exactly where it went wrong. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build a small Zod: schemas you chain like s.string().min(2), that check any nested value and say exactly where it went wrong. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Async: where most developers get stuck",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Your signup API receives a JSON body. The mobile app sends <code>age</code> as the text <code>\"29\"</code>, an old web form sends no <code>address</code> at all, and someone's script sends <code>tags: null</code>. Your handler trusts the body, and two days later a report divides by <code>undefined</code>.</p>\n<p>The plain fix is a wall of <code>if</code> checks at the top of the handler. It grows with every field, it stops at the first problem (so the form shows one error at a time), and it cannot say <em>where</em> a nested value was wrong. Worse, <code>typeof</code> lies to you in exactly the places that matter:</p>\n<pre><code>const body = JSON.parse('{\"name\":\"Asha\",\"age\":\"29\",\"tags\":null}');\nconsole.log(typeof body.age, typeof body.tags, typeof [], typeof NaN);\nconsole.log(Number('29 years'), body.age &gt; 18);</code></pre>\n<pre><code>string object object number\nNaN true</code></pre>\n<p><code>null</code> and arrays both say <code>'object'</code>, <code>NaN</code> says <code>'number'</code>, and the text <code>'29'</code> still passes <code>&gt; 18</code> because JavaScript quietly converts it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "s.string, s.number, s.boolean: the base types",
+          "interview": false,
+          "body": [
+            "Write s.string(), s.number() and s.boolean(). Each returns a schema with a method parse(value).",
+            "When the value has the right type, parse returns it unchanged. Otherwise parse throws a SchemaError (the class is in the starter) whose issues array has exactly one issue: path [] and the message Expected string, got number (the schema's type, then typeName of the value, the helper in the starter).",
+            "NaN is not a number here (Expected number, got NaN). Empty strings, 0 and false are good values."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "min, max, int: chained rules that return a new schema",
+          "interview": false,
+          "body": [
+            "Give string schemas min(n) and max(n), on the string's length, with the messages Must be at least 3 characters and Must be at most 10 characters. Give number schemas min(n), max(n) and int(), with the messages Must be at least 18, Must be at most 60 and Must be a whole number. Both ends are allowed: min(3) accepts a length of 3.",
+            "Each method returns a new schema and leaves the old one unchanged: after short = name.max(5), name still accepts long strings.",
+            "parse reports every failing rule, in the order the rules were added, each with path []. A value of the wrong type gets only the type issue: no rule runs on it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "safeParse, optional, default: handle missing values",
+          "interview": false,
+          "body": [
+            "Give every schema three more methods. safeParse(value) never throws: it returns { success: true, data } with the parsed value, or { success: false, error } where error is the SchemaError that parse would throw.",
+            "optional() returns a new schema where undefined passes and parse returns undefined. null is still checked as a normal value, so it fails. default(v) returns a new schema where undefined is replaced by v before the checks.",
+            "optional and default work in any order with rules: s.string().optional().min(3) lets undefined through and still rejects 'ab'. The schema they were called on does not change."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "s.array: check every item and report each bad index",
+          "interview": false,
+          "body": [
+            "Write s.array(item). Its parse checks that the value is an array (Expected array, got object otherwise), then checks every element with the item schema.",
+            "It reports every bad element, not just the first, and puts the element's index at the front of the issue's path: [1], or [1, 1] for an array inside an array. parse returns a new array of the parsed elements, so defaults inside are filled in.",
+            "An empty array is fine. optional, default and safeParse work on array schemas too."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "s.object: nested shapes with error paths",
+          "interview": false,
+          "body": [
+            "Write s.object(shape). Its parse checks that the value is a plain object (Expected object, got null, or got array), then checks each key of shape with that key's schema, in shape order, and reports every issue with the key at the front of the path: ['address', 'pin'], ['tags', 1].",
+            "A missing key is checked as undefined, so a required one gives Expected string, got undefined.",
+            "parse returns a new object with only the shape's keys (unknown keys such as password are dropped), each holding its parsed value. A key whose parsed value is undefined, like a missing optional one, is left out. Objects inside objects, arrays inside objects and defaults all work."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Checking types honestly: telling null, arrays and NaN apart.",
+        "Builders that return a new object: chains like .min(2).max(10) that never change the schema you started from.",
+        "Recursion that carries a path: walking nested data and remembering the keys and indexes that led to each value.",
+        "Throw or return: why a validator offers both parse and safeParse."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/task-pool",
+          "text": "5. Task pool"
+        },
+        {
+          "href": "/learn/js-unboxed/log-streams",
+          "text": "7. Log streams"
+        }
+      ],
+      "metaDescription": "Learn to build a small Zod: schemas you chain like s.string().min(2), that check any nested value and say exactly where it went wrong. A hands-on JS Unboxed…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/schema-validator",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "log-streams",
+      "partNumber": 2,
+      "partTitle": "Async: where most developers get stuck",
+      "title": "Log streams",
+      "eyebrow": "JS Unboxed · Chapter 7 of 15",
+      "lead": "By the end of this chapter you can process a log of any size, piece by piece, with async generators that read only what they need and clean up when you stop early. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can process a log of any size, piece by piece, with async generators that read only what they need and clean up when you stop early. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Async: where most developers get stuck",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Payments failed for twenty minutes last night. Ops sends you the API server's log: 2 GB of text. You need the first five errors slower than one second, and a count of entries per level.</p>\n<p>The first try is <code>readFile</code>, then <code>split('\\n')</code>, then <code>filter</code>. On a big file that breaks twice. Node cannot build one string that large, so <code>readFile</code> fails, and even a smaller file sits in memory three times (the text, the array of lines, the filtered array). It is also wasteful: the five errors you want may sit in the first megabyte, and you still read all 2 GB.</p>\n<p>A file stream gives you the file in chunks of about 64 KB instead. The job is to turn those chunks into lines, lines into entries, and to stop the whole chain the moment you have enough.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "lines: chunks into whole lines, lazily",
+          "interview": false,
+          "body": [
+            "Write lines(chunks) as an async generator. chunks is an async iterable of text chunks. Yield one line at a time, without the newline character. A line cut across two or more chunks must come out whole.",
+            "Remove one carriage return at the end of a line (Windows line endings). Blank lines in the middle are yielded as empty strings. After the last chunk, yield the text that is left over, unless it is empty. No chunks gives nothing.",
+            "Be lazy: yield each line as soon as you have it. The check reads the first line and fails if more than the first chunk was read for it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "parseLogs: lines into log entries",
+          "interview": false,
+          "body": [
+            "Write parseLogs(source) as an async generator. source is an async iterable of lines. For every log line, yield { time, level, service, ms, message }.",
+            "A log line is time, level, service, a number followed by ms, and then the message, separated by single spaces, like 2026-12-01T10:00:01Z INFO payments 120ms Paid order 101. ms is a number, not text. message is everything after the space that follows ms, kept exactly (it may contain more spaces and colons). level must be DEBUG, INFO, WARN or ERROR.",
+            "Skip every line that does not match: blank lines, junk, an unknown level, or ms that is not digits."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "summarize: totals by level and the slowest entry",
+          "interview": false,
+          "body": [
+            "Write summarize(entries) as an async function. It reads every entry from an async iterable and returns { count, byLevel, slowest }.",
+            "count is how many entries there were. byLevel counts the entries per level, with the levels as keys in the order they first appear. slowest is the entry with the biggest ms, the same object and not a copy; on a tie, keep the first one.",
+            "No entries gives { count: 0, byLevel: {}, slowest: null }. Each call starts from fresh totals."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: take, stop early and clean up",
+          "interview": true,
+          "body": [
+            "Write take(source, n) as an async generator. It yields the first n items of source and then stops.",
+            "It must read exactly n items from the source, never one more, and close the source when it stops, so the source's finally block runs. If the source has fewer than n items, yield them all. n of 0 or less yields nothing and reads nothing.",
+            "If the caller breaks out of its own loop early, the source must be closed too."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "slowErrors: a lazy pipeline that stops reading early",
+          "interview": false,
+          "body": [
+            "Write slowErrors(chunks, { minMs, limit }) as an async function. From an async iterable of text chunks, return an array of the first limit entries whose level is ERROR and whose ms is at least minMs, in log order.",
+            "Stop reading chunks as soon as you have limit entries, and close the chunk source. The check counts the chunks you read, so reading the whole file and cutting the array afterwards does not pass. No match gives an empty array."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "for await and async generators: functions that hand out values one at a time, each one possibly waiting for I/O.",
+        "Chunk edges: why a chunk is not a line, and what that breaks.",
+        "Lazy pipelines: stages that only work when the next stage asks.",
+        "Stopping early: how leaving a loop closes the source and runs its cleanup."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/schema-validator",
+          "text": "6. Schema validator"
+        },
+        {
+          "href": "/learn/js-unboxed/produce",
+          "text": "8. Produce"
+        }
+      ],
+      "metaDescription": "Learn to process a log of any size, piece by piece, with async generators that read only what they need and clean up when you stop early. A hands-on JS…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/log-streams",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "produce",
+      "partNumber": 3,
+      "partTitle": "Under the hood",
+      "title": "Produce",
+      "eyebrow": "JS Unboxed · Chapter 8 of 15",
+      "lead": "By the end of this chapter you can build Immer's produce: write plain \"mutating\" code against a draft, and get back a new state that shares every part you did not touch. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build Immer's produce: write plain \"mutating\" code against a draft, and get back a new state that shares every part you did not touch. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Under the hood",
+        "6 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>React and Redux both decide what changed by comparing references. If you change an object in place, the old reference and the new one are the same object, so nothing looks changed and the screen does not update:</p>\n<pre><code>const order = { status: 'new' };\nconst before = order;\norder.status = 'paid';\nconsole.log(before === order, before.status);</code></pre>\n<pre><code>true paid</code></pre>\n<p>So you are told to update without mutating. For a deep change that means a pyramid of spreads, one level per object on the path, and one missed level is a bug nobody sees until a component fails to re-render. A deep clone is not the fix either: it makes every object new, so every component thinks its data changed and re-renders for nothing.</p>\n<p>What you want is the best of both: write <code>draft.user.address.city = 'Goa'</code>, and get a new state where only the objects on that path are new.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "produce: change a flat object without touching it",
+          "interview": false,
+          "body": [
+            "Write produce(base, recipe) for a flat object. It calls recipe(draft) once. Writes and deletes on the draft show up in the result, and reading the draft inside the recipe shows your own writes. base itself never changes.",
+            "When something changed, return a new object. When nothing really changed (no writes, a key set to the value it already has, a delete of a key that is not there), return base itself, the same object."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Nested drafts: copy only the path to the change",
+          "interview": false,
+          "body": [
+            "Make nested objects work: reading a nested object from a draft gives a draft of it, so draft.user.address.city = 'Mumbai' works.",
+            "Only the path to the change is copied: the result, result.user and result.user.address are new objects, and every other branch (result.prefs, result.cart) is the same object as in base.",
+            "Reading the same child twice gives the same draft, so changes made through both reads land. Reading without writing changes nothing, so produce returns base. A plain new object that you assign is kept as it is."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Array drafts: push, splice and items inside",
+          "interview": false,
+          "body": [
+            "Make arrays work. A draft of an array behaves like the array, and the result is a real array (Array.isArray is true). push, pop, unshift, splice, writes by index and setting length all work.",
+            "Changes to objects inside an array work too: after draft.cart[1].qty = 5, the result's cart and cart[1] are new, while cart[0] and cart[2] are the same objects as in base. A top-level array as base works as well. base never changes."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Draft reads: keys, in, spread and JSON see the writes",
+          "interview": false,
+          "body": [
+            "Inside the recipe, a draft must read like a normal object, including your own writes and deletes. Object.keys, Object.entries, the in operator, spread, JSON.stringify, for...of, map and Array.isArray on a draft all see the current keys and values.",
+            "For example, after draft.note = 'gift' and delete draft.coupon, Object.keys(draft) lists note and not coupon, and 'coupon' in draft is false."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "Returned values and curried produce",
+          "interview": false,
+          "body": [
+            "If the recipe returns something other than undefined, and it is not the draft itself, that value is the result. If the recipe both changed the draft and returned another value, throw an Error with the message Return a new value or change the draft, not both. Returning the draft is the same as returning nothing.",
+            "Called with only a function, produce(recipe) returns a function (base, ...args) that runs produce on base with that recipe, passing the draft and then the extra arguments to the recipe. So an updater such as setQty = produce(recipe) can be made once and called on any state, like setQty(state, 2, 7)."
+          ]
+        },
+        {
+          "label": "Task 6",
+          "title": "Escaped drafts: finish them, then switch them off",
+          "interview": false,
+          "body": [
+            "Drafts can end up inside new values: draft.cart = draft.cart.filter(...) makes a new array that holds drafts, and draft.history = { last: draft.user.address } puts a draft inside a new object. A returned value may hold drafts too. In the result there must be no drafts: an unchanged draft becomes its base object, and a changed one becomes its new object, the same object everywhere it appears.",
+            "After produce has finished, using any draft from that call, reading or writing, throws a TypeError."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "Structural sharing: new objects on the changed path, the same objects everywhere else.",
+        "Proxy and Reflect: an object that sees every read, write, delete and key listing.",
+        "Copy on write: copying an object only at its first change.",
+        "WeakMap and revocable proxies: hidden state for objects, and switching a proxy off."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/log-streams",
+          "text": "7. Log streams"
+        },
+        {
+          "href": "/learn/js-unboxed/signals",
+          "text": "9. Signals"
+        }
+      ],
+      "metaDescription": "Learn to build Immer's produce: write plain \"mutating\" code against a draft, and get back a new state that shares every part you did not touch. A hands-on JS…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/produce",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "signals",
+      "partNumber": 3,
+      "partTitle": "Under the hood",
+      "title": "Signals",
+      "eyebrow": "JS Unboxed · Chapter 9 of 15",
+      "lead": "By the end of this chapter you can build signals, computed values and effects that know exactly what depends on what, and update each thing once, in the right order. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build signals, computed values and effects that know exactly what depends on what, and update each thing once, in the right order. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Under the hood",
+        "6 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A cart page shows a subtotal, the GST, a delivery fee that becomes free above ₹499, a badge with the item count, and a \"Place order\" button that is disabled when the cart is empty. Every one of them depends on the cart, and some depend on each other.</p>\n<p>Plain variables do not keep up. A value worked out from another one is a copy taken at that moment:</p>\n<pre><code>let price = 100;\nlet total = price * 2;\nprice = 150;\nconsole.log(total);</code></pre>\n<pre><code>200</code></pre>\n<p>So you write <code>updateTotals()</code> and call it after every change. Then someone adds a coupon field and forgets the call, and the page shows an old total. Re-rendering everything on every change works, but it is slow on a big page. What you want is for each value to know what it read, and for a change to update exactly the things that read it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "signal and effect: re-run when a value you read changes",
+          "interview": false,
+          "body": [
+            "Write signal(initial). It returns an object with a value getter and setter, and peek(), which returns the value without subscribing anyone. Setting a value that is the same as the current one (Object.is) does nothing.",
+            "Write effect(fn). It runs fn straight away and remembers every signal fn read through value. When any of those signals gets a new value, fn runs again, before the write returns. A signal fn did not read never wakes it.",
+            "effect returns a dispose function: after dispose, fn never runs again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "effect: fresh sources on every run, and cleanup",
+          "interview": false,
+          "body": [
+            "Change effect so it depends only on what fn read on its last run. When a branch stops reading a signal, that signal no longer wakes the effect, and a signal read for the first time does.",
+            "fn may return a cleanup function. Call it before the next run of fn and when dispose is called. Calling dispose a second time does nothing."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: computed, lazy and cached",
+          "interview": true,
+          "body": [
+            "Write computed(fn). It returns an object with a value getter and peek(). It is lazy: fn does not run until value is first read. It is cached: reading again does not run fn. After a source changes, fn does not run straight away, but on the next read.",
+            "A computed can read signals and other computeds. Effects can read computeds and run again when they change. Like an effect, a computed depends only on what it read on its last run."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "batch and the diamond: each effect runs once",
+          "interview": false,
+          "body": [
+            "Write batch(fn). It runs fn and returns what fn returns. Effects woken by writes inside it run once each, after the outermost batch ends, and also when fn throws (the error still reaches the caller). Reads inside the batch already see the new values, computeds included.",
+            "Fix the diamond too: full and initials are both computeds of the signal first, and one effect reads both. A single write to first must run that effect exactly once, and the effect must never see a new full together with an old initials."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "untrack: read without subscribing",
+          "interview": false,
+          "body": [
+            "Write untrack(fn). It runs fn and returns its result, but signals and computeds read inside fn do not become sources of the effect or computed that is running. Reads after untrack, in the same run, are tracked as usual.",
+            "For example, an effect that reads user and, through untrack, theme, runs again for a new user but not for a new theme."
+          ]
+        },
+        {
+          "label": "Task 6",
+          "title": "Stop the update when a computed value did not change",
+          "interview": false,
+          "body": [
+            "When a computed runs again and gets the same value (Object.is) as before, nothing that reads it should run again: no computed and no effect downstream.",
+            "For example, parity is count.value % 2 and label is worked out from parity. Going from count 1 to count 3 runs parity again, but label and an effect that shows label must not run. An effect that also reads a signal that did change still runs."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "Automatic dependency tracking: a function's reads are recorded while it runs, so nobody has to list dependencies by hand.",
+        "Push, then pull: a write only marks things as out of date; values are worked out again when someone reads them.",
+        "Glitches and batching: why naive listeners run twice and show mixed values, and how to run each effect once.",
+        "Stopping early: when a derived value did not change, nothing after it needs to run."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/produce",
+          "text": "8. Produce"
+        },
+        {
+          "href": "/learn/js-unboxed/filter-language",
+          "text": "10. A filter language"
+        }
+      ],
+      "metaDescription": "Learn to build signals, computed values and effects that know exactly what depends on what, and update each thing once, in the right order. A hands-on JS…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/signals",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "filter-language",
+      "partNumber": 3,
+      "partTitle": "Under the hood",
+      "title": "A filter language",
+      "eyebrow": "JS Unboxed · Chapter 10 of 15",
+      "lead": "By the end of this chapter you can turn text like age &gt; 25 and (city = \"Pune\" or vip) into a tree and run it against your data, with errors that point at the exact character that is wrong. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn text like age > 25 and (city = \"Pune\" or vip) into a tree and run it against your data, with errors that point at the exact character that is wrong. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Under the hood",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The support team wants saved filters in the admin panel: type a rule once, name it \"Pune VIPs\", and reuse it. A form with dropdowns cannot say \"over 25 and (from Pune or a VIP)\". They want to type it.</p>\n<p>Two shortcuts come to mind, and both are wrong. <code>eval</code> (or <code>new Function</code>) runs the text as JavaScript, so anyone who can save a filter can run any code on your server. And splitting on spaces looks fine until the text has quotes or brackets:</p>\n<pre><code>console.log('city = \"New Delhi\" and(vip)'.split(' '));</code></pre>\n<pre><code>[ 'city', '=', '\"New', 'Delhi\"', 'and(vip)' ]</code></pre>\n<p>The city broke in two and the bracket is glued to a word. Real languages, from SQL to JavaScript itself, are read in three clear steps: characters into tokens, tokens into a tree, and the tree into an answer. Today you build all three for a small language.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokenize: text into tokens, lazily",
+          "interview": false,
+          "body": [
+            "Write tokenize(src) as a generator function. It yields one token at a time, each { type, value, pos }, where pos is the index of the token's first character. Spaces, tabs and newlines are skipped.",
+            "The types: number (digits, optionally a dot and more digits; value is a number), string (text in double quotes, no escapes; value is the text without the quotes), name (a letter or underscore, then letters, digits, underscores and dots, like address.pin), keyword (a name that is exactly and, or, not, true or false, in lower case; value is the word), op (one of = != &gt; &gt;= &lt; &lt;=) and paren (an open or close bracket). At the very end yield { type: 'end', value: null, pos } with pos the length of the text.",
+            "Throw with the syntaxError helper from the starter: any other character gives Unexpected character \"#\" at 4, and a string with no closing quote gives Unclosed string at 7, at the opening quote. Because it is a generator, tokens before a bad character come out before the error."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "parse: values and comparisons into a tree",
+          "interview": false,
+          "body": [
+            "Write parse(src) for a filter that is one value, or two values with an operator between them. A number or string becomes { type: 'literal', value }, true and false become literals with true or false, a name becomes { type: 'field', name }, and a comparison becomes { type: 'compare', op, left, right }.",
+            "Where a value is needed but the token is something else (or the end), throw Expected a value at the token's pos. If anything is left after a whole filter, throw Unexpected token at its pos. Errors from the tokenizer pass through unchanged. All errors come from the syntaxError helper."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: parse, and, or, not with precedence",
+          "interview": true,
+          "body": [
+            "Grow parse to the whole language: { type: 'and', left, right }, { type: 'or', left, right } and { type: 'not', operand }, plus brackets for grouping.",
+            "and binds tighter than or, not binds tighter than and, and a comparison binds tighter than not, so not age &gt; 25 is the not of the comparison. Chains lean left: a and b and c is and of (and of a and b) and c. not may repeat. Brackets can hold any filter and may nest.",
+            "A missing close bracket throws Expected \")\" at the pos of the token found instead. A missing value after and, or or not throws Expected a value as before."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "evaluate: check one record against the tree",
+          "interview": false,
+          "body": [
+            "Write evaluate(node, record). A literal gives its value. A field gives the record's value at its dotted path, or undefined when any step is missing or null.",
+            "A compare with = or != is strict (=== and !==). With &gt; &gt;= &lt; &lt;= it is true only when both sides are numbers or both are strings, and false otherwise, so age &gt; \"25\" is false.",
+            "not, and and or give true or false by truthiness, and and and or must not even read the right side when the left side already decides the answer."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "compileFilter and explain: the friendly API",
+          "interview": false,
+          "body": [
+            "Write compileFilter(src). It parses once and returns a function that takes a record and returns true or false, always a boolean. A bad filter throws when it is compiled, not later.",
+            "Write explain(src). It returns null for a good filter. For a bad one it returns two lines joined by a newline: the filter, then as many spaces as the error's pos, a caret, a space and the error's message, like age &gt; &gt; 25, newline, six spaces, then ^ Expected a value at 6."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Tokens: the words of a language, each with its kind and position, made lazily by a generator.",
+        "Recursive descent: one function per grammar rule, where the call order decides precedence.",
+        "Trees you can walk: evaluating a tree with a recursive function, including short-circuit and and or.",
+        "Errors with positions: messages that say where, not only what."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/signals",
+          "text": "9. Signals"
+        },
+        {
+          "href": "/learn/js-unboxed/test-runner",
+          "text": "11. Test runner"
+        }
+      ],
+      "metaDescription": "Learn to turn text like age > 25 and (city = \"Pune\" or vip) into a tree and run it against your data, with errors that point at the exact character that is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/filter-language",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "test-runner",
+      "partNumber": 4,
+      "partTitle": "Boss level: the tools behind the tools",
+      "title": "Test runner",
+      "eyebrow": "JS Unboxed · Chapter 11 of 15",
+      "lead": "By the end of this chapter you can build a small Jest: assertions, nested groups, async tests, setup hooks, skip and only, and a time limit for every test. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build a small Jest: assertions, nested groups, async tests, setup hooks, skip and only, and a time limit for every test. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Boss level: the tools behind the tools",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>You type <code>npx vitest</code> many times a day. It finds your tests, runs them one by one, waits for the async ones, cleans up between them and prints a neat report. When one test hangs on a payment mock that never answers, it does not hang your whole CI job: it fails that one test and moves on.</p>\n<p>Without a runner, a test file is a script full of checks. The first failing check throws and stops everything, so you never learn about the next nine failures. A check that compares two orders with <code>===</code> always fails, because they are different objects. An async check that nobody awaits \"passes\" before it has even run. And one promise that never settles keeps the build waiting until someone kills it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "expect: toBe, toEqual and toThrow",
+          "interview": false,
+          "body": [
+            "Write expect(actual). It returns an object with three matchers. A matcher that passes returns nothing; one that fails throws an Error with exactly the message shown here, using the given format function for each value.",
+            "toBe(expected) compares with Object.is and fails with: expected 2 to be 3. toEqual(expected) compares by value all the way down: primitives with Object.is, arrays with the same length and equal items, plain objects with the same own keys and equal values. It fails with: expected [ 1, 2 ] to equal [ 1, 2, 3 ].",
+            "toThrow(text) calls actual as a function. It fails with: expected function to throw, when nothing is thrown. When text is given, the error's message must include it, or it fails with: expected error \"Card declined\" to include \"expired\" (the real message, then text).",
+            "Edges: NaN is toBe NaN, 0 is not toBe -0, an array never equals a plain object, and { a: 1, b: undefined } does not equal { a: 1, c: undefined }."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "createRunner: describe, it and run",
+          "interview": false,
+          "body": [
+            "Write createRunner(). It returns { describe, it, beforeEach, afterEach, run }, and every runner keeps its own tests.",
+            "describe(name, fn) calls fn straight away, so the it calls inside it land in that group. Groups can nest. it(name, fn) only records a test; nothing runs yet.",
+            "run() runs every test in the order it was written, strictly one after another, so an async test finishes before the next one starts. A test fails when fn throws or its promise rejects. run returns a promise of a report: { passed, failed, skipped, results }, where results has one entry per test, in order: { name, status: 'passed' } or { name, status: 'failed', error }.",
+            "name joins the group names and the test name with ' &gt; ', for example cart &gt; discounts &gt; rejects a bad code; a test outside any group is just its name. error is the thrown error's message, or String(value) when something that is not an Error was thrown. A runner with no tests reports zeros and an empty results array."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "beforeEach and afterEach: hooks around every test",
+          "interview": false,
+          "body": [
+            "Make beforeEach(fn) and afterEach(fn) work. A hook belongs to the group it is written in (or to the whole runner when written at the top) and runs around every test inside that group, nested groups included. Hooks may be async.",
+            "For each test: every beforeEach from the outermost group inwards (in the order written), then the test, then every afterEach from the innermost group outwards.",
+            "afterEach always runs, even when the test or a beforeEach failed. If a beforeEach throws, the test fails with that error and its fn is not called. If an afterEach throws for a test that passed, the test fails with that error. When several things fail, the first error is the one reported."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "it.skip, describe.skip and it.only",
+          "interview": false,
+          "body": [
+            "Add it.skip(name, fn): the test is recorded but never runs. Its result is { name, status: 'skipped' }, it counts in skipped, and no hook runs for it.",
+            "Add describe.skip(name, fn): every test inside it is skipped, nested groups included.",
+            "Add it.only(name, fn): if at least one test anywhere was added with it.only, only those tests run, and every other test is reported as skipped."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: timeouts, fail a test that never finishes",
+          "interview": true,
+          "body": [
+            "it(name, fn, timeout) takes a time limit in ms as its third argument, default 5000; it.only and it.skip take it too. A test that has not finished by then fails with the error Test timed out after 100 ms (with its own number), and run goes on with the next test.",
+            "A test that finishes in time passes as before. Clear the timer when a test ends, so no timer is left waiting after run finishes."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Object.is and deep equality: the two ways a test asks \"is this the same?\".",
+        "Collect first, run later: why describe runs its body at once and it does not.",
+        "Running async functions in order: why forEach does not wait and for...of with await does.",
+        "Promise.race: putting a time limit on a promise you cannot cancel."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/filter-language",
+          "text": "10. A filter language"
+        },
+        {
+          "href": "/learn/js-unboxed/bundler",
+          "text": "12. Bundler"
+        }
+      ],
+      "metaDescription": "Learn to build a small Jest: assertions, nested groups, async tests, setup hooks, skip and only, and a time limit for every test. A hands-on JS Unboxed…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/test-runner",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "bundler",
+      "partNumber": 4,
+      "partTitle": "Boss level: the tools behind the tools",
+      "title": "Bundler",
+      "eyebrow": "JS Unboxed · Chapter 12 of 15",
+      "lead": "By the end of this chapter you can turn a folder of ES modules into one file that runs anywhere, the way webpack and esbuild do, and explain what happens when two modules import each other. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a folder of ES modules into one file that runs anywhere, the way webpack and esbuild do, and explain what happens when two modules import each other. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Boss level: the tools behind the tools",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Your app has 300 modules. The browser could fetch them one by one, each import waiting for the one before it, but production builds ship a few bundled files instead. Every day <code>vite build</code> or <code>webpack</code> reads your imports, finds every file you use, leaves out the ones you do not, and writes one file. When it warns \"Circular dependency: orders.js -&gt; payments.js -&gt; orders.js\", you want to know what it found and why it matters.</p>\n<p>The plain approach is to paste all the files together. It breaks on the first line: two modules that both say <code>const total</code> cannot share one scope, the files must be pasted in the right order, and every <code>import</code> line is now a syntax error.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "resolve: an import request to a full path",
+          "interview": false,
+          "body": [
+            "Write resolve(from, request). from is the full path of the importing file, like /src/app.js. Return the full path the request points to, starting from that file's folder: . means this folder, .. means the parent folder (never above /), and a path without .js at the end gets .js added.",
+            "resolve('/src/app.js', './lib/money') gives /src/lib/money.js, and resolve('/src/pages/home.js', '../../lib/./date.js') gives /lib/date.js.",
+            "A request that does not start with ./ or ../ (a package name like lodash, or an absolute path) throws an Error with the message Only relative imports are supported: lodash (the request at the end)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "buildGraph: every module the entry reaches",
+          "interview": false,
+          "body": [
+            "Write buildGraph(files, entry). files is an object of full path to source text. Start at entry and collect every module reached through imports, directly or not. Return an object keyed by full path, where each value is { code, deps }: code is the code the given toCommonJS returns for that file, and deps maps every request the file imports (the imports list toCommonJS returns) to its full path from your resolve.",
+            "A file that nothing reaches is not in the graph. A module imported by many files appears once, and a cycle of imports must not loop forever.",
+            "When entry is not in files, throw an Error: Cannot find entry /src/main.js. When an import points at a file that is not in files, throw: Cannot find module './tax.js' from /src/cart.js (the request in quotes, then the importing file)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: findCycle, the first import cycle",
+          "interview": true,
+          "body": [
+            "Write findCycle(graph, entry). graph has the shape buildGraph returns; only each module's deps matter here. Walk depth first from entry, following each module's deps in their written order. The first time an import leads back to a module that is still open on the current path, return that loop: an array of full paths that starts and ends with the same module, like ['/a.js', '/b.js', '/a.js']. With no cycle, return null.",
+            "A diamond (b and c both import d) is not a cycle. The cycle does not have to include the entry: it starts at the module where the loop closes, for example ['/api.js', '/auth.js', '/session.js', '/api.js']. A module that imports itself gives ['/a.js', '/a.js']."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "bundle: one runnable string with a module registry",
+          "interview": false,
+          "body": [
+            "Write bundle(files, entry). Return one string of JavaScript. When that string is run with new Function (as the given runBundle does), it loads the entry module and returns its exports object: runBundle(bundle(shop, '/src/app.js')) gives { default: 'shop', label: '₹650', currency: 'INR' }.",
+            "Inside the string, keep a registry with every module of the graph: its code wrapped in a function that takes require and exports, and its deps map. require takes a request, finds the full path in the deps map of the module that asks, runs that module and gives back its exports.",
+            "A module imported by two others runs only once per run. Every run of the bundle starts with an empty cache. Two modules may declare a const with the same name. A missing module throws while bundling (buildGraph's error)."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: cycles at runtime, load each module once",
+          "interview": true,
+          "body": [
+            "Make bundles with import cycles run. even.js imports odd.js and odd.js imports even.js, and isEven(10) gives true. Each module still runs only once, and a module that imports itself works too.",
+            "Like Node, a module in a cycle gets the other module's exports object as it is filled so far, so exported functions can already be used from it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A function is a module: wrapping code in a function gives it a private scope and a door for exports.",
+        "new Function: turning a string of code into a function you can run.",
+        "Walking a graph: following imports depth first, each module once.",
+        "Cycles: how to find one, and how a loader survives one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/test-runner",
+          "text": "11. Test runner"
+        },
+        {
+          "href": "/learn/js-unboxed/list-diff",
+          "text": "13. Keyed list diff"
+        }
+      ],
+      "metaDescription": "Learn to turn a folder of ES modules into one file that runs anywhere, the way webpack and esbuild do, and explain what happens when two modules import each…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/bundler",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "list-diff",
+      "partNumber": 4,
+      "partTitle": "Boss level: the tools behind the tools",
+      "title": "Keyed list diff",
+      "eyebrow": "JS Unboxed · Chapter 13 of 15",
+      "lead": "By the end of this chapter you can compare two versions of a list and produce the fewest inserts, removes and moves between them, the way React and Vue update a list on screen, and explain why keys matter. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can compare two versions of a list and produce the fewest inserts, removes and moves between them, the way React and Vue update a list on screen, and explain why keys matter. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Boss level: the tools behind the tools",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Your contest leaderboard refreshes every few seconds. Most rows stay, some change score, one climbs to the top, one leaves. Rebuilding the whole list in the DOM on every refresh is slow, makes the page flicker, and throws away what the user was doing: a half-typed comment, a focused button, a playing animation. So the framework compares the old list with the new one and touches only what changed.</p>\n<p>You have seen the warning: \"Each child in a list should have a unique key prop\". Without keys, the framework can only compare row 0 with row 0 and row 1 with row 1. Add one row at the top and every row looks changed. With keys, it knows Asha is still Asha, just one row lower.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "applyOps: apply remove, update, insert and move",
+          "interview": false,
+          "body": [
+            "Write applyOps(list, ops). Return a new list: the given list with every op applied, in order. remove takes the item with that key out. update puts a new item { key, value } in its place. insert adds a new item { key, value } in front of the item whose key is before, or at the end when before is null. move takes the item out and puts it back in front of before, or at the end when before is null.",
+            "The input list and its items must not change, and items that were not updated stay the very same objects. A key or a before that is not in the list throws an Error with the message No item with key \"zz\" (the missing key in double quotes)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "diffByIndex: the diff without keys",
+          "interview": false,
+          "body": [
+            "Write diffByIndex(oldList, newList), the diff a framework makes when rows have no keys. For each index that both lists have, if the key or the value differs (by Object.is), add { type: 'patch', index, key, value } with the new item's key and value.",
+            "Then add { type: 'insert', index, key, value } for each extra item of the new list, in order, and { type: 'remove', index } for each extra item of the old list, from the last index down.",
+            "Equal lists give an empty array, and a NaN value counts as equal to NaN."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "diff: removes, updates and inserts by key",
+          "interview": false,
+          "body": [
+            "Write diff(oldList, newList), matching items by key. Return the ops in this order: first a remove for each old key that is not in the new list, in the old list's order. Then an update for each key in both lists whose value changed (by Object.is), in the new list's order. Then walk the new list from its last item to its first, and add an insert { type: 'insert', key, value, before } for each key that is new, where before is the key of the next item in the new list, or null for the last item.",
+            "applyOps(oldList, ops) must give the new list. For old a b c and new z a b c the answer is a single insert of z before a.",
+            "A key that appears twice in either list throws an Error with the message Duplicate key \"a\". Kept items that change order are task 5; here they keep their order."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: lis, longest increasing subsequence",
+          "interview": true,
+          "body": [
+            "Write lis(nums). Return the indexes, in increasing order, of one longest strictly increasing subsequence of nums. When there are several, any one is fine: for [3, 1, 2, 5, 4], both [1, 2, 4] and [1, 2, 3] are right.",
+            "An empty array gives an empty array. Equal numbers do not count as increasing, so lis([2, 2, 2]) has a single index. A shuffle of 20000 numbers must finish quickly."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "diff: as few moves as possible",
+          "interview": false,
+          "body": [
+            "Make diff handle kept items that change order, with the fewest moves. In the same right to left walk as the inserts, add { type: 'move', key, before } (before as for inserts) for each kept item that must move.",
+            "To choose them: take the kept items in their new order, and list the position each one had in the old list. The items at the indexes your lis returns for that list stay where they are. Every other kept item moves.",
+            "Moving the last of five items to the top is one move, reversing five items is four moves, and diff(before, after) on the sample leaderboard gives remove kabir, update meera to 980, insert sunita before imran, then move meera before asha. applyOps(oldList, ops) must always give the new list."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Position is not identity: what goes wrong when rows are matched by index.",
+        "Lookups by key: a Map from key to position.",
+        "Longest increasing subsequence: the trick that finds which items can stay still.",
+        "Right to left with anchors: why \"insert in front of the next item\" never goes wrong."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/bundler",
+          "text": "12. Bundler"
+        },
+        {
+          "href": "/learn/js-unboxed/hooks-runtime",
+          "text": "14. Hooks runtime"
+        }
+      ],
+      "metaDescription": "Learn to compare two versions of a list and produce the fewest inserts, removes and moves between them, the way React and Vue update a list on screen, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/list-diff",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "hooks-runtime",
+      "partNumber": 4,
+      "partTitle": "Boss level: the tools behind the tools",
+      "title": "Hooks runtime",
+      "eyebrow": "JS Unboxed · Chapter 14 of 15",
+      "lead": "By the end of this chapter you can build the engine behind React hooks: state that survives between renders, batched updates, effects with cleanup, memoised values, and the famous \"rule of hooks\" error. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build the engine behind React hooks: state that survives between renders, batched updates, effects with cleanup, memoised values, and the famous \"rule of hooks\" error. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Boss level: the tools behind the tools",
+        "5 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>You write <code>useState</code> and <code>useEffect</code> every day. Then one day an effect runs twice, a click handler shows an old count, or React stops with \"Rendered fewer hooks than expected\". Fixing these by trial and error takes hours. Knowing what the runtime does takes minutes.</p>\n<p>The puzzle: a component is a plain function. It runs again on every render, so its local variables start fresh every time. Yet <code>useState</code> returns the value from last time. A module-level variable would remember, but it would be shared by every component on the page. Something else must be keeping the state, and it must know which <code>useState</code> call is which, without any name or id.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "mount and useState: state kept between renders",
+          "interview": false,
+          "body": [
+            "Write mount(Component, props) and useState(initial). A component is a plain function that takes props and returns anything (a string in the examples). mount calls it once and returns an app object with output (what the last render returned), rerender(props) (renders again at once, with the new props, or the old ones when none are given) and unmount() (tasks 2 and 3). props defaults to an empty object.",
+            "useState(initial) returns [value, setValue]. On the first render the value is initial; when initial is a function, it is called once and its result is used. On later renders it is the stored value, the same one as before. Hooks are told apart only by the order they are called in, and every mounted app has its own state.",
+            "A hook called while no component is rendering throws an Error with the message Hooks can only be called inside a component."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "setState: one batched re-render on a microtask",
+          "interview": false,
+          "body": [
+            "Make setValue work. It takes a new value, or an updater function that gets the latest value and returns the next one. It does not render straight away: it schedules one re-render with queueMicrotask, so the output changes once the current code has finished. Several calls in the same tick give a single render, and updaters run in order, each on the latest value. setValue is the same function on every render.",
+            "A new value that is Object.is the old one does not schedule anything. After app.unmount(), setValue does nothing, and a render that was already scheduled does not happen."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "useEffect: after the render, with deps and cleanup",
+          "interview": false,
+          "body": [
+            "Write useEffect(fn, deps). fn does not run during the render. After the component returns (still inside mount, rerender or the scheduled render), the effects that must run do: every effect on the first render; later, only an effect whose deps changed (a different length, or any item that is not Object.is the old one). No deps at all means every render, and [] means only the first.",
+            "If fn returns a function, that is its cleanup. After a render, first run the cleanups of all the effects that will run again, in hook order, then run those effects, in hook order. app.unmount() runs every cleanup that is left, in hook order, only once.",
+            "An effect may call setValue; that schedules another render as usual."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "useMemo and useRef",
+          "interview": false,
+          "body": [
+            "Write useMemo(compute, deps). It returns compute()'s result, computed on the first render and again only when deps changed (the same rule as useEffect: no deps means every render). A falsy result such as 0 is cached too.",
+            "Write useRef(initial). It returns the same object { current: initial } on every render. Changing current does not cause a render."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: the rule of hooks, catch broken order",
+          "interview": true,
+          "body": [
+            "When a later render calls hooks in a different order, throw from mount, rerender or the scheduled render. More hooks than the last render: Rendered more hooks than during the previous render. Fewer hooks than the last render (checked once the component returns): Rendered fewer hooks than during the previous render. A different kind of hook in the same position, counting hooks from 1: Hook 2 changed from useState to useMemo.",
+            "After any of these errors no component is rendering any more, so a hook called outside a component still gives the usual error."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Call order as identity: why hooks are found by position, and what breaks when the position moves.",
+        "Closures across renders: why a handler can see an old value, and why updater functions exist.",
+        "Microtask batching: many updates, one render.",
+        "Deps arrays: how an effect or a memo decides to run again."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/list-diff",
+          "text": "13. Keyed list diff"
+        },
+        {
+          "href": "/learn/js-unboxed/tiny-redis",
+          "text": "15. Tiny Redis"
+        }
+      ],
+      "metaDescription": "Learn to build the engine behind React hooks: state that survives between renders, batched updates, effects with cleanup, memoised values, and the famous…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/hooks-runtime",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "tiny-redis",
+      "partNumber": 4,
+      "partTitle": "Boss level: the tools behind the tools",
+      "title": "Tiny Redis",
+      "eyebrow": "JS Unboxed · Chapter 15 of 15",
+      "lead": "By the end of this chapter you can build a real network server: a small Redis that many clients use at once over TCP, with keys that expire, pub/sub messages, and a client that sends many commands without waiting. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build a real network server: a small Redis that many clients use at once over TCP, with keys that expire, pub/sub messages, and a client that sends many commands without waiting. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Boss level: the tools behind the tools",
+        "6 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Redis sits behind a huge part of the web. Login sessions, OTPs that die after 30 seconds, rate limits (\"5 tries per minute\"), job queues, live notifications: you have probably used it through a library like <code>ioredis</code> without ever seeing what goes over the wire.</p>\n<p>The plain approach is a <code>Map</code> in your Node process. It works until you run two copies of your app behind a load balancer. Now each copy has its own map: the OTP saved by one is missing in the other, and a user gets twice the rate limit. The data has to live in one separate process that every copy talks to over the network. That process needs a server, a protocol, and a way to handle many clients at once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "lineReader: chunks into whole lines",
+          "interview": false,
+          "body": [
+            "Write lineReader(onLine). It returns a function push(chunk). TCP hands you chunks of text, not messages: one chunk may hold half a command, or three commands and a half. Every time a whole line is complete, call onLine with the line, without its ending (\\r\\n, or just \\n). Keep the unfinished end for the next chunk.",
+            "push('SET na') and then push('me Asha\\r\\nGET name\\r\\n') call onLine('SET name Asha') and then onLine('GET name'). Empty lines are skipped, a \\r and its \\n may arrive in different chunks, and every reader keeps its own leftover text."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "runCommand: PING, SET, GET, DEL and INCR",
+          "interview": false,
+          "body": [
+            "Write createDb(), which returns a new empty database (you choose its shape), and runCommand(db, args), which runs one command given as its words, like ['SET', 'name', 'Asha'], and returns the reply as RESP text made with the helpers in resp.js. Command names ignore case.",
+            "PING replies +PONG, and PING hello replies the bulk string hello. SET key value replies +OK and overwrites. GET key replies the value as a bulk string, or $-1 when the key is missing. DEL key [key ...] replies :n, the number of the given keys that existed. INCR key adds 1 to a whole number stored as text (a missing key counts as 0), stores the result and replies it as an integer.",
+            "Errors, written with error(): INCR on text that is not a whole number gives ERR value is not an integer or out of range. An unknown command gives ERR unknown command 'FLY' (the name as sent). A wrong number of words gives ERR wrong number of arguments for 'get' command, with the command name in lower case."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Expiry: SET EX, EXPIRE and TTL",
+          "interview": false,
+          "body": [
+            "Add expiry, using Date.now(). SET key value EX seconds replies +OK and the key expires that many seconds later (ex works too). EXPIRE key seconds replies :1, or :0 when the key is missing. TTL key replies :-2 when the key is missing, :-1 when it has no expiry, and otherwise the seconds left, rounded up.",
+            "At the exact moment of expiry the key is gone for every command: GET, DEL, INCR, EXPIRE and TTL all treat it as missing, so INCR starts again from 0. A plain SET removes an old expiry, and INCR keeps it.",
+            "SET with EX followed by 0, a negative number or something that is not a number gives ERR invalid expire time in 'set' command. Any other option in place of EX gives ERR syntax error."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "startServer: commands over TCP",
+          "interview": false,
+          "body": [
+            "Write startServer(port). Start a TCP server with node:net on 127.0.0.1 and the given port (0 picks any free port), and resolve with the server once it is listening. For every connection, read the text, split it into lines with your lineReader, split each line into words with parseInline, run it with your runCommand, and write the reply back.",
+            "All connections of one server share one database, and every server has its own. Several commands in one chunk and one command split over chunks must both work, and replies come back in order. A client that disconnects must not crash the server."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "SUBSCRIBE and PUBLISH: pub/sub",
+          "interview": false,
+          "body": [
+            "Handle SUBSCRIBE and PUBLISH in the server, before runCommand. SUBSCRIBE ch [ch ...] subscribes the connection to each channel and, for each one, replies array([bulk('subscribe'), bulk(ch), integer(count)]), where count is how many channels this connection is subscribed to now.",
+            "PUBLISH ch message sends array([bulk('message'), bulk(ch), bulk(message)]) to every connection subscribed to ch, then replies to the publisher with integer(n), the number of connections that got it (0 when nobody listens). A connection that closes is forgotten and receives nothing more. Normal commands keep working."
+          ]
+        },
+        {
+          "label": "Task 6 · interview question",
+          "title": "Interview: connect, a pipelining client",
+          "interview": true,
+          "body": [
+            "Write connect(port). Connect to 127.0.0.1 on port and resolve, once connected, with a client: client.send(...words) writes formatInline(words) and returns a promise of the reply, read with the given readReply. An error reply rejects that promise with the Error readReply gives. client.close() ends the connection and resolves when it is closed, also when it is called twice.",
+            "send may be called many times without waiting for answers (pipelining). Replies come back in the order the commands were sent, but in chunks of any size: one reply split over many chunks, or several replies in one. Each promise must get its own reply."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "TCP sockets with node:net: a server, a connection, a stream of text.",
+        "Framing: TCP sends a stream, not messages, so you find the message boundaries yourself.",
+        "RESP, a text protocol: how Redis writes its replies.",
+        "One event loop, many clients: why Redis needs no locks.",
+        "Pipelining: many requests in flight on one connection."
+      ],
+      "pager": [
+        {
+          "href": "/learn/js-unboxed/hooks-runtime",
+          "text": "14. Hooks runtime"
+        }
+      ],
+      "metaDescription": "Learn to build a real network server: a small Redis that many clients use at once over TCP, with keys that expire, pub/sub messages, and a client that sends…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/js-unboxed/tiny-redis",
+      "index": 14,
+      "number": 15
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:40:36.396Z"
+}

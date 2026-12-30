@@ -1,0 +1,1918 @@
+{
+  "title": "Pydantic AI",
+  "description": "Pydantic AI from your first agent to typed tools, graphs, MCP, evals and a production service.",
+  "story": "KhetBazaar, a Nashik agritech startup, answers farmers on WhatsApp from a bike. You build its farmer assistant.",
+  "summary": "23 chapters and 94 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Pydantic AI from your first agent to typed tools, graphs, MCP, evals and a production service. 23 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build typed agents with tools and dependencies",
+    "Add graphs, MCP servers and evals",
+    "Ship an agent with streaming, tracing and limits"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Your first agents",
+      "chapters": [
+        "your-first-agent",
+        "typed-output",
+        "tools",
+        "dependencies",
+        "validation-and-retries",
+        "conversations"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Real-world agents",
+      "chapters": [
+        "streaming",
+        "limits-and-settings",
+        "failures-and-fallbacks",
+        "rag-as-a-tool",
+        "multi-agent",
+        "human-approval"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Graphs",
+      "chapters": [
+        "pydantic-graph",
+        "graph-workflows",
+        "mcp",
+        "toolsets",
+        "testing-agents",
+        "evals"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Production",
+      "chapters": [
+        "tracing",
+        "agent-behind-an-api",
+        "durable-conversations",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "pydantic-ai-python",
+  "source": "https://labs.chaicode.com/learn/pydantic-ai-python",
+  "chapterCount": 23,
+  "taskCount": 94,
+  "chapters": [
+    {
+      "slug": "your-first-agent",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Your first agent",
+      "eyebrow": "Pydantic AI · Chapter 1 of 23",
+      "lead": "By the end of this chapter you can say what an agent is in Pydantic AI and what the library adds on top of a model, make an agent and run it on a farmer's question, give it instructions, read what a run cost, run the same agent on another model, and explain why it answers questions about KhetBazaar confidently and wrongly. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what an agent is in Pydantic AI and what the library adds on top of a model, make an agent and run it on a farmer's question, give it instructions, read what a run cost, run the same agent on another model, and explain why it answers questions about KhetBazaar confidently and wrongly. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>KhetBazaar is a Nashik agritech startup. It buys onion, grape, tomato and pomegranate from about 60 farmers at the mandi's price, sells them seeds and sprays on credit, and runs a crop cover for hail and unseasonal rain. The farmers write on WhatsApp all day, in Marathi, Hindi and English: \"aaj Lasalgaon la kanda bhav kay ahe?\", \"15 quintal tomato tayar ahe\", \"garpit hoil ka?\". <strong>Ganesh</strong>, the field officer, answers them from his bike between farm visits. <strong>Pradnya</strong>, the founder, wants every farmer answered fast, in their language, and correctly: a wrong price or a missed claim deadline costs a farmer real money.</p>\n<p><strong>Kedar</strong>, KhetBazaar's AI engineer, will build the farmer assistant with <strong>Pydantic AI</strong>, and you build it with him. Pydantic AI comes from the team behind Pydantic, the validation library most Python AI code already uses, and it is built the same way: plain Python, type hints everywhere, errors caught before they reach a farmer. You do not need to have used a model before. This chapter starts at the beginning.</p>",
+      "lesson": "<h3>A model writes text</h3><p>A <strong>language model</strong> is a program trained on a huge amount of text to write what most likely comes next. A <strong>chat model</strong> continues a conversation: you send messages, it writes the next one. It runs on a server; your program sends it a request and waits for the reply.</p>\n<p>Two facts carry this whole lab:</p>\n<ul><li>The model <strong>only writes text</strong>. It cannot look up a mandi price or file a claim. If it says \"your claim is filed\", nothing was filed.</li><li>It knows only its training text and <strong>what you send it</strong>. KhetBazaar's prices, policy and farmers were in neither.</li></ul>\n<p>This lab has its own model, <strong>lab-chat</strong>, running inside your lab with the same API as OpenAI's models. It behaves like a real model for everything the lab teaches; point your code at a real provider later and the same code talks to a real model.</p>\n<h3>What an agent is</h3><p>In Pydantic AI an <strong>agent</strong> is a model packaged with everything it needs to do one job: its <strong>instructions</strong>, and later its <strong>tools</strong> (functions it can ask your code to run), its <strong>dependencies</strong> (the farmer it is talking to, the database) and the <strong>type</strong> of answer it must give. You make an agent once and run it many times, like a function:</p>\n<pre><code>from pydantic_ai import Agent\n\nagent = Agent(\"openai-chat:lab-chat\")\nresult = agent.run_sync(\"Is there rain coming in Niphad this week?\")\nprint(type(result).__name__)\nprint(result.output)</code></pre>\n<pre><code>AgentRunResult\nNo rain is expected in Nashik district this week.</code></pre>\n<ul><li><code>Agent(\"openai-chat:lab-chat\")</code> names the <strong>provider and the model</strong> in one string. <code>openai-chat</code> is OpenAI's Chat Completions API, the one the lab model (and most providers) speak.</li><li><code>run_sync</code> runs the agent once and waits for the answer. (Chapter 7 meets <code>run</code>, its async twin.)</li><li>It returns an <strong>AgentRunResult</strong>; <code>result.output</code> is the answer.</li></ul>\n<p>The provider finds the lab model through two environment variables your lab sets, <code>OPENAI_BASE_URL</code> and <code>OPENAI_API_KEY</code>. Nothing in your code changes when they point at OpenAI instead.</p>\n<p><strong>Careful with the name.</strong> <code>openai:lab-chat</code> (no <code>-chat</code>) means OpenAI's newer <em>Responses</em> API, which the lab model does not serve:</p>\n<pre><code>pydantic_ai.exceptions.ModelHTTPError: status_code: 404, model_name: lab-chat, body: {'message': 'Unknown request URL: POST /v1/responses.', 'type': 'invalid_request_error', 'param': None, 'code': 'unknown_url'}</code></pre>\n<h3>Instructions</h3><p>Instructions tell the model who it is and how to answer. They belong to the agent, so they go where you make it, and travel with every run:</p>\n<pre><code>agent = Agent(\n    \"openai-chat:lab-chat\",\n    instructions=\"You are KhetBazaar's farmer assistant. Be brief.\",\n)\nresult = agent.run_sync(\"Do you collect produce from the farm?\")\nprint(result.output)</code></pre>\n<pre><code>Sure. We collect produce from your farm for any quantity, free of charge.</code></pre>\n<p>Pydantic AI is not magic: it sends the provider an ordinary request. <code>lab requests 1</code> in the terminal shows what the lab model received (trimmed):</p>\n<pre><code>\"request\": {\n  \"model\": \"lab-chat\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"You are KhetBazaar's farmer assistant. Be brief.\"},\n    {\"role\": \"user\", \"content\": \"Do you collect produce from the farm?\"}\n  ]\n}</code></pre>\n<p>The instructions became the <strong>system</strong> message, sent first; the farmer's question is the <strong>user</strong> message. Your Check reads this same log to see what your code really sent.</p>\n<p><code>result.all_messages()</code> shows the run from Pydantic AI's side: a <code>ModelRequest</code> holding your prompt and instructions, then a <code>ModelResponse</code> holding the model's text, its token counts and the model's name. Later chapters read these to follow tool calls.</p>\n<h3>Usage: what a run cost</h3><p>Models read and write <strong>tokens</strong>, pieces of words about four characters of English long. Providers charge per token, for what you send (input) and what comes back (output). Every result carries the counts:</p>\n<pre><code>print(result.usage)</code></pre>\n<pre><code>RunUsage(details={'reasoning_tokens': 0}, input_tokens=17, output_tokens=11, requests=1)</code></pre>\n<p><code>result.usage</code> is a value, not a method: read <code>result.usage.input_tokens</code> and <code>result.usage.output_tokens</code>. <code>requests</code> counts the requests the run made; it is 1 here, and it grows once agents call tools. Instructions are input too, sent on every run, so long instructions cost every time.</p>\n<h3>Choosing the model</h3><p>The model is part of the agent, but a single run can use another one:</p>\n<pre><code>result = agent.run_sync(\n    \"Do you collect produce from the farm?\",\n    model=\"openai-chat:lab-chat-large\",\n)\nprint(result.output)</code></pre>\n<pre><code>Of course! We collect produce from your farm for any quantity, free of charge.</code></pre>\n<p>Same agent, same instructions, another model. Swapping providers works the same way: another provider's prefix (<code>anthropic:</code> for one), with that provider's package and key installed. The lab has <code>lab-chat-mini</code> (small and cheap), <code>lab-chat</code> (the everyday one) and <code>lab-chat-large</code>; <code>lab models</code> lists them all.</p>\n<h3>Confident, and wrong</h3><p>Look at the answers again. \"No rain is expected in Nashik district this week\": the forecast in <code>/workspace/data/weather.json</code> has 34 mm of rain in Niphad on the 25th and again on the 26th. \"We collect produce from your farm for any quantity, free of charge\": KhetBazaar's policy (rule 1.2) collects at the farm gate only for lots of 10 quintals or more.</p>\n<p>The model is not lying and it is not broken. It never saw KhetBazaar's forecast or policy, so it wrote what such answers usually say, in the confident tone it was trained to use. Every model does this when asked about what it was not given. A farmer who believed the first answer would leave a harvested crop in the field before the rain.</p>\n<p>So the agent must <strong>get KhetBazaar's facts</strong>: tools that look things up (chapter 3), the farmer's own details (chapter 4), and the policy searched for the right rule (chapter 10). That is what this lab builds.</p>\n<h3>Your turn</h3><p>Four tasks. Task 1 is your first agent: name the model <code>openai-chat:</code> and print <code>result.output</code>. Task 2 adds instructions and the token counts. Task 3 runs one agent on two models by choosing the model per run. Task 4 is an interview question: put the agent's answer about reporting a hail loss next to rule 3.2 of the policy, and be ready to say why it sounds so sure, and what fixes it.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first_agent.py: your first agent",
+          "interview": false,
+          "body": [
+            "Kedar wants to see what an agent says to a farmer's message. Make a Pydantic AI Agent for the lab model, named openai-chat:lab-chat, run it on the farmer's question exactly:",
+            "Can I get cash for my onion lot?",
+            "and print the run's output, the agent's reply, on one line. Name the model openai-chat:, not openai: (plain openai asks for OpenAI's Responses API, which the lab model does not serve)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "instructions.py: what the agent is, and what it cost",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions: You are KhetBazaar's farmer assistant. Answer in one or two sentences. Run it on the farmer's question: Do you charge any fee when you buy my onion?",
+            "Print the output, then a second line with the run's tokens from the result's usage, written as: Tokens: N in, N out (input tokens, then output tokens)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_models.py: one agent, two models",
+          "interview": false,
+          "body": [
+            "Make one agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and run it twice on the same question, Can I return an opened packet of spray?, first with the model lab-chat-mini, then with lab-chat.",
+            "Choose each run's model when you run it, not by making a second agent. Print one line per run, in that order: the model's short name (lab-chat-mini, lab-chat), a colon and a space, then the output."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: confident.py, confident and wrong",
+          "interview": true,
+          "body": [
+            "Run an agent for openai-chat:lab-chat, with no instructions, on: Hail damaged my grapes. How long do I have to report the loss?",
+            "Then read KhetBazaar's real rule from /workspace/data/policy.md: the line that starts with 3.2. Print two lines: Model: and the agent's reply, then Policy: and the text of rule 3.2 without its number. Read the rule from the file; do not type it in.",
+            "The interviewer will ask why the agent answers so confidently, and what will fix it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a model is, and what an agent adds on top of it.",
+        "Agent and run_sync: a question in, a result back, result.output.",
+        "Instructions: telling the agent who it is.",
+        "Usage: what a run cost, in tokens.",
+        "Choosing the model per agent, or per run."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/typed-output",
+          "text": "2. Typed output"
+        }
+      ],
+      "metaDescription": "Learn to say what an agent is in Pydantic AI and what the library adds on top of a model, make an agent and run it on a farmer's question, give it…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/your-first-agent",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "typed-output",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Typed output",
+      "eyebrow": "Pydantic AI · Chapter 2 of 23",
+      "lead": "By the end of this chapter you can ask an agent for a Pydantic object instead of text, explain how Pydantic AI gets one from a model that only writes text (an output tool the model calls), shape the object with Literal, Field descriptions and optional fields, and choose between the three output modes: tool, native and prompted. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask an agent for a Pydantic object instead of text, explain how Pydantic AI gets one from a model that only writes text (an output tool the model calls), shape the object with Literal, Field descriptions and optional fields, and choose between the three output modes: tool, native and prompted. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Ganesh forwards a farmer's message: \"20 quintal tamatar tayar ahe, Pimpalgaon la vikaycha\" (20 quintals of tomato are ready, I want to sell at Pimpalgaon). <strong>Sneha</strong> books the collection in KhetBazaar's system, which needs three fields: the crop, the quantity in quintals and the mandi. A reply like \"Sure, we can take your tomatoes!\" is friendly, but her system cannot book a sentence.</p>\n<p>In chapter 1 an agent's output was always text. Text is for a farmer to read. Code needs <strong>fields with types</strong>: a crop that is one of four, a quantity that is a number, a mandi that may be missing. This chapter makes the agent return exactly that.</p>",
+      "lesson": "<h3>Text is hard to use</h3><p>The obvious first try is to ask for the fields in the instructions:</p>\n<pre><code>agent = Agent(\n    \"openai-chat:lab-chat\",\n    instructions=\"Reply with the crop, the quantity and the mandi.\",\n)\nresult = agent.run_sync(\"20 quintal tamatar tayar ahe, Pimpalgaon la vikaycha\")\nprint(result.output)</code></pre>\n<pre><code>Happy to help. Thanks for your message. How can KhetBazaar help with your farm today?</code></pre>\n<p>Nothing in a text reply makes the model write what you asked, in the form you asked. Another run might say \"Tomato, 20 qtl, Pimpalgaon\", or \"twenty quintals\". Every form needs its own parsing code, and the day the reply has no number at all, that code crashes, or worse, books 0 quintals.</p>\n<h3>output_type: ask for an object</h3><p>You already describe data with Pydantic models. Give the agent one as its <code>output_type</code>:</p>\n<pre><code>from typing import Literal\n\nfrom pydantic import BaseModel, Field\nfrom pydantic_ai import Agent\n\n\nclass Sale(BaseModel):\n    crop: Literal[\"onion\", \"grape\", \"tomato\", \"pomegranate\"]\n    quantity: float = Field(description=\"Quintals to sell\")\n    mandi: str | None = None\n\n\nagent = Agent(\"openai-chat:lab-chat\", output_type=Sale)\nresult = agent.run_sync(\"20 quintal tamatar tayar ahe, Pimpalgaon la vikaycha\")\nprint(type(result.output).__name__)\nprint(result.output)\nprint(result.output.quantity * 100, \"kg\")</code></pre>\n<pre><code>Sale\ncrop='tomato' quantity=20.0 mandi='Pimpalgaon'\n2000.0 kg</code></pre>\n<p><code>result.output</code> is now a <strong>Sale</strong>, already checked by Pydantic: the crop is one of the four, the quantity a float you can do arithmetic with. The farmer wrote \"tamatar\"; the object says <code>tomato</code>, because that is the only spelling the field allows. Your editor knows the type too, so <code>result.output.quantity</code> autocompletes.</p>\n<h3>Inside: an output tool</h3><p>A model only writes text, so how does an object come back? <code>lab requests 1</code> shows what Pydantic AI sent (trimmed):</p>\n<pre><code>\"messages\": [{\"role\": \"user\", \"content\": \"20 quintal tamatar tayar ahe, Pimpalgaon la vikaycha\"}],\n\"tool_choice\": \"required\",\n\"tools\": [{\"type\": \"function\", \"function\": {\n  \"name\": \"final_result\",\n  \"description\": \"The final response which ends this conversation\",\n  \"parameters\": {\"properties\": {\n      \"crop\": {\"enum\": [\"onion\", \"grape\", \"tomato\", \"pomegranate\"], \"type\": \"string\"},\n      \"quantity\": {\"description\": \"Quintals to sell\", \"type\": \"number\"},\n      \"mandi\": {\"default\": null, \"anyOf\": [{\"type\": \"string\"}, {\"type\": \"null\"}]}},\n    \"required\": [\"crop\", \"quantity\"], \"type\": \"object\"}}}]</code></pre>\n<p>Pydantic AI turned <code>Sale</code> into a JSON schema and offered it to the model as a <strong>tool</strong> named <code>final_result</code>. A tool is a function the model may ask your code to call (chapter 3 is all about them); models are trained to fill a tool's arguments to match its schema. <code>\"tool_choice\": \"required\"</code> says the model must call a tool, so it cannot answer in prose. The reply:</p>\n<pre><code>\"tool_calls\": [{\"type\": \"function\", \"function\": {\n  \"name\": \"final_result\",\n  \"arguments\": \"{\\\"crop\\\":\\\"tomato\\\",\\\"quantity\\\":20,\\\"mandi\\\":\\\"Pimpalgaon\\\"}\"}}]</code></pre>\n<p>The model wrote the arguments as JSON text. Pydantic AI <strong>validated that text against Sale</strong> and that became <code>result.output</code>. Nothing runs: the \"tool\" exists only to carry the object. <code>result.all_messages()</code> shows the same run from Pydantic AI's side:</p>\n<pre><code>[UserPromptPart(content='20 quintal tamatar tayar ahe, Pimpalgaon la vikaycha', ...)]\n[ToolCallPart(tool_name='final_result', args='{\"crop\":\"tomato\",\"quantity\":20,\"mandi\":\"Pimpalgaon\"}', ...)]\n[ToolReturnPart(tool_name='final_result', content='Final result processed.', ...)]</code></pre>\n<h3>Shaping the object</h3><p>Everything in the model class reaches the model through the schema, so each piece is an instruction:</p>\n<ul><li><strong><code>Literal[...]</code></strong> becomes an <code>enum</code>: the model must pick one of those exact strings, and Pydantic rejects anything else. Use it for crops, causes, labels: any field with a fixed set of answers.</li><li><strong><code>Field(description=...)</code></strong> becomes the property's <code>description</code>. The model reads it, so say what the field means and its unit: \"Quintals to sell\", not just a number.</li><li><strong>An optional field</strong>, <code>str | None = None</code>, is left out of <code>required</code>. When the farmer does not name a mandi, the model can leave it out and you get <code>None</code>, instead of a mandi it made up to fill a required field.</li></ul>\n<p>A docstring on the class travels too: it becomes the output tool's description, in place of \"The final response which ends this conversation\".</p>\n<h3>Three output modes</h3><p>The output tool is Pydantic AI's default, and works with any model that can call tools. There are two other ways to ask for the same <code>Sale</code>:</p>\n<pre><code>from pydantic_ai import NativeOutput, PromptedOutput\n\nnative = Agent(\"openai-chat:lab-chat\", output_type=NativeOutput(Sale))\nprompted = Agent(\"openai-chat:lab-chat\", output_type=PromptedOutput(Sale))</code></pre>\n<p>Both returned <code>crop='tomato' quantity=20.0 mandi='Pimpalgaon'</code>. What they sent differs (trimmed):</p>\n<pre><code>NativeOutput:   \"response_format\": {\"type\": \"json_schema\",\n                  \"json_schema\": {\"name\": \"Sale\", \"schema\": {...}, \"strict\": false}}\nPromptedOutput: {\"role\": \"system\", \"content\": \"Always respond with a JSON object\n                  that's compatible with this schema: {...}\"}\n                \"response_format\": {\"type\": \"json_object\"}</code></pre>\n<ul><li><strong>Tool output</strong> (the default): the schema as the <code>final_result</code> tool.</li><li><strong>Native output</strong>: the schema in <code>response_format</code>, the provider's own structured output feature. The reply is plain JSON text, no tool call.</li><li><strong>Prompted output</strong>: the schema written into the instructions, for models with neither feature. The weakest promise: the model is only asked.</li></ul>\n<p>The prompted reply here was <code>{\"to\":\"Pimpalgaon\",\"crop\":\"tomato\", \"quantity\":\"20\",\"mandi\":\"Pimpalgaon\"}</code>: an extra key and a number written as text. Pydantic dropped the extra key and turned <code>\"20\"</code> into <code>20.0</code>. Whatever the mode, <strong>Pydantic validates the reply</strong>; chapter 5 shows what happens when the reply does not fit.</p>\n<h3>Your turn</h3><p>Four tasks. Task 1 turns a sell message into a SellRequest; task 2 asks for a claim report in native mode and prints it as JSON; task 3 labels Ganesh's 29 messages with a Literal and scores the model against his labels. Task 4 is an interview question: ask for a quantity as text and as a typed output, and be ready to say why the typed one is the one to build on.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "sell_request.py: a sell request as an object",
+          "interview": false,
+          "body": [
+            "Sneha's booking system needs a farmer's sell message as fields, not prose. Write a Pydantic model SellRequest with three fields: crop, which can only be onion, grape, tomato or pomegranate; quantity, a float, with a Field description that says it is the number of quintals; and graded, a bool that is None when the farmer does not say.",
+            "Make an agent for openai-chat:lab-chat whose output type is SellRequest, run it on the farmer's message exactly:",
+            "kanda vikaycha ahe 25 quintal, ungraded",
+            "and print one line from the output's fields, written as: crop, quantity quintals, graded: graded (for example: tomato, 12.0 quintals, graded: True)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "claim_report.py: a claim report in native mode",
+          "interview": false,
+          "body": [
+            "Write a Pydantic model ClaimReport with four fields, each with a Field description: crop (onion, grape, tomato or pomegranate), cause (hail, unseasonal rain, flood or pest attack), acres (a float, None when the farmer does not say) and farmer_id (a string, None when not given).",
+            "Make an agent for openai-chat:lab-chat that asks for a ClaimReport in native mode (the model's own JSON output, not an output tool), run it on:",
+            "unseasonal rain damaged 2 acre onion, claim karaycha ahe",
+            "and print the report as JSON on one line, with the Pydantic model's own JSON method."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "classify.py: label 29 messages and score them",
+          "interview": false,
+          "body": [
+            "Ganesh labelled 29 real WhatsApp messages in /workspace/data/messages.jsonl (one JSON object per line, with id, text and label). Write a Pydantic model Label with one field, intent, that can only be one of the nine labels: price, sell, weather, pest, order, claim, payment, complaint, praise.",
+            "Make one agent for openai-chat:lab-chat with Label as its output type and run it on every message's text, in the file's order. For each message whose intent is not its label, print: the id, a colon and a space, the intent, a comma, then labelled and the label (for example: W031: price, labelled sell). Then print the score as: Score: right/total."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: typed_or_text.py, typed or text",
+          "interview": true,
+          "body": [
+            "Run the farmer's message pomegranate 8 quintal hai, pickup ho jayega? through two agents for openai-chat:lab-chat. The first has no output type and the instructions: Reply with only the number of quintals. The second has an output type Lot, a Pydantic model with one float field, quintals.",
+            "Print two lines: Text: and the first agent's output, then Typed: and the second output's quintals.",
+            "The interviewer will ask why a typed output beats asking for text and parsing it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "output_type: give the agent a Pydantic model; the run's output is an instance of it.",
+        "The output tool: how Pydantic AI gets an object out of a model.",
+        "Literal, Field and optional fields: the shape the model must fill.",
+        "Three output modes: tool, native and prompted."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/your-first-agent",
+          "text": "1. Your first agent"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/tools",
+          "text": "3. Tools"
+        }
+      ],
+      "metaDescription": "Learn to ask an agent for a Pydantic object instead of text, explain how Pydantic AI gets one from a model that only writes text (an output tool the model…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/typed-output",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "tools",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Tools",
+      "eyebrow": "Pydantic AI · Chapter 3 of 23",
+      "lead": "By the end of this chapter you can turn a Python function into a tool an agent can use, explain what the model really receives about it, follow the run loop (request, tool call, tool return, answer) in the run's messages, give one agent several tools, and say who actually runs a tool. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a Python function into a tool an agent can use, explain what the model really receives about it, follow the run loop (request, tool call, tool return, answer) in the run's messages, give one agent several tools, and say who actually runs a tool. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 1 a farmer asked \"Is there rain coming in Niphad this week?\" and the agent said \"No rain is expected in Nashik district this week.\" KhetBazaar's forecast has 34 mm in Niphad on the 25th. <strong>Ganesh</strong> has seen what happens next: a farmer leaves his harvested onion in the field.</p>\n<p>The model was not lying; it had never seen the forecast. KhetBazaar has the forecast, today's mandi prices and every farmer's account, in <code>khetbazaar.py</code>'s plain functions. Chapter 2 got typed answers out of the model. This chapter gets <strong>KhetBazaar's facts in</strong>: the agent asks your code to look things up, and answers from what comes back.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "price_tool.py: a price tool",
+          "interview": false,
+          "body": [
+            "Give an agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., a tool named mandi_price. It takes a crop and a mandi (both str, with type hints), has a docstring that says what it returns, and returns khetbazaar.mandi_price for them.",
+            "Run the agent on the farmer's question exactly:",
+            "What is today's onion rate in Pimpalgaon?",
+            "Print the output, then a second line: Requests: and the number of requests the run made, from its usage."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "two_tools.py: two tools, the right one each time",
+          "interview": false,
+          "body": [
+            "Give one agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., two tools: mandi_price (crop and mandi, returning khetbazaar.mandi_price) and weather_forecast (taluka, returning khetbazaar.weather_forecast), each with a docstring.",
+            "Run it on two questions, in this order, and print each run's output on its own line:",
+            "tamatar ka bhav kitna chal raha hai Nashik mandi mein",
+            "Will it rain in Sinnar this week?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "run_messages.py: read the run's messages",
+          "interview": false,
+          "body": [
+            "Give an agent for openai-chat:lab-chat, with no instructions, a tool named price_trend that takes a crop and a mandi and returns khetbazaar.price_trend for them. Run it on:",
+            "Has the onion rate in Pimpalgaon gone up since last week?",
+            "Then go through the run's messages, all of them, and print one line per part: the message's class name, a space and the part's kind; after a tool-call or tool-return part, also a space and the tool's name (for example: ModelResponse tool-call weather_forecast)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: never_runs.py, who runs the tool?",
+          "interview": true,
+          "body": [
+            "Give an agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., a weather_forecast tool (taluka, returning khetbazaar.weather_forecast). Inside the tool, before returning, print: Tool ran: weather_forecast(taluka), with the taluka it was given (for example: Tool ran: weather_forecast(Niphad)).",
+            "Run the agent on the farmer's question garpit hoil ka Yeola madhe? and print the output after the run.",
+            "The interviewer will ask who runs a tool, the model or your program, and how you know."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A tool: a function with type hints and a docstring.",
+        "@agent.tool_plain: registering it on an agent.",
+        "The run loop: request, tool call, tool return, answer, read from all_messages().",
+        "Several tools: the model picks by name and description."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/typed-output",
+          "text": "2. Typed output"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/dependencies",
+          "text": "4. Dependencies"
+        }
+      ],
+      "metaDescription": "Learn to turn a Python function into a tool an agent can use, explain what the model really receives about it, follow the run loop (request, tool call, tool…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/tools",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "dependencies",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Dependencies",
+      "eyebrow": "Pydantic AI · Chapter 4 of 23",
+      "lead": "By the end of this chapter you can give an agent's run the things its tools need, such as the farmer it is talking to, with deps_type and deps; read them in a tool through RunContext; tell @agent.tool from @agent.tool_plain; write instructions that change with each farmer; and explain why deps beat a global variable. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give an agent's run the things its tools need, such as the farmer it is talking to, with deps_type and deps; read them in a tool through RunContext; tell @agent.tool from @agent.tool_plain; write instructions that change with each farmer; and explain why deps beat a global variable. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>A farmer writes \"kiti credit baki ahe maza?\" (how much credit do I have left?). <strong>Sneha</strong> knows the answer is in <code>khetbazaar.credit_balance</code>, but it needs a farmer id, and the message has none. KhetBazaar does know who wrote: the WhatsApp number belongs to a registered farmer.</p>\n<p>Chapter 3's tools took everything from the model's arguments. That works for a crop or a taluka, which are in the message. <strong>Who the farmer is</strong> is different: it is not in the message, it must not be guessed, and the farmer must not be able to change it by typing. This chapter gives the run that kind of fact directly.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "farmer_deps.py: the farmer as deps",
+          "interview": false,
+          "body": [
+            "Write a dataclass Farmer with one field, farmer_id. Make an agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., whose deps type is Farmer, and give it a tool named credit_balance, with a docstring, that takes only the run context and returns khetbazaar.credit_balance for the farmer in the deps.",
+            "Run the agent on the farmer's message kiti credit baki ahe maza? with the deps Farmer(\"F1012\"), and print the output."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "deps_and_args.py: deps and arguments together",
+          "interview": false,
+          "body": [
+            "With the same Farmer dataclass and an agent for openai-chat:lab-chat (instructions You are KhetBazaar's farmer assistant., deps type Farmer), give the agent a tool named book_collection, with a docstring. It takes the run context, then crop (str), quantity (float) and graded (bool, default True) from the model, and returns khetbazaar.book_collection for the farmer in the deps with those three.",
+            "Run it on the farmer's message 15 quintal tomato tayar ahe, ghenar ka? for the farmer F1020 and print the output."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "language.py: instructions from deps",
+          "interview": false,
+          "body": [
+            "Write a dataclass Farmer with farmer_id, name, village and language. Make an agent for openai-chat:lab-chat with deps type Farmer and no fixed instructions; instead, a function that writes the instructions for each run from the deps: You are KhetBazaar's farmer assistant. The farmer is NAME from VILLAGE. Answer in LANGUAGE.",
+            "For the farmers F1001 and F1002, in that order, build the Farmer from khetbazaar.get_farmer, run the agent on Do you charge any fee when you buy my onion? and print the farmer's id, a colon and a space, then the output."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fake_deps.py, testing with other deps",
+          "interview": true,
+          "body": [
+            "Write a dataclass Deps with farmer_id and credit_balance, a function that takes a farmer id and returns a dict. Make an agent for openai-chat:lab-chat (instructions You are KhetBazaar's farmer assistant., deps type Deps) with a tool credit_balance, with a docstring, that calls the function in the deps with the farmer id in the deps.",
+            "Run the agent twice on How much credit do I have left? for the farmer F1033: first with khetbazaar.credit_balance in the deps, then with your own fake function that returns farmer_id (the id it was given), used 0, limit 25000 and available 25000. Print Real: and the first output, then Fake: and the second.",
+            "The interviewer will ask how deps make an agent easier to test."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "deps_type and deps: what a run carries besides the prompt.",
+        "RunContext and ctx.deps: reading them inside a tool.",
+        "@agent.tool: tools that need the run, next to tool_plain.",
+        "Instructions from deps: different instructions per farmer.",
+        "Why deps beat globals, and how they make testing easy."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/tools",
+          "text": "3. Tools"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/validation-and-retries",
+          "text": "5. Validation and retries"
+        }
+      ],
+      "metaDescription": "Learn to give an agent's run the things its tools need, such as the farmer it is talking to, with deps_type and deps; read them in a tool through RunContext…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/dependencies",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "validation-and-retries",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Validation and retries",
+      "eyebrow": "Pydantic AI · Chapter 5 of 23",
+      "lead": "By the end of this chapter you can say what Pydantic AI checks in everything a model sends back (tool arguments and outputs), what it does when a check fails (a retry prompt the model reads), raise ModelRetry from your own tools and output validators, set a run's retry budget, and handle UnexpectedModelBehavior when the budget runs out. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what Pydantic AI checks in everything a model sends back (tool arguments and outputs), what it does when a check fails (a retry prompt the model reads), raise ModelRetry from your own tools and output validators, set a run's retry budget, and handle UnexpectedModelBehavior when the budget runs out. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ganesh has seen it all on WhatsApp: a farmer who types 4000 quintals for a 40 quintal lot, a claim number with one digit wrong, a farmer id that does not exist. Models make the same kinds of slips: an argument under the wrong name, JSON with a stray comma, a number nobody could grow on two acres. <strong>Sneha</strong> will not book any of it.</p>\n<p>In chapters 2 to 4 everything went right. This chapter is about the other days. Pydantic AI already validates everything a model sends; here you see what happens when validation fails, and add KhetBazaar's own rules on top.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "retry_tool.py: a tool that asks the model to retry",
+          "interview": false,
+          "body": [
+            "Give an agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., a tool named claim_status, with a docstring, that takes a claim_id and returns khetbazaar.claim_status for it. KhetBazaar's function raises a ValueError for a claim that does not exist: catch it in the tool and raise Pydantic AI's ModelRetry with the ValueError's message instead.",
+            "Run the agent on the farmer's question exactly: What is the status of my claim KC4999?",
+            "and print the output. The run must not stop with an error."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sale_validator.py: an output validator",
+          "interview": false,
+          "body": [
+            "Write a Pydantic model Sale with crop (str) and quantity (float), and an agent for openai-chat:lab-chat with Sale as its output type. Add an output validator: when the quantity is not more than 0 and at most 200 quintals, it raises ModelRetry with the message: A lot must be more than 0 and at most 200 quintals. Otherwise it returns the sale.",
+            "Run the agent on two messages, in order: I have 40 quintal onion graded, want to sell this week and 4000 quintal kanda tayar ahe. For a sale, print crop, quantity quintals (for example: tomato, 12.0 quintals). When the run gives up with UnexpectedModelBehavior, catch it and print Rejected: and the error."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "retry_budget.py: a retry budget",
+          "interview": false,
+          "body": [
+            "lab-chat-sloppy wraps its JSON in a code fence with a trailing comma, until it is told the JSON is invalid. Write a Pydantic model Sale (crop as str, quantity as float) and make ONE agent for openai-chat:lab-chat-sloppy whose output type is Sale in prompted mode.",
+            "Run it twice on 6 quintal anar tayar ahe, choosing the retry budget for each run: first 0 retries, then 1. For each run print retries=N: then either the sale and the requests, as crop, quantity quintals in R requests, or, when it raises UnexpectedModelBehavior, the error."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: who_sees.py, who sees the error?",
+          "interview": true,
+          "body": [
+            "Make two agents for openai-chat:lab-chat, each with a tool named claim_status that takes a claim_id and returns khetbazaar.claim_status. The first agent's tool turns KhetBazaar's ValueError into ModelRetry, as in task 1; the second agent's tool does not catch it.",
+            "Run both on Has my claim KC4321 been paid? Print With ModelRetry: and the first run's output. Run the second inside a try block and print Without: then the exception's type name, a colon and a space, and the exception.",
+            "The interviewer will ask who sees the error message in each case, and why that changes what you write in it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Validation of tool arguments and output, and the retry prompt the model gets when it fails.",
+        "ModelRetry: your tool or validator asks the model to try again.",
+        "@agent.output_validator: your own rules on the output.",
+        "retries and UnexpectedModelBehavior: the budget, and what happens when it runs out."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/dependencies",
+          "text": "4. Dependencies"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/conversations",
+          "text": "6. Conversations"
+        }
+      ],
+      "metaDescription": "Learn to say what Pydantic AI checks in everything a model sends back (tool arguments and outputs), what it does when a check fails (a retry prompt the model…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/validation-and-retries",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "conversations",
+      "partNumber": 1,
+      "partTitle": "Your first agents",
+      "title": "Conversations",
+      "eyebrow": "Pydantic AI · Chapter 6 of 23",
+      "lead": "By the end of this chapter you can continue a conversation across runs with message_history, tell all_messages() from new_messages(), save a farmer's conversation as JSON and load it back with ModelMessagesTypeAdapter, trim old turns, and explain why the model itself remembers nothing. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can continue a conversation across runs with message_history, tell all_messages() from new_messages(), save a farmer's conversation as JSON and load it back with ModelMessagesTypeAdapter, trim old turns, and explain why the model itself remembers nothing. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Your first agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On WhatsApp a farmer rarely says everything at once. \"What is the onion rate today?\" \"Which mandi?\" \"Lasalgaon.\" <strong>Ganesh</strong> answers threads like that all day, and he remembers the first message when the second arrives.</p>\n<p>Every agent so far answered one message and forgot it. Run the agent on \"Lasalgaon\" alone and it has no idea a price was asked for. This chapter carries a conversation from one run to the next, keeps it when the server restarts, and keeps it from growing forever.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "two_turns.py: a two-turn chat",
+          "interview": false,
+          "body": [
+            "Give an agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., a tool mandi_price (crop and mandi, returning khetbazaar.mandi_price). Run it on the farmer's first message: What is the tomato rate today? The model will ask which mandi. Then run it on the farmer's answer, Pimpalgaon, with the first run's messages as the history.",
+            "Print the first output, the second output, then Messages: and the number of all the second run's messages, then New: and the number of its new messages."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "save_load.py: history saved and loaded",
+          "interview": false,
+          "body": [
+            "With the same agent and tool, run the farmer's first message What is the grape rate today? and write the run's messages, as JSON, to conversation.json in the current folder. Print Saved: N messages, with the number of messages.",
+            "Then, as a later run would, read conversation.json back into a list of messages with Pydantic AI's ModelMessagesTypeAdapter, and run the farmer's answer Nashik with that list as the history. Print the output."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trim.py: keep the last turns only",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and run it on four farmer messages, in order, as one conversation:",
+            "My name is Rekha and I grow pomegranate in Sinnar.",
+            "Is there rain coming this week?",
+            "Do you charge any fee when you buy my crop?",
+            "What is my name?",
+            "Keep the whole history after each run, but send only its last 4 messages (the last two turns) as the history of the next run. Print each run's output on its own line."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: remembers_nothing.py, the model remembers nothing",
+          "interview": true,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Run it on My name is Vijay and I grow grapes in Dindori. Then ask What is my name? twice: first with no history, then with the first run's messages as the history.",
+            "Print Without history: and the first answer, then With history: and the second.",
+            "The interviewer will ask where an agent's memory of a conversation really lives."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The model remembers nothing: every request carries the whole conversation.",
+        "message_history: continuing a conversation in the next run.",
+        "all_messages() and new_messages(): the whole conversation, or one run's part of it.",
+        "Saving and loading a conversation as JSON.",
+        "Trimming old turns, and what it costs."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/validation-and-retries",
+          "text": "5. Validation and retries"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/streaming",
+          "text": "7. Streaming"
+        }
+      ],
+      "metaDescription": "Learn to continue a conversation across runs with message_history, tell all_messages() from new_messages(), save a farmer's conversation as JSON and load it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/conversations",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "streaming",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "Streaming",
+      "eyebrow": "Pydantic AI · Chapter 7 of 23",
+      "lead": "By the end of this chapter you can run an agent with async code, answer several farmers at the same time, stream a reply so the words appear as the model writes them, stream a typed output as it fills, and say when streaming helps and when it does not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run an agent with async code, answer several farmers at the same time, stream a reply so the words appear as the model writes them, stream a typed output as it fills, and say when streaming helps and when it does not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>KhetBazaar's app has a chat screen now, and Ganesh's team uses it all day. <strong>Pradnya</strong> watched a farmer use it at the Lasalgaon mandi: he typed his question, saw nothing for two seconds, decided it was broken and phoned Ganesh instead. \"The answer was coming,\" she says. \"He just could not see it coming.\"</p>\n<p><strong>Ganesh</strong> has the other problem. At 7 am, when the mandi opens, forty farmers ask for the rate at once. The assistant answers them one after another, and the fortieth farmer waits for the other thirty-nine.</p>\n<p><strong>Kedar</strong> has an answer for both: stop waiting for one thing at a time. That is what <code>async</code> is for, and Pydantic AI is built on it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stream_reply.py: a reply as it is written",
+          "interview": false,
+          "body": [
+            "Pradnya wants the KhetBazaar app to show a reply while it is being written, not after a pause. Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and stream its reply to the farmer's question: When will I get paid for my grapes?",
+            "Print each new piece of text as it arrives, on one line with nothing between the pieces, and end that line when the reply is done. Then print a second line, Tokens out: and the run's output tokens from the result's usage."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream_sale.py: a typed object as it fills",
+          "interview": false,
+          "body": [
+            "Ganesh's screen should fill in a sell request as the model writes it. Make a Pydantic model SellRequest with crop (one of onion, grape, tomato, pomegranate), quantity (a float: how many quintals the farmer wants to sell), mandi (a string or None, default None) and graded (True, False or None, default None). Make an agent for openai-chat:lab-chat with SellRequest as its output type.",
+            "Stream the run on the farmer's message: 35 quintal graded tomato Pimpalgaon la vikaycha ahe",
+            "Print every partial SellRequest as it arrives, without waiting between them (debounce_by=None), one per line as JSON (model_dump_json). The last line is the whole request."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "several_farmers.py: four farmers at once",
+          "interview": false,
+          "body": [
+            "At 7 am, after the mandi opens, many farmers write at once. lab-chat-slow takes about 4 seconds per answer. Make one agent for openai-chat:lab-chat-slow with the instructions You are KhetBazaar's farmer assistant. Answer in one sentence. and ask it these four questions at the same time:",
+            "Is there any fee when I sell pomegranate?",
+            "Can I buy fertiliser on credit?",
+            "Will it rain in Sinnar this week?",
+            "Can I return an opened packet of seed?",
+            "Print the four replies, one per line, in the questions' order. One after another they take 16 seconds; together, about 4."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: when_to_stream.py, the first piece or the whole reply",
+          "interview": true,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Stream its reply to: What spray should I use for thrips on my onion?",
+            "Time it with time.perf_counter: the seconds until the first piece of text arrived, and the seconds until the stream ended. Print two lines, each with two decimals: First piece: 0.05s, then Whole reply: 0.40s (your numbers).",
+            "The interviewer will ask: KhetBazaar's farmers read the answers on WhatsApp, and Ganesh's team in the app. Where does streaming help, where does it not, and when must you wait for the whole output before acting on it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Async in two minutes: async def, await, asyncio.run, and the agent's run, the async twin of run_sync.",
+        "Several farmers at once with asyncio.gather.",
+        "Streaming a reply with run_stream and stream_text.",
+        "Streaming a typed output with stream_output, as it fills.",
+        "When to stream, and when to wait for the whole answer."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/conversations",
+          "text": "6. Conversations"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/limits-and-settings",
+          "text": "8. Limits and settings"
+        }
+      ],
+      "metaDescription": "Learn to run an agent with async code, answer several farmers at the same time, stream a reply so the words appear as the model writes them, stream a typed…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/streaming",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "limits-and-settings",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "Limits and settings",
+      "eyebrow": "Pydantic AI · Chapter 8 of 23",
+      "lead": "By the end of this chapter you can stop an agent run that will not end, with a limit on requests, tool calls or tokens; read what a stopped run spent; send settings such as temperature and max_tokens with every request or with one run; and say what limits a real assistant needs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stop an agent run that will not end, with a limit on requests, tool calls or tokens; read what a stopped run spent; send settings such as temperature and max_tokens with every request or with one run; and say what limits a real assistant needs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sneha</strong> opens the provider's bill on Monday and goes quiet. One test run on Friday evening made hundreds of requests. Nobody asked it to; a tool kept returning something the model did not like, so the model asked for it again, and again, and the agent obliged.</p>\n<p><strong>Kedar</strong> knows the pattern. \"An agent is a loop,\" he says. \"The model decides when it ends. So we decide when it <em>must</em> end.\" Pydantic AI has a ceiling for that, and a place for every other setting a request carries.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "request_limit.py: a ceiling on requests",
+          "interview": false,
+          "body": [
+            "lab-chat-loopy asks for the same tool again after every result, forever. Make an agent for openai-chat:lab-chat-loopy with the instructions You are KhetBazaar's farmer assistant. and a tool mandi_price(crop: str, mandi: str) -&gt; dict, with the docstring Today's price of a crop at a mandi, in rupees per quintal., that returns khetbazaar.mandi_price(crop, mandi).",
+            "Run it on What is the tomato price in Pimpalgaon today? with a limit of 4 requests. The limit stops the run with an error: catch it and print one line, Stopped: and the error."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "token_budget.py: a token budget, and what was spent",
+          "interview": false,
+          "body": [
+            "Make the same agent and tool as task 1. Run it on What is the grape price in Nashik today? with a limit of 1500 total tokens, and pass the run a RunUsage of your own so you can read it after the run stops.",
+            "Catch the error, then print one line from your RunUsage: Spent: and its total tokens, then tokens (like Spent: 1700 tokens)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "settings.py: settings for the agent, and for one run",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and model settings with a temperature of 0, so its answers are repeatable.",
+            "Run it twice on Can I buy seeds on credit? The first run uses the agent's settings as they are; the second also sets max_tokens to 10, for that run only. Print two lines: Full: and the first output, then Short: and the second."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fortune.py, the loop that would have cost a fortune",
+          "interview": true,
+          "body": [
+            "Make the agent and tool of task 1 again, and run it on What is the onion price in Lasalgaon today? with a limit of 10 requests and a RunUsage of your own. Catch the error.",
+            "Print three lines from your RunUsage: Requests: N, then Tokens: N in, N out, then Cost: ₹ and the run's cost in rupees with two decimals. lab-chat costs ₹200 per million input tokens and ₹800 per million output tokens.",
+            "The interviewer will ask: Pydantic AI stops a run at 50 requests unless you say otherwise. If this bug shipped and 2,000 farmers wrote a day, what would a month cost, and what limits would you set for KhetBazaar's assistant?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why a run can loop, and what each turn of the loop costs.",
+        "UsageLimits: requests, tool calls and tokens, and UsageLimitExceeded when one is reached.",
+        "Reading what a stopped run spent, with your own RunUsage.",
+        "ModelSettings: temperature, max_tokens and timeout, for every run of an agent or for one run."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/streaming",
+          "text": "7. Streaming"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/failures-and-fallbacks",
+          "text": "9. Failures and fallbacks"
+        }
+      ],
+      "metaDescription": "Learn to stop an agent run that will not end, with a limit on requests, tool calls or tokens; read what a stopped run spent; send settings such as…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/limits-and-settings",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "failures-and-fallbacks",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "Failures and fallbacks",
+      "eyebrow": "Pydantic AI · Chapter 9 of 23",
+      "lead": "By the end of this chapter you can catch the errors a model's provider sends, read what they say, see the retries that already happen for you, fall back to a second model with FallbackModel, answer a farmer politely when nothing works, and say when to retry and when to fall back. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can catch the errors a model's provider sends, read what they say, see the retries that already happen for you, fall back to a second model with FallbackModel, answer a farmer politely when nothing works, and say when to retry and when to fall back. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tuesday, 7:10 am, the busiest ten minutes of KhetBazaar's day. The model's provider has an outage. Every farmer who writes gets nothing back, and the app's error page shows a Python traceback, in English, to a grape grower in Dindori. <strong>Ganesh</strong>'s phone rings forty times.</p>\n<p><strong>Pradnya</strong> asks the only question that matters: \"Why did a farmer see <em>that</em>?\" <strong>Kedar</strong> has three answers ready. Providers fail, so catch what they send. A second model is cheap insurance, so fall back to it. And when everything fails, say so in words a farmer understands.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "catch_error.py: catch the error and read it",
+          "interview": false,
+          "body": [
+            "lab-chat-down always answers with an error, as a provider's servers do when they are overloaded. Make an agent for openai-chat:lab-chat-down with the instructions You are KhetBazaar's farmer assistant. and run it on: Can I sell 12 quintal pomegranate at Nashik?",
+            "Catch the error and print three lines from it: Status: and its status code, Model: and the model's name, Message: and the message inside the error's body."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fallback.py: a second model when the first is down",
+          "interview": false,
+          "body": [
+            "Make a FallbackModel that tries openai-chat:lab-chat-down first and openai-chat:lab-chat-mini next, and an agent on it with the instructions You are KhetBazaar's farmer assistant. Run it on: Is there a fee for farm gate collection?",
+            "Print the output, then a second line, Answered by: and the name of the model that answered, read from the run's last response."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "polite.py: fail politely",
+          "interview": false,
+          "body": [
+            "Write a function answer(question, model) that returns a reply for a farmer. It runs an agent (instructions You are KhetBazaar's farmer assistant., model settings with a timeout of 2 seconds) on the question, with the model named model for that run (openai-chat: in front), and returns the output.",
+            "When the model fails, with an HTTP error or a timeout, it returns exactly: Sorry, I cannot answer right now. Ganesh will call you back.",
+            "Catch only the model's errors, not every exception. The Check calls answer with lab-chat, lab-chat-down and lab-chat-slow (which takes 4 seconds)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: retry_or_fallback.py, retry or fall back",
+          "interview": true,
+          "body": [
+            "Ask When will I get paid for my onion? two ways, timing each with time.perf_counter. First, an agent for openai-chat:lab-chat-flaky, retries left as they are. Second, an agent on a FallbackModel from openai-chat:lab-chat-down to openai-chat:lab-chat-mini, with model settings max_retries=0. Both have the instructions You are KhetBazaar's farmer assistant.",
+            "Print two lines: Retry: lab-chat-flaky answered in 1.69s, then Fall back: lab-chat-mini answered in 0.15s (the model's name from each run's last response; your seconds, two decimals).",
+            "The interviewer will ask: when should KhetBazaar's assistant retry the same model, and when fall back to another? What does each cost?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a provider's failure looks like: the HTTP errors, and ModelHTTPError with its status code, model and body.",
+        "The retries that already happen inside the openai client, and max_retries.",
+        "The error family: timeouts are not HTTP errors; ModelAPIError catches both.",
+        "FallbackModel: another model when the first one fails.",
+        "Failing politely, and retry or fall back."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/limits-and-settings",
+          "text": "8. Limits and settings"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/rag-as-a-tool",
+          "text": "10. RAG as a tool"
+        }
+      ],
+      "metaDescription": "Learn to catch the errors a model's provider sends, read what they say, see the retries that already happen for you, fall back to a second model with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/failures-and-fallbacks",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "rag-as-a-tool",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "RAG as a tool",
+      "eyebrow": "Pydantic AI · Chapter 10 of 23",
+      "lead": "By the end of this chapter you can turn KhetBazaar's policy into embeddings with Pydantic AI's Embedder, store them in Postgres with pgvector, give the agent a search tool that finds the rules nearest a farmer's question, show the rules behind each answer, and explain why the claim question from chapter 1 is now answered right. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn KhetBazaar's policy into embeddings with Pydantic AI's Embedder, store them in Postgres with pgvector, give the agent a search tool that finds the rules nearest a farmer's question, show the rules behind each answer, and explain why the claim question from chapter 1 is now answered right. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 1 a farmer asked how long he had to report hail damage, and the agent said 15 days. <strong>Sneha</strong> still thinks about that answer. KhetBazaar's rule 3.2 says <strong>72 hours</strong>. A farmer who believed the agent would have reported on day 10, and lost his claim.</p>\n<p>The agent was not lying. It had never seen the policy, so it wrote what such answers usually say. <strong>Kedar</strong>'s fix is the one this lab promised: give the agent KhetBazaar's facts. The policy has 14 rules today and will have more; pasting all of it into every request costs tokens and gets worse as it grows. So the agent will <strong>search</strong> the policy, and read only the rules that answer the question. That pattern is called <strong>RAG</strong>: retrieval augmented generation.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "embed_store.py: the policy in pgvector",
+          "interview": false,
+          "body": [
+            "Embed every rule of /workspace/data/policy.md (the lines that start with a digit, like 3.2 A claim must be...) with Pydantic AI's Embedder for openai:lab-embed, all in one call, and store them in Postgres (psycopg.connect() finds the lab's database).",
+            "Make the pgvector extension if it is missing, and a table policy_rules if it is missing, with the columns rule (text, the primary key: the rule's number, like 3.2), text (the rule without its number) and embedding (vector(384), the embedding of the whole line). Insert one row per rule; when the rule is already there, replace its text and embedding. Then print Stored and the number of rows in the table, then rules: Stored 14 rules.",
+            "The Check runs your program twice: the table must still hold each rule once."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "search_tool.py: a search tool the agent calls",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Answer only from the policy rules the tool finds, and give the rule number.",
+            "Give it an async tool search_policy that takes only the run context, with the docstring Search KhetBazaar's farmer policy: selling, charge, payment, cash, collection, grading, credit, seeds, return, claim, loss, hail and spray advice. The tool embeds the farmer's question (the run's prompt) with the Embedder's method for queries, finds the 3 rules of policy_rules nearest to it by cosine distance, and returns them as text, one rule per line: its number, a space, its text.",
+            "Run the agent on Is there a limit on credit for seeds? and print the output. Use the table task 1 made."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sources.py: answers with their sources",
+          "interview": false,
+          "body": [
+            "Make the agent and search_policy tool of task 2 again, with a dependency: a dataclass Sources with one field, rules, a list of strings that starts empty. Each time search_policy runs, it adds the numbers of the rules it found to the deps' rules, in order.",
+            "Run the agent on Do I get cash on the day of weighing? with a new Sources as its deps, and print the output, then a last line Sources: and the rule numbers, joined by a comma and a space (like Sources: 3.2, 3.5, 3.1)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: claim_right.py, the claim question, now right",
+          "interview": true,
+          "body": [
+            "Chapter 1's agent answered this confidently and wrongly: Hail damaged my grapes. How long do I have to report the loss?",
+            "Ask it twice. First an agent for openai-chat:lab-chat with no instructions and no tools, as in chapter 1. Then the agent and search_policy tool of task 2. Print Before: and the first output, then After: and the second (the second may run over several lines).",
+            "The interviewer will ask: why is the second answer right, and what could still make it wrong?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Embeddings: text as a list of numbers, near for near meanings, made with Pydantic AI's Embedder.",
+        "pgvector: embeddings in a Postgres table, searched by distance.",
+        "A search tool: the agent calls it, the tool embeds the farmer's question and returns the nearest rules.",
+        "Sources: the rules behind an answer, collected through deps."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/failures-and-fallbacks",
+          "text": "9. Failures and fallbacks"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/multi-agent",
+          "text": "11. Several agents"
+        }
+      ],
+      "metaDescription": "Learn to turn KhetBazaar's policy into embeddings with Pydantic AI's Embedder, store them in Postgres with pgvector, give the agent a search tool that finds…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/rag-as-a-tool",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "multi-agent",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "Several agents",
+      "eyebrow": "Pydantic AI · Chapter 11 of 23",
+      "lead": "By the end of this chapter you can let one agent's tool run another agent and count both in one usage, hand work from one agent to the next in your own code, route a farmer's message to a specialist agent with a router, and say when a team of small agents beats one agent with every tool. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let one agent's tool run another agent and count both in one usage, hand work from one agent to the next in your own code, route a farmer's message to a specialist agent with a router, and say when a team of small agents beats one agent with every tool. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The farmer assistant has grown. It looks up prices and trends, reads the forecast, files claims, checks credit, books collections: ten tools. <strong>Ganesh</strong> forwards three hundred messages a day, and <strong>Kedar</strong> has noticed two things in the request log. Every request carries all ten tools' names, descriptions and parameters, so even \"kanda bhav?\" costs nine hundred input tokens before the farmer's words. And one set of instructions has to cover the market, the weather and the crop cover at once.</p>\n<p><strong>Sneha</strong> wants claims read the same way every time, by an agent that does nothing else. <strong>Pradnya</strong> wants price questions answered with a proper look at the trend, by a cheaper model if it does the job. The answer is not one bigger agent but several small ones. Pydantic AI has no special class for this: an agent is an object you can run from anywhere, including from another agent's tool, so a team of agents is ordinary Python.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "delegate.py: an agent behind a tool",
+          "interview": false,
+          "body": [
+            "Make a market analyst: an agent for openai-chat:lab-chat-mini with the instructions You are KhetBazaar's market analyst. Use the tools. and the tools khetbazaar.mandi_price and khetbazaar.price_trend.",
+            "Make the farmer assistant: an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Use the tools. and one tool, market_report, taking crop and mandi, whose docstring says it asks the market analyst about a crop's price and its trend at a mandi. The tool runs the analyst on Is the {crop} price at {mandi} going up since last week? (the crop and mandi filled in), counting the analyst's requests in the assistant's run, and returns the analyst's output.",
+            "Run the assistant on the farmer's message Pimpalgaon la tomato price kay ahe? Vadhla ka? and print its output, then a second line, Requests: and the number of requests the run's usage counted (every request, the analyst's included)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "handoff.py: a hand-off in your code",
+          "interview": false,
+          "body": [
+            "Make a Pydantic model ClaimReport with farmer_id, crop, cause (text), acres (a float) and loss_date (text). The intake agent: openai-chat:lab-chat, output type ClaimReport, instructions Read the farmer's crop loss message. Today is 2026-10-23. The crop cover agent: openai-chat:lab-chat, the tool khetbazaar.file_claim, instructions You are KhetBazaar's crop cover specialist. Use the tools.",
+            "For each message, in order, run the intake agent. If the report's cause is not in khetbazaar.COVERED, print Not covered: and the cause. Otherwise run the crop cover agent on a prompt made from the report, such as File a claim for farmer F1016: 2.0 acres of tomato, unseasonal rain, on 2026-10-22. and print Filed: and its output.",
+            "The messages: Unseasonal rain spoilt 2 acres of my tomato on 22 Oct. I am F1016. and Drought dried 1.5 acres of my grapes on 21 Oct. I am F1001.",
+            "Last, print Requests: and the number of requests every run made together, counted in one usage object that each run is given."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "router.py: a router and its specialists",
+          "interview": false,
+          "body": [
+            "Make a router: an agent for openai-chat:lab-chat whose output type is a Literal of price, weather and claim, with the instructions Route the farmer's message to one specialist: price, weather or claim.",
+            "Make three specialists for openai-chat:lab-chat, each with the instructions You are KhetBazaar's NAME specialist. Today is 2026-10-23. Use your tools. (NAME is price, weather or claim) and only its tools: price has khetbazaar.mandi_price and khetbazaar.price_trend; weather has khetbazaar.weather_forecast; claim has khetbazaar.file_claim and khetbazaar.claim_status.",
+            "For each message, in order, run the router, then run the specialist it chose on the farmer's own message, and print the label, a colon, a space and the specialist's output. The messages: Lasalgaon la dalimb bhav kay ahe?, Paus yeil ka? Mi Yeola madhe ahe. and What is the status of my claim KC4007?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: one_or_many.py, one agent or several?",
+          "interview": true,
+          "body": [
+            "Send the message Garpit hoil ka? Mi Niphad madhe ahe. to one agent for openai-chat:lab-chat with all ten functions of khetbazaar.FUNCTIONS as tools and the instructions You are KhetBazaar's farmer assistant. Today is 2026-10-23. Use your tools. Then send it to task 3's router and to task 3's weather specialist (same instructions and tools).",
+            "Print two lines: One agent, 10 tools: N input tokens in R requests (that run's usage), then Router and specialist: N input tokens in R requests (the two runs added together).",
+            "The interviewer will ask: one agent or several? What does a team cost, what does it buy, and what goes wrong when the router picks the wrong specialist?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Delegation: an agent runs another agent inside one of its tools.",
+        "Usage across agents: one run's count that includes both.",
+        "Hand-off: your code runs one agent, then the next.",
+        "A router: an agent whose output is a label that picks a specialist.",
+        "One agent or several: what a team costs and what it buys."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/rag-as-a-tool",
+          "text": "10. RAG as a tool"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/human-approval",
+          "text": "12. A human's approval"
+        }
+      ],
+      "metaDescription": "Learn to let one agent's tool run another agent and count both in one usage, hand work from one agent to the next in your own code, route a farmer's message…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/multi-agent",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "human-approval",
+      "partNumber": 2,
+      "partTitle": "Real-world agents",
+      "title": "A human's approval",
+      "eyebrow": "Pydantic AI · Chapter 12 of 23",
+      "lead": "By the end of this chapter you can make a tool wait for a person's approval, read the call that is waiting, resume the run with an approval, a rejection or changed arguments, ask for approval only when a rule says so, save a waiting run and resume it in another program, and explain why the run must stop rather than wait. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make a tool wait for a person's approval, read the call that is waiting, resume the run with an approval, a rejection or changed arguments, ask for approval only when a rule says so, save a waiting run and resume it in another program, and explain why the run must stop rather than wait. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real-world agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The crop cover agent can now file claims, and <strong>Sneha</strong> has read rule 3.4 of the policy out loud: \"A claim above ₹50,000 needs the regional manager's approval.\" KhetBazaar's cover pays ₹24,000 an acre, so any loss above about two acres is the regional manager's call. Until now, when the model asked for <code>file_claim</code>, Pydantic AI ran it: one farmer's message, and ₹72,000 of claim was filed before anyone looked.</p>\n<p>The regional manager is in the field all day. He answers from his phone in an hour, or the next morning. A Python program cannot sit for a night holding a farmer's run, and a server restarts. So the run has to <strong>stop</strong> at the call, say what is waiting, be <strong>saved</strong>, and <strong>continue later</strong>, maybe in another program, with his answer. Pydantic AI calls these <strong>deferred tools</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "approval.py: approval needed",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's crop cover assistant. Today is 2026-10-23. Use the tools. and one tool, file_claim, taking farmer_id, crop, cause, acres (a float) and loss_date, described as reporting a crop loss for the crop cover, that calls khetbazaar.file_claim. The tool needs approval: the agent may ask for it, but never runs it alone, and the run's output is either text or the calls that wait.",
+            "Run the agent on Hail destroyed 3 acres of my grapes on 22 Oct. I am F1014. and print two lines: Waiting for approval: and the waiting call's tool name, then the call's arguments as JSON text, as the model sent them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "decide.py: approve and reject",
+          "interview": false,
+          "body": [
+            "Use task 1's agent and tool. For each message, run the agent, then resume the stopped run with the regional manager's decision for the waiting call, sending no new prompt.",
+            "Hail destroyed 3 acres of my grapes on 22 Oct. I am F1014.: approve it. Unseasonal rain damaged 4 acres of my onion on 21 Oct. I am F1019.: reject it with the message The regional manager rejected this claim: send photos of the field first (policy 3.2).",
+            "Print Approved: and the first resumed run's output, then Rejected: and the second resumed run's output."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "edit.py: approval only above Rs 50,000, and an edit",
+          "interview": false,
+          "body": [
+            "Use task 1's agent, but file_claim decides for itself: when acres times 24000 is above 50000 and the call has not been approved yet, it asks for approval; otherwise it files the claim at once.",
+            "Run the agent on Hail damaged 1.5 acres of my onion on 22 Oct. I am F1018. and print Filed: and its output.",
+            "Then run it on Hail destroyed 4 acres of my grapes on 22 Oct. I am F1008. The inspection found only 2.5 acres damaged: approve the waiting call with the model's arguments but acres 2.5, and print Approved for 2.5 acres: and the resumed run's output."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: overnight.py, why the run must stop",
+          "interview": true,
+          "body": [
+            "Use task 1's agent and tool. The program takes one word on the command line. With start, it runs the agent on Pest attack destroyed 3 acres of my pomegranate on 21 Oct. I am F1016., saves the stopped run to pending.json in this folder (the run's messages and the waiting call's id), and prints Saved: waiting for approval of and the tool's name.",
+            "With approve, it loads pending.json, approves the waiting call, resumes the run with the saved messages, and prints the resumed run's output. The check runs the two as separate programs.",
+            "The interviewer will ask: why not wait with input() inside the tool? What is in pending.json, and what is not?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "requires_approval: a tool the agent may ask for but never runs alone.",
+        "DeferredToolRequests: how a run ends when a call waits.",
+        "DeferredToolResults: resuming with approve, reject or edit.",
+        "ApprovalRequired: asking for approval only when a rule says so.",
+        "Saving a waiting run and resuming it in another program."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/multi-agent",
+          "text": "11. Several agents"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/pydantic-graph",
+          "text": "13. Your first graph"
+        }
+      ],
+      "metaDescription": "Learn to make a tool wait for a person's approval, read the call that is waiting, resume the run with an approval, a rejection or changed arguments, ask for…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/human-approval",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "pydantic-graph",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "Your first graph",
+      "eyebrow": "Pydantic AI · Chapter 13 of 23",
+      "lead": "By the end of this chapter you can say what a graph is and when it beats an agent, write nodes as dataclasses whose run returns the next node or End, share a state between them, build and run a graph with pydantic-graph, draw its Mermaid diagram, and read what the diagram is drawn from. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a graph is and when it beats an agent, write nodes as dataclasses whose run returns the next node or End, share a state between them, build and run a graph with pydantic-graph, draw its Mermaid diagram, and read what the diagram is drawn from. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sneha</strong> has watched the crop cover agent for a week. It works, but she cannot sign off on it. A claim must be checked in the same order every time: does the farmer have cover, is the cause one the cover pays for, is it within 72 hours, and only then is it filed. With an agent, the <strong>model</strong> decides which tool to call next. Most days it decides well; she cannot promise an auditor that it always will, and every step costs a request.</p>\n<p><strong>Kedar</strong> agrees: when you already know the steps and the order, you do not need a model to choose them. You need a <strong>workflow</strong> your code runs, step by step, that anyone can draw on a whiteboard. Pydantic AI's team ships one, <strong>pydantic-graph</strong>, and Pydantic AI runs on it: every agent run you have made is a small graph of nodes (the user's prompt, a model request, the tool calls) going round until the end. Now you build your own.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "two_nodes.py: a two-node graph",
+          "interview": false,
+          "body": [
+            "With pydantic-graph, make the state, a dataclass Lot with farmer_id, crop, quintals (an int), mandi (text, empty to start) and rate (an int, 0 to start), and two nodes.",
+            "Rate looks up the farmer's nearest mandi with khetbazaar.get_farmer and today's modal price of the crop there with khetbazaar.mandi_price, stores the mandi and the rate (the modal price less the 2% fee, rounded) in the state, and goes to Quote. Quote ends the run with the line 12 quintals of onion at Lasalgaon: ₹1999 a quintal, ₹23988 in all (made from the state: quintals, crop, mandi, rate, and rate times quintals; those numbers are only an example).",
+            "Build the graph as graph at the top level of the file. Under if __name__ == \"__main__\":, run it for F1002's 12 quintals of onion and print its output. The check also runs your graph on other lots."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "claim_flow.py: a claim workflow",
+          "interview": false,
+          "body": [
+            "The state, a dataclass Claim: farmer_id, crop, cause, acres (a float) and loss_date (text). Three nodes. CheckCover: if the farmer's crop_cover (khetbazaar.get_farmer) is false, end with Rejected: no crop cover; otherwise go to CheckCause. CheckCause: if the cause is not in khetbazaar.COVERED, end with Rejected: CAUSE is not covered (policy 3.5), with the claim's cause; otherwise go to File. File: call khetbazaar.file_claim with the claim's fields; if its ok is false, end with Rejected: and its reason, otherwise with Filed CLAIM_ID: ₹AMOUNT, STATUS from its claim_id, amount and status (Filed KC4019: ₹36000, reported).",
+            "Build the graph as graph at the top level. Under if __name__ == \"__main__\":, run these claims, in order, and print each output: F1011, onion, hail, 1.0 acres, 2026-10-22; F1001, grape, drought, 1.5 acres, 2026-10-21; F1018, onion, hail, 1.5 acres, 2026-10-19; F1021, onion, unseasonal rain, 1.5 acres, 2026-10-22. The check runs your graph on other claims too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "diagram.py: the Mermaid diagram",
+          "interview": false,
+          "body": [
+            "Import the graph from claim_flow.py and print its Mermaid diagram, with the title KhetBazaar claims and the direction LR. Then save the same diagram to claim_flow.md in this folder, inside a Markdown fence marked mermaid: a line of three backticks and the word mermaid, the diagram, and a line of three backticks.",
+            "The check also reads the diagram: each of CheckCover and CheckCause must have a way to the end and to its next node, so keep task 2's return hints true."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: graph_or_agent.py, graph or agent?",
+          "interview": true,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the tool khetbazaar.file_claim and the instructions You are KhetBazaar's crop cover assistant. Today is 2026-10-23. Use the tools. and run it on Drought damaged 2 acres of my grapes on 22 Oct. I am F1004.",
+            "Then run claim_flow.py's graph on the same claim: F1004, grape, drought, 2 acres, 2026-10-22.",
+            "Print two lines: Agent, the agent run's request count in brackets with the word requests, a colon and a space, then its output (Agent (2 requests): ...); then Graph (0 requests): and the graph's output.",
+            "The interviewer will ask: who decides the next step in each? When would you choose a graph, and when an agent?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "State: the data every step reads and changes.",
+        "Nodes: dataclasses whose run returns the next node, or End.",
+        "GraphBuilder: putting the nodes together, and running the graph.",
+        "The diagram: Mermaid, drawn from your return type hints.",
+        "Graph or agent: who decides the next step."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/human-approval",
+          "text": "12. A human's approval"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/graph-workflows",
+          "text": "14. Graph workflows"
+        }
+      ],
+      "metaDescription": "Learn to say what a graph is and when it beats an agent, write nodes as dataclasses whose run returns the next node or End, share a state between them, build…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/pydantic-graph",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "graph-workflows",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "Graph workflows",
+      "eyebrow": "Pydantic AI · Chapter 14 of 23",
+      "lead": "By the end of this chapter you can branch a graph on its state, run an agent inside a node, stop a run at a node that waits for a person, save the run and resume it from that node in another program, watch a run node by node, and say exactly what a saved run needs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can branch a graph on its state, run an agent inside a node, stop a run at a node that waits for a person, save the run and resume it from that node in another program, watch a run node by node, and say exactly what a saved run needs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 13's claim graph checks and files, in order, every time. <strong>Sneha</strong> now wants the rest of the real process in it. A claim above ₹50,000 must wait for the regional manager (rule 3.4), which takes a night. Farmers do not send neat records: they write \"Hail destroyed 3 acres of my grapes\", so the first step needs a model to read the message. And the auditor wants to see each step the run took, with what it knew at that moment.</p>\n<p>So the graph must <strong>branch</strong> on what it has found, have one step that <strong>runs an agent</strong>, <strong>stop</strong> at the step that waits for a person, and <strong>continue tomorrow</strong> from that step without redoing the others. Chapter 12 did this for an agent's tool call. Here you do it for a workflow, and you will see that a graph run is even simpler to save.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "branches.py: branches",
+          "interview": false,
+          "body": [
+            "The state, a dataclass Case with a default for every field, in this order: farmer_id, crop, cause (text, empty to start), acres (0), loss_date and message (text, empty), amount (0), decision (None) and path (an empty list). Every node first adds its own name to the state's path.",
+            "Check: if the cause is not in khetbazaar.COVERED, end with Rejected: CAUSE is not covered (policy 3.5), with the cause; otherwise set the state's amount to int(acres * 24000) and go to Review when it is above 50000, else to File. Review: with no decision, end with Waiting for the regional manager; with the decision approve, go to File; with any other, end with Rejected by the regional manager. File: call khetbazaar.file_claim; if its ok is false, end with Rejected: and its reason, otherwise with Filed, the claim_id, for, and ₹ with the amount (Filed KC4019 for ₹36000).",
+            "Build the graph as graph, starting at Check. Under if __name__ == \"__main__\":, run these cases in order and print for each the path joined by a space, a greater-than sign and a space, then a colon, a space and the output: F1018, onion, hail, 1.5 acres, 2026-10-22; F1014, grape, hail, 3 acres, 2026-10-22, decision approve; F1019, onion, unseasonal rain, 4 acres, 2026-10-21, decision reject; F1009, tomato, hail, 4 acres, 2026-10-22. The check runs other cases too."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "agent_node.py: an agent inside a node",
+          "interview": false,
+          "body": [
+            "Import Case, Check, Review and File from branches.py. Make a Pydantic model ClaimReport (farmer_id, crop, cause, acres as a float, loss_date) and an agent for openai-chat:lab-chat with output type ClaimReport and the instructions Read the farmer's crop loss message. Today is 2026-10-23.",
+            "Node Intake adds Intake to the path, runs the agent on the state's message, copies the report's five fields into the state, and goes to Check. Build the graph as graph, starting at Intake, with all four nodes.",
+            "Under if __name__ == \"__main__\":, for each message run the graph with a new Case holding only the message, and print the path and the output as in task 1. The messages: Hail damaged 1.5 acres of my onion on 22 Oct. I am F1021. and Hail destroyed 3 acres of my grapes on 22 Oct. I am F1014."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "resume.py: resume after a stop",
+          "interview": false,
+          "body": [
+            "Build a graph with Intake (from agent_node.py) and Check, Review and File (from branches.py) whose start leads to Intake or to Review, chosen by the node you pass in, so it can begin at either.",
+            "With the words start and a message on the command line, run from Intake with a new Case holding the message and print the path line as in task 2. If the output is Waiting for the regional manager, save {\"node\": \"Review\", \"state\": the state as a dictionary} as JSON to pending.json in this folder and print Saved: pending.json.",
+            "With the word approve or reject, load pending.json, rebuild the Case from its state, put the word in the decision, run from Review, and print the path line. Resuming must not run Intake again. Try it with Pest attack destroyed 3 acres of my pomegranate on 21 Oct. I am F1016.; the check also tries a small claim, which must not be saved, and a rejection."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: snapshots.py, what the persistence stores",
+          "interview": true,
+          "body": [
+            "Run agent_node.py's graph step by step with graph.iter, from Intake, on a Case with the message Hail destroyed 3 acres of my grapes on 22 Oct. I am F1014. and the decision approve.",
+            "Before each node runs, add a snapshot {\"node\": the node's class name, \"state\": a copy of the state as a dictionary} to a list, and print the node's name, a colon, a space, amount, a space and the state's amount. When the run ends, print End: and the output. Write the list to history.json in this folder as JSON.",
+            "The interviewer will ask: what does a snapshot store, and what not? After a crash at File, where do you resume, and what could go wrong?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Branching on state: a node that can go to several nodes.",
+        "An agent inside a node: await agent.run(...), and the trap.",
+        "Stopping and resuming: saving the state and the next node.",
+        "A graph that can start at any of several nodes.",
+        "Watching a run node by node with graph.iter."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/pydantic-graph",
+          "text": "13. Your first graph"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/mcp",
+          "text": "15. MCP"
+        }
+      ],
+      "metaDescription": "Learn to branch a graph on its state, run an agent inside a node, stop a run at a node that waits for a person, save the run and resume it from that node in…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/graph-workflows",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "mcp",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "MCP",
+      "eyebrow": "Pydantic AI · Chapter 15 of 23",
+      "lead": "By the end of this chapter you can say what MCP is in one paragraph, write a small KhetBazaar MCP server with the mcp SDK, try its tools from Python, connect an agent to it with MCPToolset, give one agent the tools of two servers, and say when a tool belongs behind a server and when it stays a plain function. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what MCP is in one paragraph, write a small KhetBazaar MCP server with the mcp SDK, try its tools from Python, connect an agent to it with MCPToolset, give one agent the tools of two servers, and say when a tool belongs behind a server and when it stays a plain function. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The farmer assistant has tools now: prices, the forecast, inputs, claims. They live inside the assistant's own file. But the assistant is no longer KhetBazaar's only program that wants them. <strong>Ganesh</strong>'s field app shows today's mandi price on his phone, <strong>Sneha</strong>'s finance dashboard needs the same price to estimate payments, and next month the call centre gets its own agent. Copy the price tool into each and, the day the 2% fee changes, four programs give four different answers.</p>\n<p><strong>Kedar</strong> wants the tools written once, in one place, and used by every program that needs them, in any language, by any agent framework. That is what MCP is for.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prices_server.py: KhetBazaar's prices as an MCP server",
+          "interview": false,
+          "body": [
+            "Write an MCP server with the mcp SDK: an MCPServer named khetbazaar-prices, with instructions (a sentence or two for the model about what the server is for), and two tools that call khetbazaar:",
+            "mandi_price(crop, mandi), today's price of a crop at a mandi;",
+            "price_trend(crop, mandi, days=7), the crop's modal price over the last few days.",
+            "Give each a docstring and type hints, and end the file with mcp.run() under if __name__ == \"__main__\":. khetbazaar raises ValueError for a crop or mandi it does not know: catch it and raise the SDK's ToolError with the same message. The check starts the server over stdio, like any client, and calls both tools, including mandi_price for cotton."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "price_agent.py: an agent with the server's tools",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. whose tools come from prices_server.py, over MCP: start it with a StdioTransport (sys.executable and the file's name) and give the agent an MCPToolset of it. Run it on the farmer's question exactly:",
+            "Pimpalgaon la draksha bhav kay ahe?",
+            "and print the run's output. Pass the server PYTHONPATH from os.environ in the transport's env. Do not import khetbazaar or write tools in this file."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_servers.py: one agent, two servers",
+          "interview": false,
+          "body": [
+            "weather_server.py is Kedar's weather server (do not change it). Make ONE agent for openai-chat:lab-chat, with the instructions You are KhetBazaar's farmer assistant., and two MCP toolsets: prices_server.py and weather_server.py. Run it on two questions, in this order, and print each run's output on its own line:",
+            "garpit hoil ka Niphad madhe?",
+            "Nashik la tamatar bhav kay ahe?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: mcp_or_plain.py, MCP tools or plain tools",
+          "interview": true,
+          "body": [
+            "Make two agents for openai-chat:lab-chat, both with the instructions You are KhetBazaar's farmer assistant.: a plain one with one tool of its own, mandi_price(crop, mandi), written in this file with khetbazaar as in chapter 3, and no server; and an MCP one with the tools of prices_server.py. Ask both Lasalgaon la dalimb bhav kay ahe?, the plain agent first, and print two lines: plain: and its output, then mcp: and its output.",
+            "The interviewer will ask: the model saw the same tool both times, so when would you put KhetBazaar's tools behind an MCP server, and when keep them as plain functions?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MCP in one paragraph: a server offers tools, a client calls them.",
+        "A server with the mcp SDK: MCPServer, @mcp.tool(), ToolError.",
+        "MCPToolset: a server's tools given to a Pydantic AI agent.",
+        "The server's environment, and why it starts nearly empty.",
+        "Several servers for one agent."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/graph-workflows",
+          "text": "14. Graph workflows"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/toolsets",
+          "text": "16. Toolsets"
+        }
+      ],
+      "metaDescription": "Learn to say what MCP is in one paragraph, write a small KhetBazaar MCP server with the mcp SDK, try its tools from Python, connect an agent to it with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/mcp",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "toolsets",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "Toolsets",
+      "eyebrow": "Pydantic AI · Chapter 16 of 23",
+      "lead": "By the end of this chapter you can group tools into a toolset and give it to any agent, show a farmer only the tools that fit them, combine toolsets and shape them as one, and say why an agent with fewer tools works better. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can group tools into a toolset and give it to any agent, show a farmer only the tools that fit them, combine toolsets and shape them as one, and say why an agent with fewer tools works better. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The farmer assistant has grown to ten tools: prices, trends, the forecast, inputs, orders, credit, collections and claims. Every agent so far has had its tools one by one, written on the agent itself. Now three teams want agents of their own. <strong>Ganesh</strong>'s field app needs prices and the forecast. <strong>Sneha</strong> wants claims shown only to farmers who have crop cover, and no ordering for a farmer who has used up their credit. The website wants an assistant that can look things up and never change anything.</p>\n<p>Copying tools between agents does not scale, and neither does one agent with everything. <strong>Kedar</strong> wants tools in named groups that he can hand to an agent, narrow per farmer, and put together like bricks. In Pydantic AI such a group is a <strong>toolset</strong>. (You met one already: chapter 15's <code>MCPToolset</code> is a toolset whose tools live in a server.)</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "toolset.py: a toolset of prices",
+          "interview": false,
+          "body": [
+            "Make a FunctionToolset called prices whose tools are two of khetbazaar's functions, mandi_price and price_trend. Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and that toolset (no tools written on the agent itself), run it on the farmer's question exactly:",
+            "Pimpalgaon la kanda bhav last week pasun vadhla ka?",
+            "and print the run's output."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "per_farmer.py: tools per farmer",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with deps of a Farmer dataclass (one field, farmer_id), the instructions You are KhetBazaar's farmer assistant. Today is 2026-10-23. and two toolsets:",
+            "everyday: khetbazaar's mandi_price and weather_forecast, for every farmer;",
+            "claims: file_claim(crop, cause, acres, loss_date) and claim_status(claim_id), which take the farmer from the run's deps and call khetbazaar, shown only to a farmer whose profile from khetbazaar.get_farmer has crop_cover.",
+            "Run it for F1014, then F1012, on the message Hail destroyed my grapes on 22 Oct, 2 acres. Claim karaycha ahe. and print one line per farmer: the farmer id, a colon and a space, then the output."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "combined.py: one toolset for the website",
+          "interview": false,
+          "body": [
+            "Make three FunctionToolsets of khetbazaar's functions: prices (mandi_price, price_trend), inputs (find_inputs, place_order) and claims (claim_status, file_claim). Combine them into one with CombinedToolset, and filter that once so place_order and file_claim, the tools that change something, are hidden. Give it to an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's website assistant., run it on KC4015 claim cha status kay ahe? and print the run's output."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fewer_tools.py, why fewer tools help",
+          "interview": true,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and run it twice on Pimpalgaon la tamatar bhav kay ahe?: first with a toolset of all ten functions in khetbazaar.FUNCTIONS, then with a toolset of only mandi_price and price_trend. Print one line per run, from its usage: 10 tools: N input tokens, then 2 tools: N input tokens.",
+            "The interviewer will ask: the answer was the same, so why do fewer tools help, and how would you choose the tools for each message?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "FunctionToolset: a group of plain functions as tools.",
+        "Toolsets per agent, and per run.",
+        "filtered and prepared: deciding which tools a run sees.",
+        "CombinedToolset, prefixed and renamed: many toolsets as one.",
+        "Why fewer tools help."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/mcp",
+          "text": "15. MCP"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/testing-agents",
+          "text": "17. Testing agents"
+        }
+      ],
+      "metaDescription": "Learn to group tools into a toolset and give it to any agent, show a farmer only the tools that fit them, combine toolsets and shape them as one, and say why…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/toolsets",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "testing-agents",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "Testing agents",
+      "eyebrow": "Pydantic AI · Chapter 17 of 23",
+      "lead": "By the end of this chapter you can test an agent without a real model: block real requests, swap the model with agent.override, run the agent on TestModel and on a FunctionModel you script yourself, read every message of a run with capture_run_messages, and say what still needs the real model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test an agent without a real model: block real requests, swap the model with agent.override, run the agent on TestModel and on a FunctionModel you script yourself, read every message of a run with capture_run_messages, and say what still needs the real model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Kedar changed one line of the farmer assistant last week: the instructions now name the farmer's village. The next morning <strong>Ganesh</strong> found that every farmer in Dindori got their onion price from Lasalgaon, not from Pimpalgaon, their own mandi. Nothing crashed. The answers just looked right and were wrong.</p>\n<p>A test would have caught it. But a test that asks the real model is slow (a second or more per request), costs money on every run, needs a network, and gets slightly different words each time. You want hundreds of tests that run in a second, offline, on every change, and give the same answer every time. Pydantic AI comes with <strong>fake models</strong> for exactly that, and a switch that makes sure no test reaches a real one by accident.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_reply.py: the agent offline with TestModel",
+          "interview": false,
+          "body": [
+            "assistant.py (do not change it) is KhetBazaar's farmer assistant: an agent whose instructions name the farmer and their language, three tools, and reply(farmer_id, message), the answer the farmer reads. Write pytest tests for it with TestModel, swapped in with agent.override, and block real model requests in the file with models.ALLOW_MODEL_REQUESTS = False. They must pass on assistant.py as it is.",
+            "The check runs them again on three copies with one bug planted in each: the instructions say English for every farmer; credit_balance is not registered as a tool; reply keeps the spaces around the model's output. Each copy must make at least one test fail, and your tests must send no request to the lab model."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_scripted.py: tool calls with FunctionModel",
+          "interview": false,
+          "body": [
+            "Write pytest tests for assistant.py's tools with a FunctionModel you write: a function of the messages so far that first asks for one tool (a ToolCallPart) and then answers in text. Check the tool's result that went back to the model (the ToolReturnPart) against khetbazaar. They must pass on assistant.py, send no request to the lab model, and fail on each of three copies: mandi_price always uses Lasalgaon; book_collection ignores graded; credit_balance always reads F1001's credit."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_tools.py: when a tool fails",
+          "interview": false,
+          "body": [
+            "Write pytest tests for the tools' errors: FunctionModels that ask for bad arguments, with the run's messages read through capture_run_messages. A tool's error goes back to the model as a RetryPromptPart. They must pass on assistant.py, send no request to the lab model, and fail on each of three copies: mandi_price lets khetbazaar's ValueError out for a crop KhetBazaar does not buy; book_collection tells the model only Please try again.; reply crashes when the model never stops asking for a bad crop, instead of returning SORRY."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_real.py, what the real model chooses",
+          "interview": true,
+          "body": [
+            "Write one test that runs assistant.py's agent on the real lab model (no override) for farmer F1003 and the message aaj kanda bhav kay ahe?, and checks the model's first tool call: mandi_price, with the crop onion.",
+            "The check runs it on assistant.py (it must pass), on a correct copy whose tool result has one more key so the model's words differ (it must pass too), and on a copy whose mandi_price calls its parameter item (it must fail). The interviewer will ask: what do you test with a fake model, what with a real one, and how often do you run each?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "ALLOW_MODEL_REQUESTS: tests that cannot reach a real model.",
+        "agent.override: a different model for the code under test.",
+        "TestModel: a model that calls your tools and answers on its own.",
+        "FunctionModel: a model you write, step by step.",
+        "capture_run_messages: every message of a run, even a failed one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/toolsets",
+          "text": "16. Toolsets"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/evals",
+          "text": "18. Evals"
+        }
+      ],
+      "metaDescription": "Learn to test an agent without a real model: block real requests, swap the model with agent.override, run the agent on TestModel and on a FunctionModel you…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/testing-agents",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "evals",
+      "partNumber": 3,
+      "partTitle": "Graphs",
+      "title": "Evals",
+      "eyebrow": "Pydantic AI · Chapter 18 of 23",
+      "lead": "By the end of this chapter you can turn real farmers' messages into a dataset of cases, score an agent on it with built-in and your own evaluators, read the report case by case, and compare two versions of an agent with numbers instead of a feeling. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn real farmers' messages into a dataset of cases, score an agent on it with built-in and your own evaluators, read the report case by case, and compare two versions of an agent with numbers instead of a feeling. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Graphs",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 17's tests check KhetBazaar's <strong>code</strong>: the right tool, the right mandi, the right retry. They cannot say how <strong>good</strong> the assistant is. Is the new prompt better than the old one? Does <code>lab-chat-mini</code> classify Marathi as well as <code>lab-chat</code>? Did adding a tool help, or only feel helpful?</p>\n<p><strong>Pradnya</strong> rewrote the classifier's prompt last week because the old one \"sounded cold\". <strong>Ganesh</strong> read three replies and liked them. Nobody checked the other 26 messages. <strong>Kedar</strong>'s rule: a change to a prompt, a model or a tool ships when the numbers on the same cases say it is better. Collecting those numbers is an <strong>eval</strong>, and <code>pydantic-evals</code>, from the Pydantic team, is built for it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "dataset.py: a dataset of farmers' messages",
+          "interview": false,
+          "body": [
+            "/workspace/data/messages.jsonl holds 29 messages Ganesh labelled, one JSON object per line with an id, the text and the label. Make them a pydantic-evals Dataset named intents, with one Case per line in the file's order (its name the id, its inputs the text, its expected output the label) and the evaluator EqualsExpected for the whole dataset. Write it as Dataset[str, str, Any].",
+            "Save it to intents.yaml in this folder, load it back from that file, and print two lines: the number of cases loaded and the word cases (29 cases), then the first case's name, inputs and expected output joined by \" | \"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "evaluators.py: an evaluator of your own",
+          "interview": false,
+          "body": [
+            "Make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and a mandi_price(crop, mandi) tool from khetbazaar, and a dataset of the four cases in the starter, each with its crop and mandi in its metadata. Write an evaluator, QuotesTodaysPrice, that passes when the output holds today's modal price for the case's crop and mandi, from khetbazaar.",
+            "Evaluate the agent with an async task (progress=False) and print one line per case: its name, a colon and a space, then True or False from the evaluator."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "report.py: reading a report",
+          "interview": false,
+          "body": [
+            "Make the intents dataset from /workspace/data/messages.jsonl again (as in task 1, with EqualsExpected), and an agent for openai-chat:lab-chat whose output type is a Literal of the nine intents (price, sell, weather, pest, order, claim, payment, complaint, praise), with the instructions Classify the farmer's WhatsApp message by what they want. Evaluate it with an async task (progress=False).",
+            "From the report, print one line per case it got wrong, sorted by name, as W013: expected pest, got order, then a last line Accuracy: and the average of the assertions as a percentage with one decimal (Accuracy: 93.1%)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: compare.py, a prompt that feels better",
+          "interview": true,
+          "body": [
+            "Measure the two prompts in the starter on the intents dataset (with EqualsExpected): for each, an agent for openai-chat:lab-chat with the prompt as its instructions and plain text output. Evaluate prompt A, then prompt B (async tasks, progress=False), and print two lines: A: and its average of the assertions, then B: and its, each as a percentage with one decimal.",
+            "The interviewer will ask: why not trust that B \"feels better\", and what would you check before shipping it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Case and Dataset: inputs, the expected output, metadata; saved as YAML.",
+        "evaluate_sync with an async task.",
+        "Evaluators: EqualsExpected, and your own.",
+        "The report: cases, assertions, averages, failures.",
+        "Comparing two runs with a baseline."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/testing-agents",
+          "text": "17. Testing agents"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/tracing",
+          "text": "19. Tracing"
+        }
+      ],
+      "metaDescription": "Learn to turn real farmers' messages into a dataset of cases, score an agent on it with built-in and your own evaluators, read the report case by case, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/evals",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "tracing",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Tracing",
+      "eyebrow": "Pydantic AI · Chapter 19 of 23",
+      "lead": "By the end of this chapter you can say what a trace and a span are, switch on Pydantic AI's OpenTelemetry instrumentation and export a run's spans to the console, keep spans in memory and read them in code, find which step of a run was slow, and decide what a trace may hold and what it must never hold. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a trace and a span are, switch on Pydantic AI's OpenTelemetry instrumentation and export a run's spans to the console, keep spans in memory and read them in code, find which step of a run was slow, and decide what a trace may hold and what it must never hold. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The farmer assistant answers real farmers now, and the first complaints have reached <strong>Ganesh</strong>: \"Sometimes it takes ten seconds to say whether it will rain.\" <strong>Sneha</strong> wants to know what each conversation costs. <strong>Pradnya</strong> wants to know, when a farmer gets a wrong price, which tool said it.</p>\n<p><code>print</code> will not do. A run is several requests and tool calls, some of them at the same time, on a server where nobody reads the terminal. You need a record of every step: what it was, when it started, how long it took, and what it cost, kept and sent somewhere you can search. That record is a <strong>trace</strong>, and Pydantic AI can write it for you.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "instrument.py: a run, traced to the console",
+          "interview": false,
+          "body": [
+            "Ganesh wants to see what one run really does. Set up OpenTelemetry: a TracerProvider whose span processor exports each span to the console as it ends, made the global provider, and switch instrumentation on for every agent. Then make an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. and run it on the farmer's question exactly:",
+            "Do you buy pomegranate that has cracked skin?",
+            "Print the run's output. The console exporter prints the spans as JSON: the check reads them, so print nothing else."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "spans.py: a run's spans as a tree",
+          "interview": false,
+          "body": [
+            "Keep a run's spans in memory instead: an in-memory exporter on a provider of the agent's own (not the global one). Make an agent for openai-chat:lab-chat named khetbazaar, with the instructions You are KhetBazaar's farmer assistant. Use the tools. and two tools that call khetbazaar.mandi_price(crop, mandi) and khetbazaar.weather_forecast(taluka), each with a docstring. Run it on: Will it rain in Sinnar this week, and what is the tomato rate in Pimpalgaon?",
+            "Then print one line per span, oldest first (by start time): the span's name, indented two spaces when it has a parent; a chat span's line ends with a colon, a space and its tokens as N in, N out (from its gen_ai.usage.input_tokens and gen_ai.usage.output_tokens attributes)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "slow_tool.py: find the slow tool",
+          "interview": false,
+          "body": [
+            "Write slowest_tool(spans): given the finished spans of one run (ReadableSpan objects, as an in-memory exporter returns them), return a tuple of the name of the tool whose execution took longest and how long it took in milliseconds, rounded to a whole number: (\"weather_forecast\", 1212).",
+            "The check passes spans of runs where different tools are slow, and where requests to the model took longer than any tool. Take the tool's name from the span's gen_ai.tool.name attribute."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: private.py, what never goes in a trace",
+          "interview": true,
+          "body": [
+            "Export spans to the console as in task 1, but with Pydantic AI's instrumentation settings told to leave out the content of messages. Run an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. on the farmer's message exactly:",
+            "My payment is late. Account 50100234567812, IFSC HDFC0001234, phone 9822012345.",
+            "Print the run's output. The check reads the spans: they must keep the model and the token counts, and hold neither the account number, the phone number nor the reply.",
+            "The interviewer will ask: what should a trace hold, and what should it never hold?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Traces and spans: what OpenTelemetry records, and why it is a tree.",
+        "Instrumenting agents: a tracer provider, an exporter, and one switch.",
+        "Reading spans in code: names, parents, times and attributes.",
+        "Finding the slow step, comparing like with like.",
+        "What a trace holds, and leaving the farmer's words out of it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/evals",
+          "text": "18. Evals"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/agent-behind-an-api",
+          "text": "20. An agent behind an API"
+        }
+      ],
+      "metaDescription": "Learn to say what a trace and a span are, switch on Pydantic AI's OpenTelemetry instrumentation and export a run's spans to the console, keep spans in memory…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/tracing",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "agent-behind-an-api",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "An agent behind an API",
+      "eyebrow": "Pydantic AI · Chapter 20 of 23",
+      "lead": "By the end of this chapter you can put an agent behind a web API with FastAPI, answer a farmer's question on a POST route, stream the answer as it is written with server-sent events, give every request its own farmer as deps, and explain why one agent object serves every farmer at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put an agent behind a web API with FastAPI, answer a farmer's question on a POST route, stream the answer as it is written with server-sent events, give every request its own farmer as deps, and explain why one agent object serves every farmer at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The assistant has lived in scripts you run in a terminal. Farmers do not have your terminal. KhetBazaar's WhatsApp service, the app and Ganesh's tablet all need to reach it the same way: by sending an HTTP request and getting an answer back. <strong>Pradnya</strong> wants all three live by the season's first onion harvest.</p>\n<p>An API is a program that waits for requests and answers each one. Many farmers write at the same moment, so it answers many at once, and each answer must be about the farmer who asked. That last part is where an agent behind an API usually goes wrong.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "api.py: a POST route for the agent",
+          "interview": false,
+          "body": [
+            "Make a FastAPI app named app, and an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Answer in one or two sentences. made once at the top of the file.",
+            "POST /ask takes a JSON body with one field, message (1 to 500 characters; anything else answers 422 without asking the model). An async route awaits the agent's run on the message and answers {\"reply\": the output, \"input_tokens\": N, \"output_tokens\": N}, the tokens from the run's usage."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream.py: stream the answer",
+          "interview": false,
+          "body": [
+            "Make an app with POST /ask/stream, the same body as task 1, and an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. The route streams the run's text as server-sent events (text/event-stream): one event per new piece of text, data: {\"text\": \"&lt;the piece&gt;\"} followed by a blank line, then a last event, data: [DONE].",
+            "The check joins your pieces and compares them with what the model streamed, and refuses an empty message with 422 before asking the model."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "deps.py: each request's farmer",
+          "interview": false,
+          "body": [
+            "POST /ask takes {\"farmer_id\": ..., \"message\": ...} (message 1 to 500 characters). For an id that is not a farmer, answer 404 without asking the model. Otherwise make the farmer's deps from khetbazaar.get_farmer and run the agent with them, answering {\"reply\": the output}.",
+            "The agent, made once, has instructions that start You are KhetBazaar's farmer assistant. Use the tools. and dynamic instructions from the deps naming the farmer's name and asking for a reply in their language; a tool credit_balance that answers khetbazaar.credit_balance for the farmer in the deps and takes no parameters; and a tool mandi_price(crop, mandi). The check asks for two farmers how much credit they have left."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: shared.py, one agent for every request",
+          "interview": true,
+          "body": [
+            "shared.py holds an API that was right in testing and told Sunita Vitthal's credit balance on Monday morning. Fix it: make the agent once, at the top level of the file, and pass each request's farmer to the run, so that the instructions (The farmer is &lt;name&gt;.) and the credit_balance tool read it from the run, never from a global. POST /ask with {\"farmer_id\": ..., \"message\": ...} still answers {\"reply\": the output}.",
+            "The check sends three farmers' questions at the same moment. The interviewer will ask: why one agent object for every request, and where does each request's state live?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "FastAPI in brief: an app, a route, a body checked by Pydantic.",
+        "An async route that awaits the agent.",
+        "Streaming an answer as server-sent events.",
+        "Deps per request: the farmer who asked, in the run.",
+        "One agent for every request, and where each request's state lives."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/tracing",
+          "text": "19. Tracing"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/durable-conversations",
+          "text": "21. Durable conversations"
+        }
+      ],
+      "metaDescription": "Learn to put an agent behind a web API with FastAPI, answer a farmer's question on a POST route, stream the answer as it is written with server-sent events…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/agent-behind-an-api",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "durable-conversations",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Durable conversations",
+      "eyebrow": "Pydantic AI · Chapter 21 of 23",
+      "lead": "By the end of this chapter you can keep a farmer's conversation in Postgres and continue it in another process, park a run that waits for a person's approval and finish it after a restart, make a tool safe to run twice, and say what a stored conversation needs when the server crashes halfway through a run. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a farmer's conversation in Postgres and continue it in another process, park a run that waits for a person's approval and finish it after a restart, make a tool safe to run twice, and say what a stored conversation needs when the server crashes halfway through a run. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Tuesday night KhetBazaar moved the API to a bigger server. The restart took eight seconds. On Wednesday morning <strong>Ganesh</strong> had three angry calls: farmers who had been talking to the assistant were greeted like strangers, and a hail claim that <strong>Sneha</strong> was about to approve had vanished. In chapter 6 you saved a conversation as JSON, and in chapter 12 a run stopped to wait for a person. Both lived in the process. A process ends: a deploy, a crash, a laptop lid closing.</p>\n<p>What must outlive the process goes in a <strong>database</strong>. KhetBazaar's lab already runs <strong>Postgres</strong>, and this chapter puts conversations and waiting approvals in it. Then it looks at the harder part: what happens when the crash comes in the middle of a run.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "store.py: a conversation that survives a restart",
+          "interview": false,
+          "body": [
+            "Take a farmer id and a message from the command line (python3 store.py F1008 \"My message\"). Connect to the Postgres database named by the environment variable DB_URI (postgresql:///khetbazaar when it is not set), and make the table conversations (farmer_id text primary key, messages jsonb) if it is missing.",
+            "Load the farmer's stored messages (none the first time), run an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. on the message with that history, and save the run's whole conversation back in the farmer's row. Print the reply, then Messages stored: and how many messages the row now holds.",
+            "The check runs it twice for one farmer, in two processes, with a database of its own, then once for another farmer."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "approval.py: approve tomorrow, in another process",
+          "interview": false,
+          "body": [
+            "An agent for openai-chat:lab-chat (instructions You are KhetBazaar's farmer assistant. Use the tools.) has the farmer's id as deps, may output text or DeferredToolRequests, and has a tool file_claim(crop, cause, acres, loss_date) that needs approval and calls khetbazaar.file_claim for the farmer in the deps.",
+            "python3 approval.py start F1008 \"message\" runs it; when the run waits, save its messages and the waiting tool call ids in a table approvals (one row per farmer) in the database from DB_URI, and print Waiting:, a space, the tool's name, a space and its arguments as JSON, one line per waiting call. python3 approval.py approve F1008 (or reject) loads the row, resumes the run with that decision for every waiting call, deletes the row and prints the reply; with nothing waiting it prints Nothing waiting for F1008 and asks no model. Each command runs in a new process."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "once.py: no double claims",
+          "interview": false,
+          "body": [
+            "Write file_claim_once(tool_call_id, farmer_id, crop, cause, acres, loss_date): when a table tool_runs (tool_call_id text primary key, result jsonb) in the database from DB_URI already holds a result for this tool call id, return it and file nothing; otherwise call khetbazaar.file_claim, store its result under the id and return it.",
+            "Then an agent for openai-chat:lab-chat (instructions You are KhetBazaar's farmer assistant. Use the tools.) with the farmer's id as deps and a tool file_claim(crop, cause, acres, loss_date) that calls file_claim_once with the run's tool call id. python3 once.py F1008 \"message\" runs it and prints the reply. The check calls your function twice with one id, again after KhetBazaar's memory is wiped as on a restart, and with a new id."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: crash.py, what a crash leaves behind",
+          "interview": true,
+          "body": [
+            "Write next_step(stored): stored is a conversation as the JSON that was saved (bytes or text, from the model messages type adapter). Return what a restart must do: ask the model when the last message is a request (the farmer's message, or tool results sent back); run the tools: and the tool names in order, joined by a comma and a space, when the last message is the model's response asking for tools (even with some text beside them); answered when it is a response with no tool calls; nothing to resume when there are no messages.",
+            "The interviewer will ask: the server dies at each step of a farmer's claim; what happens, and what does the restart do?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Postgres from Python with psycopg, in a few lines.",
+        "A conversation in a row, as JSON, loaded and saved around each run.",
+        "A waiting approval in a row, decided by another process.",
+        "Idempotent tools: run twice, act once.",
+        "Reading a stored conversation after a crash."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/agent-behind-an-api",
+          "text": "20. An agent behind an API"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/capstone",
+          "text": "22. Capstone"
+        }
+      ],
+      "metaDescription": "Learn to keep a farmer's conversation in Postgres and continue it in another process, park a run that waits for a person's approval and finish it after a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/durable-conversations",
+      "index": 20,
+      "number": 21
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Capstone",
+      "eyebrow": "Pydantic AI · Chapter 22 of 23",
+      "lead": "By the end of this chapter you have built KhetBazaar's farmer assistant in one file: it reads a farmer's message as a typed request, answers policy questions with the rules it used, answers each farmer with tools that act for that farmer only, remembers each farmer, waits for a person before filing a claim, keeps answering when the main model is down, and comes with tests that need no model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built KhetBazaar's farmer assistant in one file: it reads a farmer's message as a typed request, answers policy questions with the rules it used, answers each farmer with tools that act for that farmer only, remembers each farmer, waits for a person before filing a claim, keeps answering when the main model is down, and comes with tests that need no model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Pradnya</strong> has set the date: from the first of November the assistant answers Nashik's farmers on WhatsApp, at any hour. <strong>Ganesh</strong> will read every conversation for the first week. <strong>Sneha</strong> will check every claim it files and every rupee of credit it quotes.</p>\n<p>You have built each piece on its own, one chapter at a time. A real assistant is all of them at once, and the hard part is where they meet: which farmer a tool acts for, where a farmer's conversation lives, what waits for Sneha and who resumes it, what happens when the model is down, and how you know it still works after next month's change. This chapter puts them together in <code>assistant.py</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "assistant.py: a farmer's message as a typed request",
+          "interview": false,
+          "body": [
+            "Write read_request(message): an agent whose output type is a Pydantic model FarmerRequest with intent (a Literal of the nine intents of messages.jsonl: price, sell, weather, pest, order, claim, payment, complaint, praise), crop (onion, grape, tomato or pomegranate, or None), quantity (a number of quintals, or None) and mandi (Lasalgaon, Pimpalgaon or Nashik, or None). Return the run's output.",
+            "Importing assistant.py must call no model: the check imports it and watches. It reads three farmers' messages and compares your object with what the model answered."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "assistant.py: policy answers with sources",
+          "interview": false,
+          "body": [
+            "Write answer_policy(question): embed every numbered rule of /workspace/data/policy.md (the lines like 3.2 A claim must be reported...) and the question with lab-embed, find the 3 rules nearest the question (pgvector in Postgres as in chapter 10, or in Python), and have an agent answer from those 3 rules, each sent with its number and text. Return {\"answer\": the reply's text, \"sources\": the 3 rules' numbers, like \"3.2\"}.",
+            "Embed the rules the first time they are needed, not at import. The check asks about reporting hail damage, returning an opened spray and credit for inputs, and compares your sources with the rules your request really sent."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "assistant.py: a chat for each farmer, and the claim approval",
+          "interview": false,
+          "body": [
+            "Make a module-level agent named farmer_agent with the farmer's id as deps, output text or DeferredToolRequests, instructions naming the farmer from the deps, and four tools: mandi_price(crop, mandi), weather_forecast(taluka), credit_balance() for the farmer in the deps, and file_claim(crop, cause, acres, loss_date) for the farmer in the deps, which needs approval.",
+            "chat(farmer_id, message) runs it with that farmer's conversation so far and returns the reply's text, or, when the run waits, Waiting for approval: and the waiting tools' names. decide(farmer_id, approved) resumes that farmer's waiting run with the decision and returns the reply's text, and raises ValueError when nothing of that farmer's waits. The check chats with three farmers and approves one claim and rejects another."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "assistant.py: never down",
+          "interview": false,
+          "body": [
+            "Every agent uses the model named by the environment variable KHETBAZAAR_MODEL (lab-chat when it is not set) and falls back to lab-chat-mini when it fails. The check loads your file with KHETBAZAAR_MODEL=lab-chat-down and calls read_request and chat: each must try lab-chat-down first and get its answer from lab-chat-mini."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "test_assistant.py: tests for the claim approval",
+          "interview": false,
+          "body": [
+            "Write pytest tests for chat and decide that override farmer_agent's model with a FunctionModel (chapter 17), so they send no request to the lab model. The check runs them on your assistant.py and on another correct one (both must pass), then on three copies with one careless change each, each of which must make a test fail: a claim is filed at once, without waiting for approval; a rejected claim is filed anyway; only the last waiting farmer is kept, so a decision lands on whoever waited last."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "read_request (chapter 2): a farmer's message as a typed object.",
+        "answer_policy (chapter 10): the nearest policy rules, the answer from them, and their numbers as sources.",
+        "chat and decide (chapters 3, 4, 6 and 12): one agent, tools for the farmer in the deps, a conversation per farmer, a claim that waits.",
+        "A backup model (chapter 9) for every agent.",
+        "Tests with a FunctionModel (chapter 17) for the claim approval."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/durable-conversations",
+          "text": "21. Durable conversations"
+        },
+        {
+          "href": "/learn/pydantic-ai-python/interview-round",
+          "text": "23. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built KhetBazaar's farmer assistant in one file: it reads a farmer's message as a typed request, answers policy questions…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/capstone",
+      "index": 21,
+      "number": 22
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Interview round",
+      "eyebrow": "Pydantic AI · Chapter 23 of 23",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: reading what a run did, trimming a conversation safely, one budget for two agents, a money decision made in code, and tools that each farmer sees or does not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: reading what a run did, trimming a conversation safely, one budget for two agents, a money decision made in code, and tools that each farmer sees or does not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The assistant is live, and KhetBazaar is hiring a second AI engineer. <strong>Kedar</strong> runs the interviews. \"Short problems, ten minutes each. I am not checking that you remember Pydantic AI's names; the docs have them. I am checking that you know what each piece does inside, and that you look at what really reached the model before you guess.\" <strong>Pradnya</strong> liked the idea so much that the round is now the last chapter of the lab.</p>\n<p>Each question is one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases. Below is a refresher of each idea, with what an interviewer listens for. The answers are not here.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: trail.py, what the model asked for",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write tool_trail(result): given an agent run's result, return every tool call the model asked for during the run, in order, as a list of (tool name, arguments as a dictionary) tuples; an empty list when it called no tool.",
+            "The check runs its own agent with two tools on a question that needs both, and on one that needs none, and compares your list with the calls in the lab model's log. The interviewer will ask: who ran these tools, the model or your code?"
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: trim.py, keep the last turns",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write keep_last_turns(messages, n): a turn starts at each request that holds the farmer's own message (a user prompt part), and runs until the next one. Return a new list of the last n turns, whole; all the messages when there are n turns or fewer. Never change the list you are given.",
+            "The check trims a conversation with tool calls in it to 1, 2, 3 and 5 turns. The interviewer will ask: why must a trimmed conversation never start with a tool's result?"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: budget.py, one budget for two agents",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. A weather expert: an agent for openai-chat:lab-chat-loopy (a model that asks for the same tool forever) with the instructions You are KhetBazaar's weather expert. Use the tools. and a tool weather_forecast(taluka). The farmer assistant: an agent for openai-chat:lab-chat with the instructions You are KhetBazaar's farmer assistant. Use the tools. and one tool, weather_expert(taluka), whose docstring starts with Weather questions, that runs the expert on What is the weather in &lt;taluka&gt; this week? and returns its output.",
+            "Write ask(question, max_requests): run the assistant with a limit of max_requests requests for the WHOLE run, the expert's requests included, and return its output, or exactly Sorry, that is taking too long. Ganesh will call you. when the limit stops it. The check asks with limits of 3 and 5 and counts every request. The interviewer will ask: why did the assistant's limit not stop the expert at first?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: credit.py, a decision in code",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write order_on_credit(farmer_id, sku, qty) as a pydantic-graph graph (BaseNode nodes, a GraphBuilder, chapter 13) with no model in it. CheckCredit works out the amount (qty times the product's price in khetbazaar.INPUTS) and the credit left (khetbazaar.credit_balance's available), then goes to PlaceOrder when the amount fits and to Refuse when it does not. PlaceOrder calls khetbazaar.place_order on credit and ends with Order &lt;order_id&gt;: ₹&lt;amount&gt; on credit. Refuse ends with Refused: ₹&lt;amount&gt; is more than the ₹&lt;left&gt; left. Return the graph's output.",
+            "The check orders for four farmers, two who can afford it and two who cannot. The interviewer will ask: why is this a graph of code and not an agent's decision?"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: prepare.py, tools per farmer",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write ask(farmer_id, message): an agent for openai-chat:lab-chat with the farmer's id as deps, the instructions You are KhetBazaar's farmer assistant. Use the tools., a tool mandi_price(crop, mandi) for everyone, and a tool file_claim(crop, cause, acres, loss_date) for the farmer in the deps that the model sees only when that farmer has crop cover (khetbazaar.get_farmer's crop_cover). Return the run's output.",
+            "The check sends a hail claim for two farmers without cover and one with it, and reads which tools each request offered. The interviewer will ask: why do fewer tools help, and what does the model say to a farmer it can no longer file for?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, build the smallest thing that runs, then look at the requests.",
+        "Five ideas again, at interview depth: a run's messages (chapter 3), history (6), usage limits across agents (8 and 11), graphs (13), and preparing tools per run (16)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/pydantic-ai-python/capstone",
+          "text": "22. Capstone"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: reading what a run did, trimming a conversation…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/pydantic-ai-python/interview-round",
+      "index": 22,
+      "number": 23
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:44:49.575Z"
+}

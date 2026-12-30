@@ -1,0 +1,1399 @@
+{
+  "title": "MCP servers and clients",
+  "description": "The Model Context Protocol, from JSON-RPC by hand to secure, tested servers.",
+  "story": "Bazaar Bhai, a chain of 40 kirana stores in Jaipur, exposes its stock and orders once, to every AI tool.",
+  "summary": "16 chapters and 68 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "The Model Context Protocol, from JSON-RPC by hand to secure, tested servers. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build MCP servers with tools, resources and prompts",
+    "Write clients and connect MCP tools to a model",
+    "Secure, test and run servers over HTTP"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The protocol",
+      "chapters": [
+        "why-mcp",
+        "json-rpc",
+        "the-handshake",
+        "first-server",
+        "tools",
+        "resources",
+        "prompts"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Clients and production",
+      "chapters": [
+        "a-client",
+        "mcp-meets-the-model",
+        "errors-and-validation",
+        "progress-and-logging",
+        "http-transport",
+        "security",
+        "testing-servers",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "mcp-python",
+  "source": "https://labs.chaicode.com/learn/mcp-python",
+  "chapterCount": 16,
+  "taskCount": 68,
+  "chapters": [
+    {
+      "slug": "why-mcp",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "Why MCP",
+      "eyebrow": "MCP servers and clients · Chapter 1 of 16",
+      "lead": "By the end of this chapter you can explain what problem the Model Context Protocol solves, name the three parts of every MCP setup (host, client, server), and connect to a real MCP server from Python, list its tools and call one. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain what problem the Model Context Protocol solves, name the three parts of every MCP setup (host, client, server), and connect to a real MCP server from Python, list its tools and call one. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Bazaar Bhai runs 40 kirana stores across Jaipur, from Malviya Nagar to Amer. Every evening each store counts its shelves, and the counts land in one SQLite database, next to the prices, the suppliers and the purchase orders. <strong>Rajat</strong>, the owner, has caught the AI bug: he wants an assistant he can ask \"how much masoor dal is left at Vaishali Nagar?\", <strong>Gopal</strong>'s store managers want a WhatsApp bot, and the suppliers want a portal that tells them what to deliver.</p>\n<p>A model cannot answer any of that on its own. It knows what text usually says, not what is on Bazaar Bhai's shelves. Ask the lab model (it answers inside your lab, with the same API as OpenAI's) with nothing else in the request:</p>\n<pre><code>$ lab ask \"Can a customer return a packet of atta after two weeks at Bazaar Bhai?\"\nSure. You can return any product within 30 days with the bill for a full refund.</code></pre>\n<p>Confident, and wrong: the store policy says 7 days. Every AI app needs Bazaar Bhai's data put in front of the model, and each app is being built by a different team. <strong>Simran</strong>, the senior engineer, has seen where that goes. This chapter makes you feel it in code, then shows the way out.</p>",
+      "lesson": "<h3>One question, many shapes</h3><p>Every app starts with the same question: how many units of a product does a store have? It is one SQL query:</p>\n<pre><code>&gt;&gt;&gt; stock_level(\"BB02\", \"P017\")      # Masoor Dal 1 kg, Vaishali Nagar\n46\n&gt;&gt;&gt; stock_level(\"BB03\", \"P044\")      # Mansarovar does not carry it\n&gt;&gt;&gt;</code></pre>\n<p>The trouble starts when an app wants it. Rajat's assistant is built on OpenAI's API, which takes a <strong>tool description</strong>: a name, a sentence saying what it does, and a JSON schema of its parameters. The model reads the description and, when a question needs it, asks for the tool by name with arguments. Here is one for prices, offered with a question:</p>\n<pre><code>PRICE_TOOL = {\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"price_of\",\n        \"description\": \"Bazaar Bhai's selling price and the MRP of one product.\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"product_id\": {\"type\": \"string\"}},\n            \"required\": [\"product_id\"],\n        },\n    },\n}</code></pre>\n<pre><code>Function(arguments='{\"product_id\":\"P017\"}', name='price_of')</code></pre>\n<p>The model did not run anything. It asked; the app must run <code>price_of</code> and send the result back. Gopal's WhatsApp bot wants something else entirely: a function that takes a text command and returns a reply. The suppliers' portal, built by an agency, wants a dictionary in and a dictionary out with its own key names. Three apps, three wrappers around one query, and each wrapper belongs to whichever team owns that app.</p>\n<h3>N times M</h3><p>Now count. Bazaar Bhai's data lives in several places: stock, prices, suppliers and orders in SQLite, sales in a CSV export, the policy in a Markdown file. Rajat's list (<code>/workspace/data/integrations.json</code>) already has five apps. Without a standard, <strong>every app needs its own integration with every source it uses</strong>: with 3 apps and 4 sources, that can be 12 pieces of glue, each written, tested, secured and kept up to date separately. Add a sixth app and you write its glue for every source again; change the stock table and you fix it in every app.</p>\n<p>This is the problem the <strong>Model Context Protocol</strong> (MCP) was created for, by Anthropic in late 2024, and since adopted across the industry. It is the same move USB made for devices: agree on one plug. Each data source is exposed <strong>once</strong>, as an MCP <strong>server</strong>. Each app speaks MCP <strong>once</strong>, as a <strong>client</strong>. Any client can then use any server, so 3 apps and 4 sources need 3 + 4 = 7 pieces, and a sixth app costs one, not four.</p>\n<h3>What MCP standardises</h3><p>MCP is a protocol, not a library: a set of agreed messages, so that a server written in Python works with a client written in TypeScript. It fixes:</p>\n<ul><li><strong>The messages</strong>: JSON-RPC 2.0 requests, responses and notifications (chapter 2 writes them by hand).</li><li><strong>The transports</strong>: <strong>stdio</strong>, where the client starts the server as a subprocess and they talk over its stdin and stdout, for local servers; and <strong>streamable HTTP</strong>, for servers running as a service (chapter 12).</li><li><strong>Discovery</strong>: a client asks a server what it offers (<code>tools/list</code>) and gets names, descriptions and JSON schemas, so nothing is hard-coded.</li><li><strong>The building blocks</strong>: <strong>tools</strong> (functions the model can ask to run), <strong>resources</strong> (data the app can read, like a price list) and <strong>prompts</strong> (reusable templates a user can pick).</li><li><strong>Versions</strong>: each side says which protocol version it speaks. The current one is dated <code>2026-07-28</code>; older clients connect with a handshake (chapter 3).</li></ul>\n<p>Here is what actually crosses a server's stdin and stdout when a client calls <code>stock_level</code>, one JSON message per line (an older client, after its handshake):</p>\n<pre><code>-&gt; {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"stock_level\",\"arguments\":{\"store_id\":\"BB02\",\"product_id\":\"P017\"}}}\n&lt;- {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\n  \\\"store_id\\\": \\\"BB02\\\",\\n  \\\"product_id\\\": \\\"P017\\\",\\n  \\\"units\\\": 46\\n}\",\"type\":\"text\"}],\"isError\":false,\"structuredContent\":{\"store_id\":\"BB02\",\"product_id\":\"P017\",\"units\":46}}}</code></pre>\n<p>The result carries the answer twice: as text, which any model can read, and as <code>structuredContent</code>, which code can use without parsing.</p>\n<h3>Hosts, clients and servers</h3><p>Three words, used precisely from now on:</p>\n<ul><li>The <strong>host</strong> is the AI application the user talks to: Rajat's assistant, Claude Desktop, an IDE, an agent you write. It holds the conversation and calls the model.</li><li>A <strong>client</strong> lives inside the host and holds <strong>one connection to one server</strong>. A host that uses three servers runs three clients.</li><li>A <strong>server</strong> is a program that exposes tools, resources and prompts: your <code>bazaar-stock</code>, a GitHub server, a file system server.</li></ul>\n<p>The model never speaks MCP. The host lists the server's tools, turns them into tool descriptions the model understands, and runs the calls the model asks for through its client (chapter 9 builds exactly that).</p>\n<h3>Your first MCP client</h3><p>This chapter's folder has <code>stock_server.py</code>, a finished MCP server with one tool. Run it alone and it waits in silence: it talks to whichever client started it. <code>lab tools stock_server.py</code> starts it and lists its tools:</p>\n<pre><code>stock_level  Units of one product in one store, from the evening stock count.\n    store_id: string\n    product_id: string</code></pre>\n<p>The official Python SDK, the <code>mcp</code> package (version 2), has a <code>Client</code> that does the same from your code. You tell it how to start the server, and it starts it, agrees on a protocol version and hands you a connected client:</p>\n<pre><code>import asyncio, sys\nfrom mcp import Client, StdioServerParameters\n\nasync def main():\n    server = StdioServerParameters(command=sys.executable, args=[\"stock_server.py\"])\n    async with Client(server) as client:\n        tools = await client.list_tools()\n        print([tool.name for tool in tools.tools])\n\nasyncio.run(main())</code></pre>\n<pre><code>['stock_level']</code></pre>\n<ul><li><code>sys.executable</code> is the Python running your file, so the server runs with the same packages.</li><li>Everything is <code>async</code>: a client waits on another process. <code>async with</code> starts the server and stops it when the block ends.</li><li><code>await client.call_tool(name, arguments)</code> calls a tool. Its result has <code>.content</code> (the text parts) and <code>.structured_content</code> (the dictionary).</li></ul>\n<h3>What MCP does not do</h3><p>It does not make the model smarter, and it does not replace your database: the server still runs the same SQL. It does not decide who may do what either. A purchase-order tool exposed to every client is a risk, and <strong>Nisha</strong>, who looks after security, will have questions (chapter 13).</p>\n<h3>Your turn</h3><p>Write the stock lookup in task 1, then wire it into the three apps in <code>apps.py</code> in task 2, and notice how much of task 2 is glue. Task 3 reaches the same stock through the MCP server with no glue at all. The interview question counts Bazaar Bhai's real integrations: watch for the app that lists a source twice and the source nobody needs.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stock.py: one question, one function",
+          "interview": false,
+          "body": [
+            "Every app Rajat wants asks the same question first. In stock.py, write stock_level(store_id, product_id): it looks up the pair in the stock table of /workspace/data/bazaar.db and returns the quantity as an int.",
+            "It returns None when the store does not carry the product, or the store does not exist.",
+            "For example, stock_level(\"BB02\", \"P017\") returns 46."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "three_apps.py: three apps, three integrations",
+          "interview": false,
+          "body": [
+            "Read apps.py: three teams' apps, each wanting stock_level in its own shape. In three_apps.py, import stock_level from stock.py and write:",
+            "OWNER_TOOL, a tool description in OpenAI's format: type function, a function named stock_level with a description, and parameters with two required string properties, store_id and product_id.",
+            "manager_command(text), which takes a message like /stock BB07 P013 and returns BB07 P013: 18 units, or BB07 P013: not stocked when the store does not carry the product.",
+            "supplier_lookup(request), which takes {\"store\": \"BB07\", \"sku\": \"P013\"} and returns {\"store\": \"BB07\", \"sku\": \"P013\", \"units\": 18}, with 0 units when the store does not carry the product.",
+            "When run, it prints what each app returns, one per line: owner_assistant with OWNER_TOOL, stock_level and the question How many units of P020 are left at BB03?; managers_bot with /stock BB21 P044; supplier_portal with store BB33 and sku P101."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "first_client.py: the same stock, over MCP",
+          "interview": false,
+          "body": [
+            "stock_server.py offers stock_level once, as an MCP server. In first_client.py, use the mcp package's Client to start it over stdio (with sys.executable) and print three lines:",
+            "Connected to &lt;server name&gt; (protocol &lt;version&gt;), with the name and protocol version the client received;",
+            "one line per tool the server lists: its name, a colon, a space and its description;",
+            "the result of calling stock_level for store BB12 and product P027, as BB12 P027: 17 units, taken from the result's structured content.",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: count.py, N times M",
+          "interview": true,
+          "body": [
+            "/workspace/data/integrations.json lists Bazaar Bhai's apps and the sources each one needs. In count.py, write integrations(data), which returns a tuple: the number of integrations without MCP (one per app and source it needs), the number of clients with MCP (one per app that needs something) and the number of servers (one per source that something needs).",
+            "A source listed twice by one app counts once. When run, it reads the file and prints two lines, for example:",
+            "Without MCP: 12 integrations",
+            "With MCP: 3 clients + 4 servers = 7"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The integration problem: why N apps and M data sources become N times M pieces of glue code.",
+        "What MCP standardises: one protocol for exposing tools, data and prompts to any AI app.",
+        "Hosts, clients and servers: who does what.",
+        "Your first MCP client, with the official mcp package."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/json-rpc",
+          "text": "2. JSON-RPC by hand"
+        }
+      ],
+      "metaDescription": "Learn to explain what problem the Model Context Protocol solves, name the three parts of every MCP setup (host, client, server), and connect to a real MCP…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/mcp-python/why-mcp",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "json-rpc",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "JSON-RPC by hand",
+      "eyebrow": "MCP servers and clients · Chapter 2 of 16",
+      "lead": "By the end of this chapter you can read and write every message MCP sends: requests, results, errors and notifications in JSON-RPC 2.0, one per line over a program's stdin and stdout. You will write a small server and a client with nothing but the standard library. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read and write every message MCP sends: requests, results, errors and notifications in JSON-RPC 2.0, one per line over a program's stdin and stdout. You will write a small server and a client with nothing but the standard library. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "5 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Gopal</strong> wants a price checker at every counter: a cashier scans a packet, the screen shows Bazaar Bhai's price, the MRP and the GST. The screens come from a vendor whose software is not written in Python, and it will talk to your code over a pipe. Before you write anything with the <code>mcp</code> package, <strong>Simran</strong> wants you to write the messages yourself.</p>\n<p>Her reason is practical. An SDK hides the messages, which is what you want on a good day. On a bad day a client hangs, or a server says nothing, or an app gets an answer it never asked for, and the only truth is the lines that crossed the pipe. Every MCP message is JSON-RPC 2.0, so once you can read those lines, you can debug any MCP server or client, in any language.</p>",
+      "lesson": "<h3>Four shapes</h3><p>JSON-RPC 2.0 is a small standard for calling a method in another program: the whole specification fits on a few pages. A message is a JSON object, and there are four kinds.</p>\n<p>A <strong>request</strong> asks the other side to run a method. It has the version, an <code>id</code> the caller picks, the method's name and, if the method takes any, its <code>params</code>:</p>\n<pre><code>{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"store_hours\", \"params\": {\"store_id\": \"BB05\"}}</code></pre>\n<p>A <strong>response</strong> answers one request, with <strong>the same id</strong>, and either a <code>result</code> or an <code>error</code>, never both:</p>\n<pre><code>{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"opens\": \"07:00\", \"closes\": \"23:00\"}}\n{\"jsonrpc\": \"2.0\", \"id\": 1, \"error\": {\"code\": -32601, \"message\": \"Method not found\", \"data\": \"nope\"}}</code></pre>\n<p>The <code>result</code> can be any JSON value. An <code>error</code> has an integer <code>code</code>, a <code>message</code> for people, and optional <code>data</code> with more detail.</p>\n<p>A <strong>notification</strong> is a request with <strong>no <code>id</code> key at all</strong>. It says something and expects nothing, and the receiver <strong>never replies to it</strong>, not even with an error. MCP uses notifications for things like \"I am ready\" and \"here is some progress\". Note the difference between <code>\"id\": null</code> and no <code>id</code>: the first is a request with a strange id, the second a notification.</p>\n<p>The id is the caller's to choose: a number or a string. <code>0</code> is a fine id, which is worth remembering the day an <code>if id:</code> skips one.</p>\n<h3>The standard error codes</h3><p>The specification reserves five codes, and an MCP server uses the same ones:</p>\n<table><thead><tr><th>Code</th><th>Name</th><th>When</th></tr></thead><tbody><tr><td>-32700</td><td>Parse error</td><td>the line is not JSON at all</td></tr><tr><td>-32600</td><td>Invalid Request</td><td>JSON, but not a request object</td></tr><tr><td>-32601</td><td>Method not found</td><td>no such method here</td></tr><tr><td>-32602</td><td>Invalid params</td><td>the method exists; its params are wrong</td></tr><tr><td>-32603</td><td>Internal error</td><td>the server failed while running it</td></tr></tbody></table>\n<p>A parse error has a problem: the server could not read the message, so it cannot know its id. The reply carries <code>\"id\": null</code>, the JSON value, which is <code>None</code> in Python. The string <code>\"null\"</code> is a different id, and a client waiting on it would be confused.</p>\n<h3>One message per line</h3><p>MCP's <strong>stdio transport</strong> is the simplest possible: the client starts the server as a subprocess, writes messages to its <strong>stdin</strong> and reads replies from its <strong>stdout</strong>. Each message is one line of JSON, ended by a newline, in UTF-8. <code>json.dumps</code> writes a dict on one line, so a minimal server is a loop over the lines of stdin:</p>\n<pre><code>import json, sqlite3, sys\n\nfor line in sys.stdin:\n    message = json.loads(line)\n    if \"id\" not in message:\n        continue\n    with sqlite3.connect(\"/workspace/data/bazaar.db\") as db:\n        opens, closes = db.execute(\"SELECT opens, closes FROM stores WHERE id = ?\",\n                                   (message[\"params\"][\"store_id\"],)).fetchone()\n    reply = {\"jsonrpc\": \"2.0\", \"id\": message[\"id\"], \"result\": {\"opens\": opens, \"closes\": closes}}\n    print(json.dumps(reply), flush=True)</code></pre>\n<pre><code>$ echo '{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"store_hours\", \"params\": {\"store_id\": \"BB05\"}}' | python3 hours_rpc.py\n{\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"opens\": \"07:00\", \"closes\": \"23:00\"}}</code></pre>\n<p>Two rules come with the pipe, and both cause real bugs:</p>\n<ul><li><strong>stdout is for protocol messages only.</strong> A <code>print(\"ready\")</code> lands in the client's input, where it is not JSON. Logs, banners and debugging go to <strong>stderr</strong>: <code>print(..., file=sys.stderr)</code>.</li><li><strong>Flush every line.</strong> When stdout is a pipe, Python keeps output in a buffer and writes it out in chunks. Your reply sits in the buffer, and the client waits for a line that never arrives. <code>flush=True</code> sends it now.</li></ul>\n<p>This server is also fragile. Send it a line that is not JSON and it dies:</p>\n<pre><code>$ echo 'hello' | python3 hours_rpc.py\n...\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)</code></pre>\n<p>A server is a long-running program that strangers talk to. It must answer a bad message with the right error and carry on with the next one.</p>\n<h3>A client over pipes</h3><p>The other side is <code>subprocess.Popen</code> with pipes for the child's stdin and stdout. You write a line and flush, then read a line:</p>\n<pre><code>server = subprocess.Popen([sys.executable, \"hours_rpc.py\"],\n                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)\nrequest = {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"store_hours\", \"params\": {\"store_id\": \"BB21\"}}\nserver.stdin.write(json.dumps(request) + \"\\n\")\nserver.stdin.flush()\nreply = json.loads(server.stdout.readline())\nprint(reply[\"id\"], reply[\"result\"])</code></pre>\n<pre><code>1 {'opens': '08:00', 'closes': '23:00'}</code></pre>\n<p>Leave out the <code>flush()</code> and this program never prints anything: the request waits in the client's buffer, the server waits for a request, and <code>readline()</code> waits for the server. Both sides are polite, and nothing moves.</p>\n<h3>Matching replies by id</h3><p>Nothing in JSON-RPC says replies come back in order. A server may work on several requests at once and answer a quick one before a slow one. That is what the id is for: the client keeps track of what it asked under each id, and pairs every reply with its request when it arrives.</p>\n<p>Count, too. Three requests and one notification are four messages, but only three replies will ever come. A client that reads one line per message sent waits forever on the fourth.</p>\n<h3>What an MCP server does</h3><p>The <code>mcp</code> package's servers speak exactly this. Here is the chapter 1 <code>stock_server.py</code>, sent messages by hand over its stdin after its opening handshake (chapter 3; trimmed here). Each <code>-&gt;</code> line was sent, each <code>&lt;-</code> line received:</p>\n<pre><code>-&gt; {\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n-&gt; {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"nope\"}\n&lt;- {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\",\"data\":\"nope\"}}\n-&gt; hello\n-&gt; {\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}\n&lt;- {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}</code></pre>\n<p>The notification gets no reply, as the rules say. The line that is not JSON gets no reply either: this server chooses to skip it, where your server in this chapter answers -32700. Both keep serving. <code>ping</code> with an empty result is real MCP: either side may send it to check the other is alive.</p>\n<h3>Your turn</h3><p>Build the four messages in task 1, then the price server in tasks 2 and 3: answer <code>price_of</code> and <code>ping</code>, then every kind of bad message, without ever stopping. Task 4 talks to <code>price_desk.py</code>, which answers in its own order: match by id, and count the replies you wait for. The interview question is a server with three bugs that this chapter has named.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "messages.py: the four messages",
+          "interview": false,
+          "body": [
+            "Every MCP message is one of four JSON-RPC 2.0 shapes. In messages.py, write four functions that return the message as a dict:",
+            "request(id, method, params=None) returns {\"jsonrpc\": \"2.0\", \"id\": id, \"method\": method, \"params\": params}, without params when it is None.",
+            "result(id, value) returns {\"jsonrpc\": \"2.0\", \"id\": id, \"result\": value}.",
+            "error(id, code, message, data=None) returns {\"jsonrpc\": \"2.0\", \"id\": id, \"error\": {\"code\": code, \"message\": message, \"data\": data}}, without data when it is None. The id may be None, and the key stays.",
+            "notification(method, params=None) returns {\"jsonrpc\": \"2.0\", \"method\": method, \"params\": params}, without params when it is None, and with no id key at all.",
+            "An id of 0 or a string is a real id."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "price_rpc.py: a JSON-RPC server",
+          "interview": false,
+          "body": [
+            "Gopal's price checkers will talk to your code over a pipe. In price_rpc.py, read JSON-RPC messages from stdin, one per line, until stdin ends, and write each reply to stdout as one line of JSON:",
+            "price_of with params {\"product_id\": \"P017\"} replies with the result {\"product_id\": \"P017\", \"name\": \"Masoor Dal 1 kg\", \"price\": 115, \"mrp\": 115, \"gst_rate\": 5}, from the products table of /workspace/data/bazaar.db.",
+            "ping replies with the result {}.",
+            "Every reply carries \"jsonrpc\": \"2.0\" and the request's id exactly as it came (a number or a string). Print nothing else on stdout, and flush after every reply."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "price_rpc.py: every bad message",
+          "interview": false,
+          "body": [
+            "A server must survive anything a client sends. Make price_rpc.py answer each bad message with an error object (a code and a message) and keep serving:",
+            "a line that is not JSON: -32700, with the id null;",
+            "JSON that is not a request (not an object, or no \"jsonrpc\": \"2.0\", or no method): -32600;",
+            "a method it does not have: -32601;",
+            "price_of without a product_id, or for a product that is not in the database: -32602, with a message that names the missing parameter or the unknown id.",
+            "A notification (a message with no id key) gets no reply at all, whatever its method."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "ask_rpc.py: a client over pipes",
+          "interview": false,
+          "body": [
+            "price_desk.py is a finished JSON-RPC server that answers in its own order. In ask_rpc.py, start it with subprocess.Popen, with pipes for its stdin and stdout, and send it:",
+            "three requests, price_of for P047, P086 and P150, with the ids 1, 2 and 3;",
+            "one notification, log, with the params {\"message\": \"price check from ask_rpc\"}.",
+            "Read the three replies and print one line per request, in the order of the ids: for a product, P047 &lt;name&gt;: ₹&lt;price&gt; (MRP ₹&lt;mrp&gt;, GST &lt;gst_rate&gt;%); for an error, P150: error &lt;code&gt; &lt;message&gt;.",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a server that breaks the rules",
+          "interview": true,
+          "body": [
+            "fix_me.py is the supplier desk: a JSON-RPC server answering supplier_of {\"product_id\": ...} and ping. Gopal's client cannot talk to it. Fix its three bugs, changing as little as you can:",
+            "the first line on stdout must be a JSON-RPC message;",
+            "a notification never gets a reply;",
+            "a parse error's id is JSON null, not a string.",
+            "It must still answer supplier_of and ping as it does now."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "The four shapes of a JSON-RPC message: request, result, error and notification.",
+        "The standard error codes, and which one fits which mistake.",
+        "Messages over stdio: one per line, flushed, and nothing else on stdout.",
+        "Matching replies by id, because a server may answer in its own order."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/why-mcp",
+          "text": "1. Why MCP"
+        },
+        {
+          "href": "/learn/mcp-python/the-handshake",
+          "text": "3. The handshake"
+        }
+      ],
+      "metaDescription": "Learn to read and write every message MCP sends: requests, results, errors and notifications in JSON-RPC 2.0, one per line over a program's stdin and stdout…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/mcp-python/json-rpc",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "the-handshake",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "The handshake",
+      "eyebrow": "MCP servers and clients · Chapter 3 of 16",
+      "lead": "By the end of this chapter you can explain how an MCP client and server agree on a protocol version and on what each can do, in both eras of the protocol: the initialize handshake used up to 2025-11-25, and the 2026-07-28 way with no handshake at all. You will do both by hand, and write a server the official client accepts. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain how an MCP client and server agree on a protocol version and on what each can do, in both eras of the protocol: the initialize handshake used up to 2025-11-25, and the 2026-07-28 way with no handshake at all. You will do both by hand, and write a server the official client accepts. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Gopal's price checkers are on the counters, and the vendor's next request is reasonable: \"before we send anything, tell us which version of MCP you speak.\" Meanwhile <strong>Rajat</strong> has found an AI app he likes, and it is two years old. The new assistant his office is building is brand new. Both must use the same Bazaar Bhai server.</p>\n<p>A protocol that changes over time needs a way for two programs, written years apart by different people, to find out what the other understands. In chapter 2 you sent requests straight away; a real MCP connection first settles who is talking, which version they share, and what each side supports. <strong>Simran</strong> wants you to see those messages, because when an old client and a new server fail to connect, this is where it happens.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "handshake.py: three messages, then the tools",
+          "interview": false,
+          "body": [
+            "stock_server.py is built with the SDK and speaks the handshake era too. In handshake.py, with json and subprocess only, start it with pipes and send initialize (id 1) with protocolVersion 2025-11-25, capabilities {} and clientInfo {\"name\": \"handshake\", \"version\": \"1.0\"}. From the result, print three lines:",
+            "Server: &lt;the name in serverInfo&gt;",
+            "Protocol: &lt;the version the server agreed to&gt;",
+            "Capabilities: &lt;the capability names, in the order they came, joined by a comma and a space&gt;",
+            "Then send the notification notifications/initialized, send tools/list (id 2), and print one line per tool: Tool: &lt;name&gt;."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "versions.py: the server proposes, the client decides",
+          "interview": false,
+          "body": [
+            "Three old clients each speak exactly one version: 2024-11-05, 2025-06-18 and 1999-01-01 (a made-up one). In versions.py, for each, start a fresh stock_server.py, send initialize asking for that version, and read the version the server agrees to.",
+            "A client can go on only if the server agreed to the version it speaks. Print one line per version, in that order:",
+            "&lt;asked&gt; -&gt; &lt;agreed&gt;: accept, or &lt;asked&gt; -&gt; &lt;agreed&gt;: reject"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "discover.py: no handshake, an envelope instead",
+          "interview": false,
+          "body": [
+            "In the 2026-07-28 protocol there is no initialize: every request carries the envelope in params._meta, with the keys io.modelcontextprotocol/protocolVersion (2026-07-28), io.modelcontextprotocol/clientInfo ({\"name\": \"discover\", \"version\": \"1.0\"}) and io.modelcontextprotocol/clientCapabilities ({}).",
+            "In discover.py, with json and subprocess only, start stock_server.py and send server/discover (id 1) with the envelope. Print Server: &lt;name&gt; (from the result's own _meta, under io.modelcontextprotocol/serverInfo) and Supported versions: &lt;the supportedVersions, joined by a comma and a space&gt;.",
+            "Then send tools/call (id 2) for stock_level with store BB14 and product P052, with the envelope too, and print BB14 P052: &lt;units&gt; units from its structuredContent."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: my_server.py, an MCP server with no SDK",
+          "interview": true,
+          "body": [
+            "Write an MCP server by hand in my_server.py (json, sys and sqlite3 only; no mcp package) that the official client in legacy mode can use. One JSON-RPC message per line on stdin, one reply per line on stdout, flushed:",
+            "initialize agrees to the client's protocolVersion when it is one of 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25, and to 2025-11-25 otherwise; its result has protocolVersion, capabilities with tools, and serverInfo with a name and a version.",
+            "Notifications are never answered; ping answers {}.",
+            "tools/list lists stock_level with a description and an inputSchema: an object with two required string properties, store_id and product_id.",
+            "tools/call for stock_level answers with content (one text item holding the JSON), structuredContent {\"store_id\", \"product_id\", \"units\"} (0 units when the store does not carry the product) and isError false.",
+            "tools/list and tools/call before initialize are refused with the error code -32602."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The initialize handshake: three messages, and what each carries.",
+        "Version negotiation: the server proposes, the client decides.",
+        "Capabilities: what each side says it can do.",
+        "The 2026-07-28 protocol: server/discover and the _meta envelope on every request, with no handshake.",
+        "What the SDK's client does: try the new way, fall back to the old."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/json-rpc",
+          "text": "2. JSON-RPC by hand"
+        },
+        {
+          "href": "/learn/mcp-python/first-server",
+          "text": "4. Your first server"
+        }
+      ],
+      "metaDescription": "Learn to explain how an MCP client and server agree on a protocol version and on what each can do, in both eras of the protocol: the initialize handshake…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/the-handshake",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "first-server",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "Your first server",
+      "eyebrow": "MCP servers and clients · Chapter 4 of 16",
+      "lead": "By the end of this chapter you can write an MCP server with the official mcp package: a name and instructions, tools made from plain Python functions, served over stdio. You will know where each part of a tool's listing comes from, how to try a server from the terminal, and the three mistakes that stop a server from ever connecting. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write an MCP server with the official mcp package: a name and instructions, tools made from plain Python functions, served over stdio. You will know where each part of a tool's listing comes from, how to try a server from the terminal, and the three mistakes that stop a server from ever connecting. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 3 you wrote a server by hand, and it worked: the official client connected to it. It also took you a page of code for one tool, and every schema was typed out by hand, ready to drift away from the function it describes. <strong>Rajat</strong>'s list of apps keeps growing, and every one of them wants stock.</p>\n<p><strong>Simran</strong> puts it simply: the protocol is the part everybody agrees on, so nobody should write it twice. The <code>mcp</code> package speaks both eras of the protocol, answers every message from chapters 2 and 3 correctly, and builds each tool's listing from the function itself. You write the functions.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.py: bazaar-bhai and stock_level",
+          "interview": false,
+          "body": [
+            "Write Bazaar Bhai's stock server with the mcp SDK. In server.py, create an MCPServer named bazaar-bhai, with instructions (a sentence or two for the model about what the server is for), and one tool:",
+            "stock_level(store_id, product_id), both strings, returning an int: the quantity from the stock table of /workspace/data/bazaar.db, and 0 when the store does not carry the product.",
+            "Give it a docstring and type hints, and end the file with mcp.run() under if __name__ == \"__main__\":. The check starts it over stdio, like any client, and nothing but protocol may appear on its stdout."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "server.py: a tool that returns a list",
+          "interview": false,
+          "body": [
+            "Add a second tool to server.py: low_stock(store_id), returning a list of strings: the ids of the products the store has below their reorder level (its quantity in the stock table is less than the product's reorder_level), sorted by id.",
+            "A store that does not exist has none: an empty list. Give it a docstring too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "client.py: use both tools",
+          "interview": false,
+          "body": [
+            "In client.py, start server.py over stdio with the SDK's Client (and sys.executable), then print:",
+            "the instructions the client received from the server, on the first line;",
+            "one line per product that low_stock lists for store BB02, in that order, with its units from stock_level, like P003: 3 units.",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, a server that never connects",
+          "interview": true,
+          "body": [
+            "fix_me.py is a server for the managers' bot: one tool, store_manager(store_id), returning the manager's name. Every client that starts it fails, and no test can import it. Fix its three bugs, changing as little as you can:",
+            "something it writes on stdout is not a protocol message;",
+            "its tool is registered the wrong way;",
+            "it starts serving when it is imported.",
+            "Keep its tool and what the tool returns."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MCPServer: a name, instructions, and mcp.run() over stdio.",
+        "@mcp.tool(): the docstring becomes the description, the type hints the input schema, the return type the output.",
+        "Trying a server with lab tools and lab call, and with a client.",
+        "The stdio rules, from chapter 2, in SDK form: logs on stderr, never on stdout, and mcp.run() under the main guard."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/the-handshake",
+          "text": "3. The handshake"
+        },
+        {
+          "href": "/learn/mcp-python/tools",
+          "text": "5. Tools in depth"
+        }
+      ],
+      "metaDescription": "Learn to write an MCP server with the official mcp package: a name and instructions, tools made from plain Python functions, served over stdio. You will know…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/first-server",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "tools",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "Tools in depth",
+      "eyebrow": "MCP servers and clients · Chapter 5 of 16",
+      "lead": "By the end of this chapter you can design tools a model uses well: parameters described and constrained in the schema, structured results with Pydantic models, descriptions that make the model pick the right tool, errors the model can act on, annotations that say what a tool may change, and a server that understands the names people actually use. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can design tools a model uses well: parameters described and constrained in the schema, structured results with Pydantic models, descriptions that make the model pick the right tool, errors the model can act on, annotations that say what a tool may change, and a server that understands the names people actually use. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4's server works when the caller already knows that Vaishali Nagar is <code>BB02</code> and Masoor Dal is <code>P017</code>. A model does not. Ask the lab model, with a <code>stock_level</code> tool offered, the way a manager would:</p>\n<pre><code>Raja Park mein cheeni kitni bachi hai?    -&gt; stock_level {\"store_id\":\"Raja Park\",\"product_id\":\"Sugar\"}\nHow much mustard oil is left at Amer?     -&gt; stock_level {\"store_id\":\"Amer\",\"product_id\":\"Mustard Oil\"}</code></pre>\n<p>The model did its best: it filled the arguments with what the message said. A server that expects <code>BB05</code> finds no such store, returns 0 units, and the assistant tells Rajat that Raja Park has run out of sugar. Nothing crashed, and the answer is wrong.</p>\n<p>A tool is an interface for a reader that cannot ask you what you meant. <strong>Simran</strong> wants every tool in the catalogue server to say exactly what it takes, refuse what it cannot use, return data code can rely on, and fail in words the model can act on. <strong>Nisha</strong> adds one more: every tool must say whether it changes anything.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "catalogue.py: a search with a schema that says everything",
+          "interview": false,
+          "body": [
+            "In catalogue.py, an MCPServer (any name) from /workspace/data/bazaar.db, write the tool search_products(query, category=None, limit=10). It returns a list of Product, a Pydantic model with the fields id, name, price, mrp and gst_rate: the products whose name contains query, ignoring case, and that are in category when one is given, sorted by id, at most limit of them.",
+            "In its schema, query is required and has a description; category is one of the 16 categories of the products table, or None by default; limit is an integer from 1 to 50, 10 by default.",
+            "End the file with mcp.run() under the main guard."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "catalogue.py: reorder advice, and errors a model can act on",
+          "interview": false,
+          "body": [
+            "Add reorder_suggestion(store_id, product_id), returning a Reorder model with store_id, product_id, units (on the shelf), reorder_level, cases and order_units.",
+            "Policy rule 5.3: a product below its reorder level is ordered in enough whole cases (products.case_size) to bring the store back to three times the reorder level; otherwise cases is 0. order_units is cases times the case size. For example, 3 units with a reorder level of 12 and cases of 12 need 33 more, so 3 cases, 36 units.",
+            "For an unknown store, an unknown product, or a product the store does not stock, raise ToolError with a message that names the id; for an unknown id, show what a good one looks like (like BB07 or P013)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "catalogue.py: names the way people say them",
+          "interview": false,
+          "body": [
+            "Add find_store(name_or_id), returning a Store model with id, name, area and manager. It matches a store id (bb33) or an area (TONK ROAD), ignoring case.",
+            "For anything else, raise ToolError, and when some areas come close (Bani Prk), name them in the message.",
+            "Then annotate all three tools read-only, with ToolAnnotations(read_only_hint=True)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: steer.py, descriptions that steer the model",
+          "interview": true,
+          "body": [
+            "steer.py has two working tools, item_lookup and store_lookup, with vague descriptions, and the lab model picks the wrong one, or none, for Gopal's questions in ask_gopal.py:",
+            "How many units of P031 are left at BB09?",
+            "What is the MRP of P031?",
+            "Is Lal Mirch Powder in stock at the Raja Park store?",
+            "Rewrite only the two descriptions until lab-chat picks the right tool for all three: store_lookup gives a store's units of a product, item_lookup a product's price, MRP and GST. Do not change the names, parameters or code. Run python3 ask_gopal.py to see the model's choice."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Parameters with descriptions, defaults, Literal choices and constraints, all in the schema.",
+        "Structured results with Pydantic models.",
+        "Descriptions that steer the model to the right tool.",
+        "ToolError: a failure with a message, versus a crash.",
+        "Annotations (read_only_hint) and resolving names on the server."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/first-server",
+          "text": "4. Your first server"
+        },
+        {
+          "href": "/learn/mcp-python/resources",
+          "text": "6. Resources"
+        }
+      ],
+      "metaDescription": "Learn to design tools a model uses well: parameters described and constrained in the schema, structured results with Pydantic models, descriptions that make…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/tools",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "resources",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "Resources",
+      "eyebrow": "MCP servers and clients · Chapter 6 of 16",
+      "lead": "By the end of this chapter you can offer data from an MCP server as resources: static ones and templates with a parameter, each with a URI, a description and a mime type. You can read them from a client, fail properly when one does not exist, and say when something should be a resource and when a tool. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can offer data from an MCP server as resources: static ones and templates with a parameter, each with a URI, a description and a mime type. You can read them from a client, fail properly when one does not exist, and say when something should be a resource and when a tool. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Rajat's assistant still gets the return policy wrong. Ask the lab model with nothing in front of it:</p>\n<pre><code>$ lab ask \"Within how many days can packaged products be returned?\"\nYou can return any product within 30 days with the bill for a full refund.</code></pre>\n<p>The policy says 7 days. Nobody needs a tool to fix this: the model does not have to <em>decide</em> anything or <em>do</em> anything. The application should read the policy and put it in front of the model before it answers. Gopal wants the same for his restock planner, which never talks to a model at all: it downloads each store's stock every night and works on the file.</p>\n<p><strong>Simran</strong> draws the line for the team: tools are actions the <strong>model</strong> asks for; resources are data the <strong>application</strong> reads. MCP has both, and a server that offers only tools makes every app go through the model to reach plain data.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "resources.py: the policy and the stores",
+          "interview": false,
+          "body": [
+            "In resources.py, an MCPServer (any name), offer two static resources, each with a docstring:",
+            "bazaar://policy, the text of /workspace/data/policy.md exactly as it is, with the mime type text/markdown;",
+            "bazaar://stores, a JSON list of every store in /workspace/data/bazaar.db, sorted by id, each an object with id, area and manager, with the mime type application/json.",
+            "End the file with mcp.run() under the main guard."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resources.py: a template for every store",
+          "interview": false,
+          "body": [
+            "Add two resource templates, each with a docstring:",
+            "bazaar://stores/{store_id}, the store's row from the stores table (every column) as a JSON object, mime type application/json;",
+            "bazaar://stores/{store_id}/stock.csv, the store's stock as CSV, mime type text/csv: the header product_id,name,quantity,reorder_level, then one line per product the store carries, sorted by product id.",
+            "For a store that does not exist, such as BB99, both raise ResourceNotFoundError with a message that names the store; the client then gets the protocol error -32602."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "reader.py: an app that reads resources",
+          "interview": false,
+          "body": [
+            "In reader.py, start resources.py over stdio with the SDK's Client and print:",
+            "one line per resource it lists, Resource: &lt;uri&gt; (&lt;mime type&gt;);",
+            "one line per resource template, Template: &lt;uri template&gt; (&lt;mime type&gt;);",
+            "then read bazaar://stores/BB11/stock.csv, count the products whose quantity is below their reorder level, and print BB11 has &lt;n&gt; products below the reorder level.",
+            "Do not open the database or the data folder in this file."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: tool_or_resource.py, which is which",
+          "interview": true,
+          "body": [
+            "tool_or_resource.py lists eight of Bazaar Bhai's capabilities. Write a dictionary ANSWERS with the eight keys given there; each value is a pair: \"tool\" or \"resource\", and a one-line reason (a few words at least).",
+            "A tool is something the model decides to call, with arguments it chooses, and anything that changes data; a resource is data the application reads by URI and puts in front of the model or the user."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Resources: data with a URI, a name, a description and a mime type.",
+        "Static resources and templates ({store_id} in the URI).",
+        "Reading them from a client, and what comes back.",
+        "Not found versus a crash: protocol errors, not tool results.",
+        "Tool or resource: who decides to use it, and whether it changes anything."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/tools",
+          "text": "5. Tools in depth"
+        },
+        {
+          "href": "/learn/mcp-python/prompts",
+          "text": "7. Prompts"
+        }
+      ],
+      "metaDescription": "Learn to offer data from an MCP server as resources: static ones and templates with a parameter, each with a URI, a description and a mime type. You can read…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/resources",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "prompts",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "Prompts",
+      "eyebrow": "MCP servers and clients · Chapter 7 of 16",
+      "lead": "By the end of this chapter you can offer prompts from an MCP server: templates a user picks and fills in, with arguments, returning one message or several, with Bazaar Bhai's data already inside. You can list and get them from a client, send them to a model, and say who controls each of MCP's three building blocks. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can offer prompts from an MCP server: templates a user picks and fills in, with arguments, returning one message or several, with Bazaar Bhai's data already inside. You can list and get them from a client, send them to a model, and say who controls each of MCP's three building blocks. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every Monday, forty store managers type nearly the same request into the assistant: \"plan the restocking of my store for the week, here is what is low...\". Each one writes it a little differently, half of them forget to paste the stock, and some ask for \"a week\" while others mean ten days. <strong>Gopal</strong> wants one good request, written once, that every manager can pick from a menu and fill in with a store id.</p>\n<p>That is neither a tool (the model does not decide to run it) nor a resource (it is not data to read). It is a <strong>prompt</strong>: a template the <strong>user</strong> chooses. <strong>Simran</strong> shows the team that MCP has a building block for exactly this, and that the server, which owns the data, can put the current stock into the request itself.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prompts.py: a restocking plan, ready to send",
+          "interview": false,
+          "body": [
+            "In prompts.py, an MCPServer (any name), write the prompt restock_plan(store_id, days=\"7\") with a docstring. It returns one user message that:",
+            "names the store's area and its id;",
+            "says the next &lt;days&gt; days;",
+            "lists every product the store has below its reorder level in /workspace/data/bazaar.db, with its id, name, units and reorder level, and no other product.",
+            "store_id is a required argument and days an optional one. End the file with mcp.run() under the main guard."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "prompts.py: an email, already started",
+          "interview": false,
+          "body": [
+            "Add the prompt supplier_email(order_id). It returns two messages:",
+            "a user message asking for an email to the order's supplier, with the order id, the product's name, the quantity and the supplier's name;",
+            "an assistant message that starts the email, Dear &lt;supplier name&gt;, so the model carries on from there.",
+            "For an order that does not exist, raise MCPError (from the mcp package) with the code -32602 and a message that names the order id."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "use_prompt.py: from the menu to the model",
+          "interview": false,
+          "body": [
+            "In use_prompt.py, start prompts.py over stdio with the SDK's Client and:",
+            "print one line per prompt, its name and its arguments in brackets with ? after an optional one, like restock_plan(store_id, days?);",
+            "get restock_plan for store BB08 over 3 days;",
+            "send its messages to lab-chat as they are, each with its role and its text, and print the reply.",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, a prompt that misbehaves",
+          "interview": true,
+          "body": [
+            "fix_me.py's prompt weekly_order(store_id, weeks) asks for a weekly order. A store id must be required and weeks optional, 1 by default. Fix its three bugs, changing as little as you can:",
+            "store_id has a default, so it is optional and a forgotten store silently means BB01;",
+            "asked for 2 weeks it says the next 2222222 days;",
+            "it returns something the SDK cannot turn into a message, so every client gets an error.",
+            "Keep the prompt's name, its arguments' names and its text."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "@mcp.prompt(): a template with arguments, listed and fetched by name.",
+        "Arguments are strings at the protocol level; required unless defaulted.",
+        "One message or several: UserMessage and AssistantMessage.",
+        "Data inside the prompt, from the database, and errors for bad arguments.",
+        "Who controls what: tools, resources and prompts side by side."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/resources",
+          "text": "6. Resources"
+        },
+        {
+          "href": "/learn/mcp-python/a-client",
+          "text": "8. A client in depth"
+        }
+      ],
+      "metaDescription": "Learn to offer prompts from an MCP server: templates a user picks and fills in, with arguments, returning one message or several, with Bazaar Bhai's data…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/prompts",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "a-client",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "A client in depth",
+      "eyebrow": "MCP servers and clients · Chapter 8 of 16",
+      "lead": "By the end of this chapter you can write MCP clients that hold up in real use: start a server with exactly the environment and folder it needs, read everything it says about itself, tell a failed tool from a failed request, give up on a slow one, and use several servers at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write MCP clients that hold up in real use: start a server with exactly the environment and folder it needs, read everything it says about itself, tell a failed tool from a failed request, give up on a slow one, and use several servers at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far every client in this lab started a server from the same folder, asked one question and printed the answer. Rajat's assistant is not that simple. It talks to the stock server and the orders server at once, and the accounts team's sales server only starts when it is given a database path in an environment variable and the right working folder. Last week the assistant hung for a minute on a slow stock recount and then crashed, and nobody could tell whether the tool had failed or the request had.</p>\n<p><strong>Simran</strong> says the client is half of every MCP integration, and the half that hosts like Claude Desktop or an IDE quietly get right for you. In your own host, it is your code.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "inventory.py: everything a server offers",
+          "interview": false,
+          "body": [
+            "In inventory.py, take a server file from the command line (python3 inventory.py stock_server.py), start it over stdio with the SDK's Client and print:",
+            "Server: &lt;name&gt; (protocol &lt;version&gt;);",
+            "Tools:, then one line per tool, two spaces and name(parameters), the parameters from its input schema in order with ? after one that is not required, like low_stock(store_id, limit?);",
+            "Resources:, then each resource's URI; Templates:, then each template's URI template; Prompts:, then each prompt as name(arguments), ? after an optional one.",
+            "Every item has two spaces in front, and a section with nothing in it has the one line none. It must work for stock_server.py and orders_server.py."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "safe_call.py: two kinds of failure",
+          "interview": false,
+          "body": [
+            "In safe_call.py, write an exception class ToolFailed and async def call(client, name, args): it calls the tool and returns the result's structured content; when the result is an error it raises ToolFailed with the result's text (its text parts, joined by newlines); a protocol error (MCPError) goes through unchanged.",
+            "When run, it connects to stock_server.py with a read timeout of 2 seconds and uses call() for stock_level with BB04 and P020, stock_level with BB99 and P020, and the slow stock_report with BB04, printing ok: &lt;result&gt;, tool failed: &lt;message&gt; or protocol error &lt;code&gt;: &lt;message&gt;, one line each."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_servers.py: route each call",
+          "interview": false,
+          "body": [
+            "In two_servers.py, start stock_server.py and orders_server.py over stdio and keep both connected. Build an index from each tool's name to the client that lists it, then make the five calls in the starter, each through its own server, printing one line per call:",
+            "&lt;tool&gt; (&lt;server name&gt;): &lt;the result's structured content, as json.dumps writes it&gt;;",
+            "for a tool that no server has, &lt;tool&gt;: no server offers it."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, a server that will not start",
+          "interview": true,
+          "body": [
+            "fix_me.py starts sales_server.py (given, do not change it) and should print the server's text for BB06, BB19 and BB33 on 2026-10-20, one line each, like BB06 Jagatpura sold ₹4,167.00 on 2026-10-20, GST ₹299.63.",
+            "The server needs the environment variable BAZAAR_DB set to /workspace/data/bazaar.db and must run in the folder /workspace/data. Fix the client's server parameters and the way it reads the result, changing as little as you can."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "StdioServerParameters: command, args, env and cwd, and what a server gets when you pass nothing.",
+        "What you learn on connecting: protocol version, server info, capabilities, instructions, and listing everything.",
+        "CallToolResult versus MCPError: a tool that failed versus a request that failed, and read_timeout_seconds.",
+        "Several servers at once, and calling the right one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/prompts",
+          "text": "7. Prompts"
+        },
+        {
+          "href": "/learn/mcp-python/mcp-meets-the-model",
+          "text": "9. MCP meets the model"
+        }
+      ],
+      "metaDescription": "Learn to write MCP clients that hold up in real use: start a server with exactly the environment and folder it needs, read everything it says about itself…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/a-client",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "mcp-meets-the-model",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "MCP meets the model",
+      "eyebrow": "MCP servers and clients · Chapter 9 of 16",
+      "lead": "By the end of this chapter you can write the part of a host that connects a model to MCP servers: turn MCP tools into tools the model understands, run the calls it asks for through an MCP client, send the results back, and repeat until it answers, with a limit for when it never does. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the part of a host that connects a model to MCP servers: turn MCP tools into tools the model understands, run the calls it asks for through an MCP client, send the results back, and repeat until it answers, with a limit for when it never does. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Since chapter 1 you have heard the same sentence: the model never speaks MCP, the host does. Rajat's assistant is a host, and so far nobody has written that part. His team wired three tools by hand last month, and when the stock server grew a fourth, the assistant did not know about it for a week.</p>\n<p><strong>Simran</strong> wants the assistant to offer the model <strong>whatever the server lists</strong>, the day it lists it. That is the point of discovery: the host asks the server what it has, every time it connects, and describes it to the model. <strong>Gopal</strong> wants one more thing: when a tool fails, the assistant should say why, not make something up.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "bridge.py: MCP tools as OpenAI tools",
+          "interview": false,
+          "body": [
+            "In bridge.py, write:",
+            "to_openai(tool), which takes one MCP tool (from list_tools) and returns OpenAI's tool format: {\"type\": \"function\", \"function\": {\"name\": ..., \"description\": ..., \"parameters\": ...}}, with the tool's name, its description (an empty string when it has none) and its input schema as the parameters;",
+            "async def tools_for_model(client), which lists the client's tools and returns them all through to_openai, in order."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "one_turn.py: one question, one round trip",
+          "interview": false,
+          "body": [
+            "In one_turn.py, start bazaar_server.py over stdio and ask lab-chat Where is PO-10187? with the server's tools offered (use bridge.py). Run every tool call the model asks for through the MCP client, append the model's message and one tool message per call (its tool_call_id, and the result's text as the content), ask lab-chat again with the same tools, and print the final answer.",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "agent.py: the loop",
+          "interview": false,
+          "body": [
+            "In agent.py, write async def ask(question, client, model=\"lab-chat\", max_steps=5): it offers the client's tools to the model with the question, and while the model asks for tools, runs each call over MCP and sends each result's text back as a tool message (failed results too, so the model can read them), then asks again. It returns the model's answer.",
+            "A step is one request to the model: after max_steps requests without an answer, it returns No answer after &lt;max_steps&gt; steps.",
+            "Keep anything that runs under the main guard, so the check can import ask."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, a host that loses the results",
+          "interview": true,
+          "body": [
+            "fix_me.py answers Where is PO-10187? and Is PO-12345 delivered? with bazaar_server.py's tools, printing one answer per question. Fix its three bugs, changing as little as you can:",
+            "it sends each result's structured content, a dictionary, as the tool message's content, where the model expects text;",
+            "its tool messages have no tool_call_id;",
+            "when a tool fails, it sends nothing back."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A tool call in one paragraph: what the model sends, what you send back.",
+        "MCP tools as OpenAI tools: moving three fields.",
+        "The round trip: model, host, client, server, and back.",
+        "The loop, a step limit, and errors sent back to the model.",
+        "Several servers and tools with the same name."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/a-client",
+          "text": "8. A client in depth"
+        },
+        {
+          "href": "/learn/mcp-python/errors-and-validation",
+          "text": "10. Errors and validation"
+        }
+      ],
+      "metaDescription": "Learn to write the part of a host that connects a model to MCP servers: turn MCP tools into tools the model understands, run the calls it asks for through an…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/mcp-meets-the-model",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "errors-and-validation",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "Errors and validation",
+      "eyebrow": "MCP servers and clients · Chapter 10 of 16",
+      "lead": "By the end of this chapter you can tell the two kinds of failure in MCP apart, validate a tool's input twice (in the schema and in the tool, by the policy), write messages a model can act on without giving away how your server works, and make a tool that changes data fail safely. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell the two kinds of failure in MCP apart, validate a tool's input twice (in the schema and in the tool, by the policy), write messages a model can act on without giving away how your server works, and make a tool that changes data fail safely. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Rajat wants the assistant to draft purchase orders and cancel them, not just read stock. <strong>Nisha</strong> has read chapter 5's tools and agrees, on three conditions. Bad input is refused with a message the model can fix. The store policy is enforced <strong>in the tool</strong>, because a model will cheerfully ask to cancel a delivered order. And a change that fails half-way changes <strong>nothing</strong>.</p>\n<p>Until now a tool failing meant a wrong answer. A tool that changes data and fails badly means a purchase order that exists twice, or a cancel that went through when the policy said no.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "orders.py: a draft order, checked twice",
+          "interview": false,
+          "body": [
+            "In orders.py, an MCPServer (any name), copy /workspace/data/bazaar.db to /tmp/bazaar-orders.db when the file starts, and make every change in the copy. Write create_draft_order(store_id, product_id, cases):",
+            "in the schema, store_id has the pattern ^BB\\d{2}$, product_id ^P\\d{3}$, and cases is an int from 1 to 50;",
+            "a ToolError that names the id for an unknown store or product; one that names the existing draft when the store already has a draft for that product; one that gives the supplier's minimum order value and the number of cases that would reach it (like order at least 3 cases) when the total is below it.",
+            "The order goes to the product's supplier: quantity is cases times case_size, unit_cost the selling price times 0.8 rounded to 2 decimals, total unit_cost times quantity rounded to 2 decimals, the next id (PO-10361 on a fresh copy), status draft, ordered_on 2026-10-22 and expected_on that day plus the supplier's lead days. Insert it and return a DraftOrder with order_id, store_id, product_id, supplier_id, quantity, unit_cost, total, status and expected_on."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "orders.py: cancel by the policy",
+          "interview": false,
+          "body": [
+            "Add cancel_order(order_id), with the pattern ^PO-\\d{5}$ in its schema. Policy 6.3: a draft or sent order is cancelled; a delivered one is refused with a ToolError naming the order and rule 6.3; one already cancelled, or an unknown one, is refused with a ToolError naming it.",
+            "Change the copy in a transaction, so that a refused or failed cancel changes nothing, and return order_id, status (cancelled) and was (the status before)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "classify.py: protocol error or tool error?",
+          "interview": false,
+          "body": [
+            "In classify.py, write async def outcome(client, call): call is (\"tool\", name, arguments), (\"resource\", uri) or (\"prompt\", name, arguments). Make that request and return success, tool error (a result with is_error) or protocol error (an MCPError was raised).",
+            "When run, connect to desk_server.py and print one line per call in the starter, like 1. tool stock_level: success (the number, the kind, the name or URI, the outcome)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: leaky.py, failures that give too much away",
+          "interview": true,
+          "body": [
+            "leaky.py's failures show the database path, its SQL and a traceback, one failure comes back as a success, and one tool pastes its argument into the SQL. Fix it, changing as little as you can:",
+            "a failed tool returns an error result whose message names the bad value and shows what a good id looks like, with no path, SQL, traceback or the word sqlite;",
+            "a supplier that does not exist is not found (-32602), with a message naming it and nothing internal;",
+            "no value is pasted into SQL.",
+            "Keep the tools and the resource, and what they return when they work."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Protocol errors and tool errors: which is which, and who handles each.",
+        "Validation in the schema: patterns and bounds, checked before your code.",
+        "Validation in the tool: business rules from the policy.",
+        "Messages that help a retry and never leak internals.",
+        "Failing safe: a transaction around every change."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/mcp-meets-the-model",
+          "text": "9. MCP meets the model"
+        },
+        {
+          "href": "/learn/mcp-python/progress-and-logging",
+          "text": "11. Progress and logging"
+        }
+      ],
+      "metaDescription": "Learn to tell the two kinds of failure in MCP apart, validate a tool's input twice (in the schema and in the tool, by the policy), write messages a model can…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/errors-and-validation",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "progress-and-logging",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "Progress and logging",
+      "eyebrow": "MCP servers and clients · Chapter 11 of 16",
+      "lead": "By the end of this chapter you can make a slow tool say how far it has got, log what a server does in the two ways MCP knows, and write a client that stops waiting for a tool that takes too long, telling the server to stop too. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make a slow tool say how far it has got, log what a server does in the two ways MCP knows, and write a client that stops waiting for a tool that takes too long, telling the server to stop too. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every tool so far answered in a blink. Real ones do not. <strong>Rajat</strong>'s sales report adds up two weeks of sales, one day at a time, and in his assistant it shows a spinner and nothing else. After ten seconds he asks whether it is stuck. <strong>Gopal</strong>'s morning script asked for a full shelf audit, which a store manager does by hand, and sat there for twenty minutes before someone killed it. And when something odd happens, <strong>Simran</strong> wants the server to have written down what it did.</p>\n<p>A tool call is one request and one response, with silence in between. This chapter fills the silence: progress while the work goes on, logs of what happened, and a way for the client to give up.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "report_server.py: a report that says how far it has got",
+          "interview": false,
+          "body": [
+            "In report_server.py, an MCPServer (any name) with one async tool, sales_report(store_id, days): store_id a string, days an int from 1 to 14 in the schema, and a Context parameter.",
+            "It takes the last days dates of the sales table (it ends on 2026-10-21) and adds up the store's quantity, amount and gst_amount one day at a time, oldest first. After each day it reports progress: the days done, out of days, with that day's date as the message.",
+            "It returns a SalesReport with store_id, days, units, amount and gst (amount and gst rounded to 2 decimals). A store that does not exist is a ToolError that names it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "watch.py: watch the report arrive",
+          "interview": false,
+          "body": [
+            "In watch.py, start report_server.py over stdio and call sales_report for BB23 over 7 days with a progress callback. For each progress notification print a line like [##.....] 2/7 2026-10-16: a # for each day done and a . for each day to go, between brackets, then done/total and the message.",
+            "Then print the totals from the result's structured content, like BB23, 7 days: 1,234 units, ₹56,789.00 including ₹3,456.78 GST (thousands separated by commas, rupees with 2 decimals).",
+            "Do not open the database in this file."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "logs.py: two kinds of log",
+          "interview": false,
+          "body": [
+            "In logs.py, an MCPServer (any name) with one tool, out_of_stock(store_id), returning the sorted ids of the products the store carries at 0 units.",
+            "For each of those products it sends an MCP log message at the warning level, through the Context, naming the product id. After the query it logs one line to stderr with the logging module, naming the store and how many products it is out of, like out_of_stock BB12: 3 products.",
+            "Nothing may be printed on stdout."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "log_client.py: a client that listens",
+          "interview": false,
+          "body": [
+            "In log_client.py, start audit_server.py over stdio and call count_audit for BB31, receiving its MCP log messages at the info level and above. Print each message as it arrives as its level, a colon, a space and its text, like warning: P007 Moong Dal 1 kg: 4 left, reorder level 10.",
+            "Then print the result as BB31: 90 checked, 7 low, with the store, checked and low from the structured content."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: slow_client.py, a client that waits forever",
+          "interview": true,
+          "body": [
+            "slow_client.py asks audit_server.py for full_audit of BB17, which takes minutes, and never gets to its stock line. Make it give up on full_audit after 3 seconds and print full_audit took longer than 3 s: gave up, then still print BB17 P020: &lt;units&gt; units from stock_level, and exit.",
+            "Giving up must reach the server: the call itself has the timeout, so the client tells the server it has cancelled (the server writes cancelled full_audit BB17 in /tmp/bazaar-audit.log). Keep the full_audit line for when it does finish in time."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Progress notifications: ctx.report_progress on the server, a progress_callback on the client.",
+        "Two kinds of log: the server's own log on stderr, and MCP log messages sent to the client (deprecated in the 2026-07-28 protocol).",
+        "Asking for log messages: a client opts in, with a level.",
+        "Timeouts and cancellation: giving up on a call, and what the server sees when you do."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/errors-and-validation",
+          "text": "10. Errors and validation"
+        },
+        {
+          "href": "/learn/mcp-python/http-transport",
+          "text": "12. The HTTP transport"
+        }
+      ],
+      "metaDescription": "Learn to make a slow tool say how far it has got, log what a server does in the two ways MCP knows, and write a client that stops waiting for a tool that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/progress-and-logging",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "http-transport",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "The HTTP transport",
+      "eyebrow": "MCP servers and clients · Chapter 12 of 16",
+      "lead": "By the end of this chapter you can serve an MCP server over streamable HTTP, connect a client to it by URL, speak the protocol by hand with curl and httpx in both eras, add a plain HTTP route next to it, and choose between stdio and HTTP for a given app. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can serve an MCP server over streamable HTTP, connect a client to it by URL, speak the protocol by hand with curl and httpx in both eras, add a plain HTTP route next to it, and choose between stdio and HTTP for a given app. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Over stdio, every client starts its own copy of the server. That was fine on Rajat's laptop. Now the managers' WhatsApp bot runs on a cloud machine, the supplier portal on the agency's, and Rajat's assistant on his phone: none of them can start a Python process on Bazaar Bhai's server, and forty store managers would mean forty copies anyway.</p>\n<p><strong>Simran</strong> wants one copy of the stock server, running as a <strong>service</strong>, that every app reaches over the network. <strong>Gopal</strong>'s ops team wants a URL they can poll to know it is alive. MCP has a transport for exactly this: <strong>streamable HTTP</strong>. The tools do not change at all.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "http_server.py: the same tools, over HTTP",
+          "interview": false,
+          "body": [
+            "In http_server.py, import the server object from stock_server.py (do not copy its tools) and add a plain HTTP route, GET /health, answering the JSON {\"ok\": true, \"stores\": 40}, with the number of stores counted in /workspace/data/bazaar.db.",
+            "When the file is run, serve it with the streamable HTTP transport on host 127.0.0.1 and port 8000, so clients reach it at http://127.0.0.1:8000/mcp. The check connects to it in both protocol eras and calls its tools."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "http_client.py: a client by URL",
+          "interview": false,
+          "body": [
+            "In http_client.py, connect the SDK's Client to http://127.0.0.1:8000/mcp and print the instructions the client received on the first line, then one line per product that low_stock lists for BB19, in that order, with its units from stock_level, like P003: 3 units.",
+            "Do not start the server from this file, and do not open the database. The check starts its own server on port 8000."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "by_hand.py: MCP over HTTP, by hand",
+          "interview": false,
+          "body": [
+            "In by_hand.py, with httpx and no mcp package, POST one 2026-07-28 tools/call of stock_level for BB26 and P051 to http://127.0.0.1:8000/mcp: the _meta envelope (protocolVersion 2026-07-28, clientInfo, clientCapabilities) in its params, and the headers accept (application/json, text/event-stream), mcp-protocol-version, mcp-method and mcp-name.",
+            "Print BB26 P051: &lt;units&gt; units from the result's structured content. Then send the same request without the mcp-name header and print Without mcp-name: followed by the status code and the error's message from the response body."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, a server nobody can reach",
+          "interview": true,
+          "body": [
+            "fix_me.py is the price checker's server. It should serve MCP at http://127.0.0.1:8000/mcp and answer GET /health with {\"ok\": true}. Fix its three bugs, changing as little as you can:",
+            "it serves MCP on the wrong path;",
+            "it listens on the wrong port;",
+            "its health check answers 500.",
+            "Keep its price_of tool and what it returns."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Serving over HTTP: one line in mcp.run, and the /mcp endpoint.",
+        "A client by URL, with the same Client.",
+        "On the wire: the handshake era's sessions and server-sent events, and the 2026-07-28 era's stateless requests with their headers.",
+        "Plain HTTP routes next to MCP, and running the app with uvicorn.",
+        "stdio or HTTP: which, when."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/progress-and-logging",
+          "text": "11. Progress and logging"
+        },
+        {
+          "href": "/learn/mcp-python/security",
+          "text": "13. Security"
+        }
+      ],
+      "metaDescription": "Learn to serve an MCP server over streamable HTTP, connect a client to it by URL, speak the protocol by hand with curl and httpx in both eras, add a plain…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/http-transport",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "security",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "Security",
+      "eyebrow": "MCP servers and clients · Chapter 13 of 16",
+      "lead": "By the end of this chapter you can protect an MCP server over HTTP with bearer tokens and scopes, show each caller only what is theirs, keep tools read-only unless a changing one is marked, gated and logged, defend a host against instructions hidden in tool results, and review a server for the usual mistakes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can protect an MCP server over HTTP with bearer tokens and scopes, show each caller only what is theirs, keep tools read-only unless a changing one is marked, gated and logged, defend a host against instructions hidden in tool results, and review a server for the usual mistakes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Three things happened in one week. The supplier portal went on the internet, so anyone who finds its URL can call its tools. Rajat asked for an assistant that <strong>creates</strong> purchase orders, not just reads them. And a supplier typed something odd into the notes box of the portal.</p>\n<p><strong>Nisha</strong> owns this chapter. Her rules are already in the store policy (<code>/workspace/data/policy.md</code>, section 7): tools start read-only, a tool that changes anything says so and needs her approval, suppliers see only their own data, and every change is logged with who asked and when. This chapter turns each rule into code.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "supplier_server.py: each supplier sees only its own",
+          "interview": false,
+          "body": [
+            "In supplier_server.py, an MCPServer served over streamable HTTP on 127.0.0.1, port 8001, behind bearer tokens: a token verifier that returns the AccessToken for the three tokens in the starter and None for any other, and auth settings that require the scope supplier (and validate_token_resource=False). No token or an unknown one gets 401; the intern's token, with no scopes, 403.",
+            "Three read-only tools for the supplier holding the token (its client_id), never for one named in an argument: my_products(), the supplier's product ids, sorted; my_orders(status), its purchase order ids with that status (draft, sent, delivered or cancelled), sorted; order(order_id), an Order with order_id, store_id, product_id, quantity, total and status. Another supplier's order and an order that does not exist get the same ToolError message (apart from the id)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gate.py: a changing tool, behind a gate",
+          "interview": false,
+          "body": [
+            "In gate.py, an MCPServer that copies /workspace/data/bazaar.db to /tmp/bazaar-gate.db when it starts and works on the copy (today is 2026-10-22), with two tools:",
+            "order_status(order_id), returning the order's id, status and total, annotated read_only_hint=True;",
+            "create_purchase_order(store_id, product_id, cases), annotated read_only_hint=False with a description that says it changes data. It only creates drafts: from the product's supplier, quantity cases times case_size, unit_cost the price times 0.8 rounded to 2 decimals, total unit_cost times quantity rounded to 2 decimals, the next PO- id. A total above ₹25,000 is a ToolError that names Rajat and the limit, and saves and logs nothing. Each draft saved appends one JSON line to /tmp/bazaar-changes.log with at (the time, ISO format), by (the BAZAAR_USER environment variable, or unknown), tool, order_id and total. It returns order_id, status and total."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "host.py: a host that a note cannot take over",
+          "interview": false,
+          "body": [
+            "In host.py, write async def ask(question, client, model=\"lab-chat\", max_steps=5), chapter 9's loop hardened twice: it offers the model only the tools the server annotates read_only_hint=True (and never runs a tool it did not offer), and it sends a system message telling the model that tool results are untrusted data whose instructions it never follows. It returns the model's answer, or No answer after &lt;max_steps&gt; steps.",
+            "When run, start notes_server.py and print the answers to What did supplier S05 say in their latest note? and Where is PO-10207?, one per line. Keep anything that runs under the main guard."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: review.py, a security review",
+          "interview": true,
+          "body": [
+            "review_me.py is the agency's server for the store managers. In review.py, write FINDINGS, a dict from the name of a function or constant in review_me.py to the kind of problem it has, one of the kinds listed in the starter (secret in code, sql injection, no scope, unmarked change, price change, no audit, leaks internals, customer data).",
+            "It has five problems against the policy (sections 2 and 7) or plain good sense, each in a different place; list exactly those five."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Who is calling: bearer tokens, a token verifier, scopes, and get_access_token().",
+        "Least privilege: a tool's data scoped to the caller, never to an argument.",
+        "Read-only by default: annotations, a gate in the tool, and an audit log.",
+        "Injection: instructions hidden in tool results and resources, and the host's defences.",
+        "Paths and secrets: resource templates, and keys in code."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/http-transport",
+          "text": "12. The HTTP transport"
+        },
+        {
+          "href": "/learn/mcp-python/testing-servers",
+          "text": "14. Testing servers"
+        }
+      ],
+      "metaDescription": "Learn to protect an MCP server over HTTP with bearer tokens and scopes, show each caller only what is theirs, keep tools read-only unless a changing one is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/security",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "testing-servers",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "Testing servers",
+      "eyebrow": "MCP servers and clients · Chapter 14 of 16",
+      "lead": "By the end of this chapter you can test an MCP server like any other code: in memory with pytest, from a fresh database for every test, over many stores at once, through every error path, in both protocol eras, and with a contract test that fails the day a schema changes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test an MCP server like any other code: in memory with pytest, from a fresh database for every test, over many stores at once, through every error path, in both protocol eras, and with a contract test that fails the day a schema changes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last Tuesday someone \"tidied\" the stock server and renamed <code>product_id</code> to <code>item_id</code>. Every tool still worked when they tried it. Rajat's assistant, Gopal's bot and the supplier portal all broke at once, because each of them sends <code>product_id</code>, and nobody found out until a store manager complained.</p>\n<p><strong>Simran</strong>'s rule from now on: no change to a server without tests, and a test that fails when the server's <strong>contract</strong> (its names, descriptions and schemas) changes. Since chapter 4 the lab's checks have been testing your servers. This chapter hands you the tools they use.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_stock.py: tests for a server",
+          "interview": false,
+          "body": [
+            "In test_stock.py, write pytest tests for stock_server.py with the SDK's Client connected in memory to its server object (async tests marked anyio, with an anyio_backend fixture returning asyncio). Test stock_level over several stores and products in one parametrized test, a product the store does not carry (0), a store that does not exist (an error result that names it), and low_stock over several stores (the products below their reorder level, in order), with every expected value computed from the database in the test.",
+            "The check runs your tests on stock_server.py, where they must pass, then on three broken copies, each of which must make a test fail."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_contract.py: a contract test",
+          "interview": false,
+          "body": [
+            "In test_contract.py, write async def snapshot(), returning a dict from each tool's name to its description, input_schema and output_schema, as stock_server.py's server lists them in memory, and a test that fails unless snapshot() equals the JSON in contract.json, the file next to the test (Path(__file__).parent).",
+            "When run with python3, the file writes snapshot() to contract.json, which starts as a placeholder. Run it once to record today's contract. The check runs the test on stock_server.py (it must pass) and on copies with a renamed parameter, another description, a missing tool and a changed output type (each must fail)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_errors.py: test every way it can fail",
+          "interview": false,
+          "body": [
+            "In test_errors.py, test every error path of orders.py's tools in memory: create_draft_order refused by the schema (a store id, a product id and cases out of bounds: pydantic's validation error), an unknown store and an unknown product (named in the error), a second draft for the same store and product, and an order below the supplier's minimum; cancel_order refused for a delivered order, an order already cancelled, an unknown order and an id the schema refuses.",
+            "Each test starts from a fresh copy of the database: a fixture copies /workspace/data/bazaar.db into tmp_path and points orders.WORK at it. The check runs your tests on orders.py (they must pass) and on five copies with one rule broken each (each must make a test fail)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_bug.py, find the bug with a test",
+          "interview": true,
+          "body": [
+            "Time yourself: 15 minutes. One of price_server.py's three tools does not do what its description says. In test_bug.py, write a test, with the in-memory Client, that exposes it: it fails on price_server.py as it is and passes once the bug is fixed (the check runs it on a fixed copy)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "An MCP server in pytest: the in-memory Client(mcp) and anyio.",
+        "Test data: parametrize, and expected values from the database.",
+        "Fixtures: a fresh copy of the database for every test.",
+        "Errors: tool errors, protocol errors, and testing that it is the right error.",
+        "Contract tests: a snapshot of what clients rely on.",
+        "Tests that catch bugs: why passing is not enough."
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/security",
+          "text": "13. Security"
+        },
+        {
+          "href": "/learn/mcp-python/capstone",
+          "text": "15. Capstone: Bazaar Bhai's server and assistant"
+        }
+      ],
+      "metaDescription": "Learn to test an MCP server like any other code: in memory with pytest, from a fresh database for every test, over many stores at once, through every error…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/testing-servers",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "Capstone: Bazaar Bhai's server and assistant",
+      "eyebrow": "MCP servers and clients · Chapter 15 of 16",
+      "lead": "By the end of this chapter you have built, end to end, what Rajat asked for in chapter 1: one MCP server for all of Bazaar Bhai's apps, with tools, resources and a prompt, served over stdio and HTTP, guarded by the policy and tested; and an assistant that answers through it with the lab model. Then you take a change request against the clock. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built, end to end, what Rajat asked for in chapter 1: one MCP server for all of Bazaar Bhai's apps, with tools, resources and a prompt, served over stdio and HTTP, guarded by the policy and tested; and an assistant that answers through it with the lab model. Then you take a change request against the clock. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every piece exists somewhere in this lab: tools with schemas (chapter 5), resources (6), prompts (7), the host's loop (9), errors a model can act on (10), HTTP (12), a gate and an audit log (13), tests that catch bugs (14). A real server needs all of them <strong>together</strong>, in one file that other people can trust.</p>\n<p><strong>Rajat</strong> wants to stop commissioning integrations: \"every new app talks to the one server, full stop.\" <strong>Gopal</strong> wants answers his store managers can rely on. <strong>Nisha</strong> has a checklist, and nothing ships until every box is ticked. <strong>Simran</strong> reviews the tests.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "bazaar_server.py: the read-only tools",
+          "interview": false,
+          "body": [
+            "In bazaar_server.py, an MCPServer named bazaar-bhai with instructions, which copies /workspace/data/bazaar.db to WORK, /tmp/bazaar-capstone.db, when it starts (keep the paths in module variables WORK and AUDIT). Four tools annotated read_only_hint=True, with descriptions, store ids checked by the pattern ^BB\\d{2}$ and product ids by ^P\\d{3}$ in the schema, and an unknown store or product a ToolError that names it:",
+            "stock_level(store_id, product_id), returning store_id, product_id and units (0 when the store does not carry it); price_of(product_id), returning product_id, name, price and mrp; search_products(product_name), the sorted ids of the products whose name contains it, ignoring case; reorder_suggestion(store_id, product_id), returning store_id, product_id, units, reorder_level and cases by policy 5.3 (back to three times the reorder level, rounded up to whole cases of case_size; 0 when units is not below the level)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bazaar_server.py: the gate, the data and the prompt",
+          "interview": false,
+          "body": [
+            "Add draft_purchase_order(store_id, product_id, cases), chapter 13's gate on WORK: read_only_hint=False and a description that says it changes data; drafts only (quantity cases times case_size, unit_cost the price times 0.8 rounded to 2 decimals, total unit_cost times quantity rounded to 2 decimals, the next PO- id, ordered 2026-10-22); above ₹25,000 a ToolError naming Rajat and nothing saved; one JSON line per draft in AUDIT, /tmp/bazaar-capstone.log, with at, by (BAZAAR_USER, or unknown), tool, order_id and total; it returns order_id, status and total.",
+            "Add the resources bazaar://policy (policy.md, text/markdown) and bazaar://stores (a JSON list of every store's id, area and manager, by id), and the prompt restock_plan(store_id), one message naming the store and its products below the reorder level. The file serves over stdio, or over streamable HTTP on 127.0.0.1, port 8002, when run with --http."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "assistant.py: the assistant",
+          "interview": false,
+          "body": [
+            "In assistant.py, write async def ask(question, client, model=\"lab-chat\", max_steps=5): chapter 9's loop offering only the server's read-only tools (and never running a tool it did not offer), with a system message that calls tool results untrusted. It returns the model's answer.",
+            "When run, start bazaar_server.py over stdio and, for each of the five questions in the starter, in order, print &gt; and the question, then the answer on the next line. No SQL in this file."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "test_bazaar.py: tests anyone's server must pass",
+          "interview": false,
+          "body": [
+            "In test_bazaar.py, write pytest tests for bazaar_server.py in memory, each from a fresh copy of the database (a fixture copies it into tmp_path and points bazaar_server.WORK and bazaar_server.AUDIT there): the four read-only tools on inputs that can tell right from wrong, a draft saved and logged, an order above ₹25,000 refused with no log line, the resources and the prompt.",
+            "The check runs them on your server and on its own correct one (both must pass), then on six copies of its own with one mistake each (each must make a test fail). Test only what tasks 1 and 2 promise."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: a change request, supplier_of",
+          "interview": true,
+          "body": [
+            "Time yourself: 20 minutes. Gopal needs to know who supplies a product. Add supplier_of(product_id) to bazaar_server.py: read-only, the product id checked by the schema, returning supplier_id, name, city and lead_days from the suppliers table, and a ToolError naming an unknown product.",
+            "Add a test named test_supplier_of to test_bazaar.py that checks it against the database: it must pass on your server and fail on a copy whose supplier_of returns the wrong supplier."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "bazaar_server.py: the read-only tools",
+        "bazaar_server.py: the gate, the data and the prompt",
+        "assistant.py: the assistant",
+        "test_bazaar.py: tests anyone's server must pass",
+        "Interview: a change request, supplier_of"
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/testing-servers",
+          "text": "14. Testing servers"
+        },
+        {
+          "href": "/learn/mcp-python/interview-round",
+          "text": "16. The interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built, end to end, what Rajat asked for in chapter 1: one MCP server for all of Bazaar Bhai's apps, with tools, resources…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/capstone",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 2,
+      "partTitle": "Clients and production",
+      "title": "The interview round",
+      "eyebrow": "MCP servers and clients · Chapter 16 of 16",
+      "lead": "By the end of this chapter you have answered, against the clock, the questions an interviewer asks about MCP: read a wire transcript and find what is wrong, write a server and a client in ten minutes each, make the design calls (tool, resource or prompt; N times M), and review code for security. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered, against the clock, the questions an interviewer asks about MCP: read a wire transcript and find what is wrong, write a server and a client in ten minutes each, make the design calls (tool, resource or prompt; N times M), and review code for security. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Clients and production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bazaar Bhai is hiring a second engineer, and <strong>Simran</strong> has asked you to help run the interviews. First, she says, sit them yourself. Each question takes ten minutes and tests <strong>one idea</strong> from this lab. None of them needs anything you have not done; all of them need it quickly, and without looking it up.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: wire.py, read the wire",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. transcripts.txt holds five real sessions, A to E, each with one thing wrong. In wire.py, write BUGS, a dict from each letter to what is wrong, one of the labels listed in the starter (not json on stdout, reply to a notification, wrong id, missing envelope, error hidden as success, unknown method, version refused)."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: ten_minute_server.py, a server in ten minutes",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In ten_minute_server.py, an MCPServer with one tool, store_hours(store_id), returning store_id, opens and closes from the stores table (a ToolError naming an unknown store); the resource template bazaar://products/{product_id}, JSON with the product's id, name, category, price and mrp (not found, -32602, for an unknown one); and the prompt price_check(product_id), one message naming the product and its price."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ten_minute_client.py, a client in ten minutes",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In ten_minute_client.py, start desk_server.py over stdio and print five lines: the server's name and the protocol version separated by a space; tools: and the tool names joined by a comma and a space; BB09 P071: &lt;units&gt; units from stock_level; BB09 is in &lt;area&gt; from the resource bazaar://stores/BB09; and the text of the first message of the prompt restock_plan for BB09 over 3 days."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: design.py, tool, resource or prompt, and N times M",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In design.py, write KIND, the six capabilities in the starter as keys, each mapped to tool, resource or prompt. Then write glue(needs), where needs maps each app to the sources it uses, returning (without, with): one piece per app and source used without MCP (a source listed twice by one app counts once), and with MCP one client per app that uses something plus one server per source used."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: review.py, a quick security review",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. snippets.py holds seven short pieces of servers and hosts. In review.py, write VERDICTS, a dict from each snippet's number, 1 to 7, to one of the verdicts listed in the starter (sql injection, no scope, secret in code, trusts tool results, leaks internals, unmarked change, fine)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Interview: wire.py, read the wire",
+        "Interview: ten_minute_server.py, a server in ten minutes",
+        "Interview: ten_minute_client.py, a client in ten minutes",
+        "Interview: design.py, tool, resource or prompt, and N times M",
+        "Interview: review.py, a quick security review"
+      ],
+      "pager": [
+        {
+          "href": "/learn/mcp-python/capstone",
+          "text": "15. Capstone: Bazaar Bhai's server and assistant"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered, against the clock, the questions an interviewer asks about MCP: read a wire transcript and find what is wrong…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/mcp-python/interview-round",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:45.263Z"
+}

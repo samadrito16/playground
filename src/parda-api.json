@@ -1,0 +1,930 @@
+{
+  "title": "Booking backend project",
+  "description": "A real booking backend in TypeScript: Express, Drizzle, Postgres, hand-written auth, seat holds with transactions and a payment webhook.",
+  "story": "Parda sells tickets for Pune's own cinemas and stages. You build its booking API, one module a chapter, and take the whole codebase home.",
+  "summary": "12 chapters and 36 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "A real booking backend in TypeScript: Express, Drizzle, Postgres, hand-written auth, seat holds with transactions and a payment webhook. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Model data and write migrations with Drizzle",
+    "Build auth with bcrypt, JWT cookies and roles",
+    "Hold seats safely with transactions, take payments by webhook, and test it all"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The data",
+      "chapters": [
+        "the-data-model",
+        "migrations-and-seed"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Accounts",
+      "chapters": [
+        "signup-and-login",
+        "sessions-and-roles"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Running Parda",
+      "chapters": [
+        "admin-venues-and-shows",
+        "admin-showtimes"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Selling seats",
+      "chapters": [
+        "browsing-shows",
+        "seat-holds",
+        "bookings-and-payments"
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Ready for production",
+      "chapters": [
+        "validation-and-errors",
+        "writing-tests",
+        "hardening-and-take-home"
+      ]
+    }
+  ],
+  "id": "parda-api",
+  "source": "https://labs.chaicode.com/learn/parda-api",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "the-data-model",
+      "partNumber": 1,
+      "partTitle": "The data",
+      "title": "The data model",
+      "eyebrow": "Booking backend project · Chapter 1 of 12",
+      "lead": "By the end of this chapter you can describe Parda's whole booking system as Postgres tables written in TypeScript with Drizzle: columns with their types and rules, references between tables, unique and check constraints, enums, jsonb and timestamps with a time zone, and you can say why the rule \"no seat is sold twice\" belongs in the database. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can describe Parda's whole booking system as Postgres tables written in TypeScript with Drizzle: columns with their types and rules, references between tables, unique and check constraints, enums, jsonb and timestamps with a time zone, and you can say why the rule \"no seat is sold twice\" belongs in the database. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Parda sells tickets for twelve of Pune's own cinemas and stages. Its bookings still run on the old booking script, which keeps every seat in one big file and checks \"is E7 free?\" before it writes \"E7 is Neha's\". On Saturday 17 October, the second night of <em>Ghar Wapsi Express</em> at Kala Talkies, two people clicked seat E7 of the 9:30 pm show in the same second. Both checks said free, both writes went in, and both people got a ticket. It happened to 11 more seats that weekend. <strong>Datta</strong>, who runs support and the box office, sat 12 pairs of people who held the same ticket and refunded 12 of them.</p>\n<p><strong>Sayali</strong>, the founder, wants Parda's own backend before Diwali week (Friday 6 November): a real API on Postgres that Rukhsana's new React site can call. <strong>Nikhil</strong>, Parda's senior backend engineer, builds it with you, one chapter at a time. Every chapter starts from his finished code of the chapter before, so you always work in a project that runs.</p>\n<p>A backend starts with its data. Before any route can sell a seat, Postgres has to know what a venue, a seat, a showtime and a booking are, and which rules may never break. The old script had no such rules: nothing stopped a second \"E7 is someone's\". In this chapter you write them down.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>This is chapter 1, so everything is new. The whole project is in your chapter's folder; the files marked as yours are the only ones you edit.</p>\n<pre><code>package.json            the scripts: npm run dev, npm run schema:sql\nsrc/server.ts           starts the app on port 3000\nsrc/app.ts              the Express app (one route so far: /health)\nsrc/config.ts           every setting the app reads\nsrc/db/client.ts        the connection pool and Drizzle's db object\nsrc/db/schema/index.ts  every table, exported from one place\nsrc/db/schema/users.ts  the people who log in (finished, a model to copy)\nsrc/db/schema/venues.ts    yours: venues, screens, seats (Task 1)\nsrc/db/schema/shows.ts     yours: shows, showtimes (Task 2)\nsrc/db/schema/bookings.ts  yours: holds, bookings, booking_seats, payments (Task 3)\nsrc/modules/health/     GET /health: is the app up, can it reach Postgres\nscripts/schema-sql.ts   prints the SQL your tables make</code></pre>\n<p>Start the app from the terminal. It runs <code>src/server.ts</code> and restarts when a file changes:</p>\n<pre><code>$ npm run dev\n\n&gt; parda-api@1.0.0 dev\n&gt; tsx watch src/server.ts\n\nParda API listening on http://localhost:3000</code></pre>\n<p>Send the saved request \"Is the app up?\". It answers 200 with <code>{\"ok\":true,\"database\":\"up\",\"counts\":null}</code>: Postgres is there, and <code>counts</code> is null because no table exists yet (chapter 2 creates them). \"Shows (not built yet)\" answers 404, <code>Cannot GET /shows</code>: browsing is chapter 7.</p>\n<h3>A table is a TypeScript value</h3><p>Here is the finished <code>users</code> table, from <code>users.ts</code>:</p>\n<pre><code>export const roleEnum = pgEnum('role', ['user', 'admin']);\n\nexport const users = pgTable('users', {\n  id: serial('id').primaryKey(),\n  email: text('email').notNull().unique(),\n  name: text('name').notNull(),\n  passwordHash: text('password_hash').notNull(),\n  role: roleEnum('role').notNull().default('user'),\n  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),\n});</code></pre>\n<p><code>pgTable</code> takes the table's name in Postgres and an object of columns. Each <strong>property</strong> (<code>passwordHash</code>) is what your TypeScript code writes; the text inside the builder (<code>'password_hash'</code>) is the <strong>column's name in Postgres</strong>. The convention is camelCase in code and snake_case in the database, and the rest of the project uses exactly the names your task gives.</p>\n<p>Nothing here talks to Postgres. It is a description that two tools read: Drizzle, to write queries with the right column names and types, and drizzle-kit, to write the SQL that creates the tables. You can see that SQL now:</p>\n<pre><code>$ npm run schema:sql\n...\nCREATE TABLE \"users\" (\n\t\"id\" serial PRIMARY KEY NOT NULL,\n\t\"email\" text NOT NULL,\n\t\"name\" text NOT NULL,\n\t\"password_hash\" text NOT NULL,\n\t\"role\" \"role\" DEFAULT 'user' NOT NULL,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"users_email_unique\" UNIQUE(\"email\")\n);</code></pre>\n<p>Every rule you chain onto a builder becomes part of the table: <code>notNull()</code> is <code>NOT NULL</code>, <code>unique()</code> is a named <code>UNIQUE</code> constraint, <code>defaultNow()</code> is <code>DEFAULT now()</code>. Run it again after each task and read what your tables make.</p>\n<h3>Columns and their rules</h3><p>The rules are what make the data trustworthy, because Postgres checks them on every insert and update, from every program, forever. To see them work, here is a small table that is not one of yours: the snack counter at Kala Talkies, and the snacks members order with their tickets.</p>\n<pre><code>export const snackKindEnum = pgEnum('snack_kind', ['food', 'drink']);\n\nexport const snacks = pgTable(\n  'snacks',\n  {\n    id: serial('id').primaryKey(),\n    name: text('name').notNull().unique(),\n    kind: snackKindEnum('kind').notNull(),\n    priceRupees: integer('price_rupees').notNull(),\n    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),\n  },\n  (t) =&gt; [check('snacks_price_positive', sql`${t.priceRupees} &gt; 0`)],\n);</code></pre>\n<ul><li><strong><code>serial('id').primaryKey()</code></strong>: a whole number Postgres counts up for every new row (1, 2, 3), and the row's identity.</li><li><strong><code>text</code></strong> and <strong><code>integer</code></strong>: Parda keeps money as whole rupees in an integer, never a float: ₹180 is <code>180</code>.</li><li><strong>An enum</strong> is a list of allowed words. <code>pgEnum</code> creates a Postgres type, and a column of that type accepts nothing else.</li><li><strong><code>timestamp(..., { withTimezone: true })</code></strong> is Postgres's <code>timestamptz</code>: a moment in time. 9:30 pm in Pune and 4:00 pm in London are the same moment, and it stays right whatever time zone a server runs in.</li></ul>\n<p>Created in a database (the lab's psql), the rules answer like this:</p>\n<pre><code>INSERT 0 1\nERROR:  duplicate key value violates unique constraint \"users_email_unique\"\nDETAIL:  Key (email)=(neha.bapat1005@example.com) already exists.\nINSERT 0 2\nERROR:  new row for relation \"snacks\" violates check constraint \"snacks_price_positive\"\nDETAIL:  Failing row contains (3, Free popcorn, food, 0, 2026-10-24 01:38:27.24946+00).\nERROR:  invalid input value for enum snack_kind: \"snack\"</code></pre>\n<p>The first Neha went in, then a samosa at ₹30 and a cutting chai at ₹15; the second Neha, a free popcorn and a snack kind that is not in the list were refused, each with the name of the rule it broke.</p>\n<h3>References between tables</h3><p>A snack order belongs to a member and is for one snack:</p>\n<pre><code>export const snackOrders = pgTable(\n  'snack_orders',\n  {\n    id: serial('id').primaryKey(),\n    userId: integer('user_id')\n      .notNull()\n      .references(() =&gt; users.id, { onDelete: 'cascade' }),\n    snackId: integer('snack_id')\n      .notNull()\n      .references(() =&gt; snacks.id),\n    extras: jsonb('extras').$type&lt;Record&lt;string, boolean&gt;&gt;().notNull(),\n  },\n  (t) =&gt; [unique('snack_orders_user_snack').on(t.userId, t.snackId)],\n);</code></pre>\n<p><strong><code>references</code></strong> makes a foreign key: <code>user_id</code> must be the <code>id</code> of a row that exists in <code>users</code>. It is given as a small function, <code>() =&gt; users.id</code>, so that two tables in different files can point at each other in either order. drizzle-kit writes it as a separate statement:</p>\n<pre><code>ALTER TABLE \"snack_orders\" ADD CONSTRAINT \"snack_orders_user_id_users_id_fk\" FOREIGN KEY (\"user_id\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE cascade ON UPDATE no action;\nALTER TABLE \"snack_orders\" ADD CONSTRAINT \"snack_orders_snack_id_snacks_id_fk\" FOREIGN KEY (\"snack_id\") REFERENCES \"public\".\"snacks\"(\"id\") ON DELETE no action ON UPDATE no action;</code></pre>\n<p>What happens when the row a reference points at is deleted is your choice, and it is a business decision:</p>\n<ul><li><strong>The default, no action</strong>: the delete is refused while anything still points at the row. Deleting the samosa while an order uses it:</li></ul>\n<p>``<code> ERROR:  update or delete on table \"snacks\" violates foreign key constraint \"snack_orders_snack_id_snacks_id_fk\" on table \"snack_orders\" DETAIL:  Key (id)=(1) is still referenced from table \"snack_orders\". </code>``</p>\n<ul><li><strong><code>onDelete: 'cascade'</code></strong>: deleting the row deletes the rows that point at it. Deleting Neha (<code>DELETE 1</code>) took her snack order with her; the count of orders afterwards was 0.</li></ul>\n<p>Ask of each reference: if the parent goes, should its children go too, or should Postgres refuse? A screen without its venue means nothing; a booking without its member is money Parda must still account for.</p>\n<p>A reference also refuses a row that points at nothing:</p>\n<pre><code>ERROR:  insert or update on table \"snack_orders\" violates foreign key constraint \"snack_orders_snack_id_snacks_id_fk\"\nDETAIL:  Key (snack_id)=(9) is not present in table \"snacks\".</code></pre>\n<h3>Rules about several columns</h3><p>Neha may order a samosa, and she may order chai, but the counter wants one order line per snack per member. Neither column is unique on its own: many orders have Neha's <code>user_id</code>, many have the samosa's <code>snack_id</code>. The <strong>pair</strong> may not repeat. That rule lives in the table's third argument, a function that gets the table's columns and returns a list of rules: <code>unique('snack_orders_user_snack').on(t.userId, t.snackId)</code>.</p>\n<pre><code>ERROR:  duplicate key value violates unique constraint \"snack_orders_user_snack\"\nDETAIL:  Key (user_id, snack_id)=(1, 1) already exists.</code></pre>\n<p>A <strong>check constraint</strong> goes in the same list: a condition every row must meet, written as raw SQL with Drizzle's <code>sql</code> template so the column's real name is put in for you (<code>\"snacks\".\"price_rupees\" &gt; 0</code> in the SQL above). Give your rules names: the error names them, and later chapters of this project read the name to know which rule broke.</p>\n<p><strong>jsonb</strong> stores a whole JSON value in one column: <code>$type&lt;...&gt;()</code> tells TypeScript what is inside, and Postgres gives back the same object you stored. A showtime's prices for each seat class are one small object like this, because the classes differ from venue to venue.</p>\n<h3>Let Postgres say no</h3><p>Here is the old booking script's mistake, small enough to run. Two requests both order the samosa for Neha. Each one checks first, then inserts. On a busy evening the steps can run in this order: both checks, then both inserts. The script ran exactly that order, once on a table with no unique rule and once on a table with one:</p>\n<pre><code>orders_loose: first check free, second check free\n  first insert: inserted\n  second insert: inserted\n  rows: 2\norders_strict: first check free, second check free\n  first insert: inserted\n  second insert: error: duplicate key value violates unique constraint \"orders_strict_user_id_snack_id_key\"\n  rows: 1</code></pre>\n<p>Both checks said free, because when each one ran, the other insert had not happened yet. Checking first cannot fix that: between your check and your insert there is always a moment where someone else can insert. The unique constraint is checked by Postgres <strong>inside the insert itself</strong>, with every other insert in view, so the second one is refused, whoever sent it and however fast. Your API will still check first, to give a friendly message, but the database rule is what makes the double booking impossible. Chapter 8 builds the seat holds on exactly this.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, venues.ts</strong>: venues, screens and seats. The trap: the seat rule is on the three columns together, not on each.</li><li><strong>Task 2, shows.ts</strong>: shows and showtimes, with a check that a show lasts more than 0 minutes and a showtime's prices as jsonb.</li><li><strong>Task 3, bookings.ts</strong>: holds, bookings, booking seats and payments. Nikhil will ask: why put \"no seat sold twice\" in the database as a unique constraint, when the API could check for the seat before it inserts?</li></ul>\n<p>The starter files declare every table with only its <code>id</code>, so the project runs from the start. After each task, run <code>npm run schema:sql</code> and read the SQL. Then press Check: it compares your tables with the task, column by column, creates them in a fresh database of its own, and tries to break your rules. A first message looks like this:</p>\n<pre><code>venues has no name: the task wants name, the column name (text)</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "venues.ts: venues, screens and seats",
+          "interview": false,
+          "body": [
+            "Write three Drizzle tables in src/db/schema/venues.ts. Every column is not null unless it says otherwise; the property comes first, then its Postgres column.",
+            "venues (the table venues): id, the serial primary key; name (name), text and unique; area (area), text; kind (kind), the given venueKindEnum; createdAt (created_at), timestamptz defaulting to now.",
+            "screens (the table screens): id; venueId (venue_id), an integer that references venues.id with on delete cascade; name (name), text; and a unique constraint called screens_venue_name on (venue_id, name).",
+            "seats (the table seats): id; screenId (screen_id), an integer that references screens.id with on delete cascade; row (row), text; number (number), integer; class (class), text; and a unique constraint called seats_screen_row_number on (screen_id, row, number).",
+            "The Check compares each table with this list, then creates your tables in a fresh database and wants Postgres to refuse a second E7 on one screen, a second venue with the same name and a screen of a venue that does not exist, and to delete a venue's screens and seats with it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "shows.ts: shows and showtimes",
+          "interview": false,
+          "body": [
+            "Write two tables in src/db/schema/shows.ts. Every column is not null unless it says otherwise.",
+            "shows (the table shows): id, the serial primary key; title (title), text; kind (kind), the given showKindEnum; language (language), text; minutes (minutes), integer; certificate (certificate), text; createdAt (created_at), timestamptz defaulting to now; and a check constraint (call it shows_minutes_positive) that minutes is more than 0.",
+            "showtimes (the table showtimes): id; showId (show_id), an integer that references shows.id; screenId (screen_id), an integer that references screens.id; startsAt (starts_at) and endsAt (ends_at), both timestamptz; prices (prices), jsonb typed as a Record of string to number; status (status), the given showtimeStatusEnum defaulting to scheduled; and a unique constraint called showtimes_screen_starts on (screen_id, starts_at). Both references keep the default on delete.",
+            "The Check compares the tables with this list, then wants Postgres to refuse a show of 0 or -5 minutes and a second showtime on one screen at the same start, to give a new showtime the status scheduled, and to give its prices back as the object stored."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: bookings.ts, holds, bookings and payments",
+          "interview": true,
+          "body": [
+            "Write four tables in src/db/schema/bookings.ts. Every column is not null unless it says otherwise.",
+            "holds (the table holds): id; showtimeId (showtime_id) referencing showtimes.id, on delete cascade; seatId (seat_id) referencing seats.id; userId (user_id) referencing users.id, on delete cascade; expiresAt (expires_at), timestamptz; createdAt (created_at), timestamptz defaulting to now; and a unique constraint called holds_showtime_seat on (showtime_id, seat_id).",
+            "bookings (the table bookings): id; userId (user_id) referencing users.id; showtimeId (showtime_id) referencing showtimes.id; status (status), the given bookingStatusEnum defaulting to pending; amount (amount) and fee (fee), integers; createdAt (created_at), defaulting to now; confirmedAt (confirmed_at), timestamptz that may be null.",
+            "bookingSeats (the table booking_seats): id; bookingId (booking_id) referencing bookings.id, on delete cascade; showtimeId (showtime_id) referencing showtimes.id; seatId (seat_id) referencing seats.id; price (price), integer; and a unique constraint called booking_seats_showtime_seat on (showtime_id, seat_id).",
+            "payments (the table payments): id; bookingId (booking_id) referencing bookings.id; eventId (event_id), text and unique; providerPaymentId (provider_payment_id), text; amount (amount), integer; status (status), the given paymentStatusEnum; payload (payload), jsonb; createdAt (created_at), defaulting to now. References with no on delete keep the default.",
+            "The Check compares the tables with this list, then wants Postgres to refuse a second hold on one seat of one showtime, a seat sold twice for one showtime and one payment event stored twice, and a new booking to be pending with an empty confirmed_at.",
+            "Nikhil will ask: why put \"no seat sold twice\" in the database as a unique constraint, when the API could check for the seat before it inserts?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Drizzle tables: a table is a TypeScript value made with pgTable, and its columns are typed builders.",
+        "Column rules: notNull, unique, defaults, and the types Parda needs (serial, text, integer, timestamptz, jsonb, enums).",
+        "References: a column that points at another table's row, and what on delete cascade does.",
+        "Rules about several columns: unique constraints on a pair, and check constraints.",
+        "Why the database guards the rules: two requests that both check before they insert."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/migrations-and-seed",
+          "text": "2. Migrations and seed"
+        }
+      ],
+      "metaDescription": "Learn to describe Parda's whole booking system as Postgres tables written in TypeScript with Drizzle: columns with their types and rules, references between…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-api/the-data-model",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "migrations-and-seed",
+      "partNumber": 1,
+      "partTitle": "The data",
+      "title": "Migrations and seed",
+      "eyebrow": "Booking backend project · Chapter 2 of 12",
+      "lead": "By the end of this chapter you can turn a Drizzle schema into SQL migration files, apply them to any database exactly once, fill a database with Parda's data in one transaction that you can run again and again, and say why a production database is changed by migrations, never by hand. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a Drizzle schema into SQL migration files, apply them to any database exactly once, fill a database with Parda's data in one transaction that you can run again and again, and say why a production database is changed by migrations, never by hand. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Chapter 1's tables are TypeScript. Postgres has not seen them: send \"Is the database seeded?\" against chapter 1's code and <code>/health</code> still says <code>\"counts\":null</code>. Parda needs those tables in at least four databases: Nikhil's laptop, yours, the test databases the Checks make, and the production database that will sell Diwali week's tickets. Each one must end up with exactly the same tables, and when the schema changes in December (a phone number for members, say), each one must change the same way, without losing the bookings already in it.</p>\n<p>Typing <code>CREATE TABLE</code> into psql on each machine does not do that: someone forgets one, or runs it twice, and nobody can say which database has which change. And an empty database is not much use to Asha, who wants to try the admin pages with Kala Talkies' real 412 seats, or to Rukhsana, whose React site needs showtimes to show. Parda needs its data written down once, in code, and loaded the same way every time.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>New since chapter 1 (your three files are marked in the file tree):</p>\n<pre><code>drizzle/0000_parda_schema.sql   the SQL that creates the 10 tables (generated)\ndrizzle/meta/                   drizzle-kit's snapshot and journal\nsrc/db/seed-data.ts             Parda's people, 4 venues, 24 shows, 23 showtimes\nsrc/db/setup.ts                 runs before npm run dev: migrate, then seed if empty\nsrc/lib/seat-layout.ts          yours: every seat of a layout (Task 1)\nsrc/db/migrate.ts               yours: apply the migrations (Task 2)\nsrc/db/seed.ts                  yours: fill the tables (Task 3)</code></pre>\n<p><code>package.json</code> has new scripts: <code>db:generate</code>, <code>db:migrate</code>, <code>db:seed</code>, and <code>dev</code> now runs <code>src/db/setup.ts</code> before it starts the app. Chapter 1's three schema files are now given: they are Nikhil's finished tables, the same ones you wrote.</p>\n<h3>From a schema to SQL: drizzle-kit generate</h3><p>drizzle-kit reads the schema (<code>drizzle.config.ts</code> points it at <code>src/db/schema/index.ts</code>) and writes the SQL that creates it. Nikhil ran it once already, which is where <code>drizzle/</code> came from. Run it yourself:</p>\n<pre><code>$ npm run db:generate\n...\n10 tables\nusers 6 columns 0 indexes 0 fks\nscreens 3 columns 0 indexes 1 fks\nseats 5 columns 0 indexes 1 fks\n...\nNo schema changes, nothing to migrate 😴</code></pre>\n<p>Nothing to do: drizzle-kit compared the schema with the snapshot it saved last time (<code>drizzle/meta/0000_snapshot.json</code>) and found them equal. It never looks at a database to decide; it compares two descriptions. The journal lists the migrations in order:</p>\n<pre><code>{\n  \"version\": \"7\",\n  \"dialect\": \"postgresql\",\n  \"entries\": [\n    {\n      \"idx\": 0,\n      \"version\": \"7\",\n      \"when\": 1792805137912,\n      \"tag\": \"0000_parda_schema\",\n      \"breakpoints\": true\n    }\n  ]\n}</code></pre>\n<p>And <code>0000_parda_schema.sql</code> is chapter 1's <code>CREATE TYPE</code>, <code>CREATE TABLE</code> and <code>ALTER TABLE ... ADD CONSTRAINT</code> statements, the same SQL <code>npm run schema:sql</code> printed, ten tables of it.</p>\n<h5>A change is a new file</h5>\n<p>On a throwaway copy of the project, we gave <code>users</code> one more column, <code>phone: text('phone')</code>, and generated again:</p>\n<pre><code>$ npx drizzle-kit generate --name add_phone\n...\n[✓] Your SQL migration file ➜ drizzle/0001_add_phone.sql 🚀\n$ cat drizzle/0001_add_phone.sql\nALTER TABLE \"users\" ADD COLUMN \"phone\" text;</code></pre>\n<p>Not a new <code>CREATE TABLE users</code>: the <strong>difference</strong>, one <code>ALTER TABLE</code>. A database that already has 600 members keeps them and gains an empty <code>phone</code> column. That is the whole idea of a migration: the history of the schema as a list of small, ordered steps, kept in git with the code that needs them.</p>\n<h3>Applying migrations, each once</h3><p>A migration file is applied by Drizzle's <strong>migrator</strong>: give it a Drizzle object and the folder, and it runs every file the database has not had yet, in the journal's order. How does it know? It keeps a table of its own, <code>drizzle.__drizzle_migrations</code>, with one row per migration applied. After <code>npm run db:migrate</code> with Task 2 written:</p>\n<pre><code>$ npm run db:migrate\n&gt; tsx src/db/migrate.ts\n\nMigrations applied: the database has 1\n$ npm run --silent db:migrate\nMigrations applied: the database has 1</code></pre>\n<pre><code>$ psql -c \"select id, hash, created_at from drizzle.__drizzle_migrations\"\n id |                               hash                               |  created_at\n----+------------------------------------------------------------------+---------------\n  1 | 09d49260e06cedeba256f177cda5f07e25a86f22294ad60bff98aa6cdfc3eb71 | 1792805137912\n(1 row)</code></pre>\n<p>The second run found <code>0000_parda_schema</code> in that table and applied nothing. On the throwaway copy with <code>0001_add_phone</code>, the same command applied only the new file: <code>Migrations applied: the database has 2</code>.</p>\n<p><code>psql</code>'s <code>\\dt</code> lists what the migration made:</p>\n<pre><code>           List of relations\n Schema |     Name      | Type  | Owner\n--------+---------------+-------+-------\n public | booking_seats | table | app\n public | bookings      | table | app\n public | holds         | table | app\n public | payments      | table | app\n public | screens       | table | app\n public | seats         | table | app\n public | shows         | table | app\n public | showtimes     | table | app\n public | users         | table | app\n public | venues        | table | app\n(10 rows)</code></pre>\n<h5>A script that ends</h5>\n<p><code>runMigrations</code> runs from <code>npm run db:migrate</code>, from <code>setup.ts</code> before the dev server, and from the Check. It makes <strong>a pool of its own</strong> from the url it is given, with one connection (migrations run one after another, there is nothing to share), and closes it at the end. Node keeps running while a pool holds an open connection: forget <code>pool.end()</code> and <code>npm run db:migrate</code> prints its line and then sits there. Close it in a <code>finally</code>, so a migration that fails closes it too. The Check counts the database's connections before and after your function to make sure.</p>\n<p>Until Task 2 is written, the script stops at the starter:</p>\n<pre><code>$ npm run db:migrate\n\n&gt; parda-api@1.0.0 db:migrate\n&gt; tsx src/db/migrate.ts\n\n/workspace/chapters/02-migrations-and-seed/src/db/migrate.ts:41\n  throw new Error('Task 2: runMigrations is not written yet');\n        ^\n\nError: Task 2: runMigrations is not written yet</code></pre>\n<h3>A seed you can run again</h3><p><code>seed-data.ts</code> holds Parda's data as plain TypeScript: three people (Asha the admin, Neha and Pranav, with bcrypt hashes of their lab passwords), four venues with their real layouts, all 24 shows and the 23 showtimes of Friday 6 and Saturday 7 November at those venues. Each item has a <code>ref</code>, its id in Parda's catalogue (<code>V01</code>, <code>S01</code>), because the database gives its own ids.</p>\n<p>A seed must give <strong>the same rows every time</strong>: delete everything, fill it again. Postgres's <code>truncate</code> empties tables in one statement; <code>cascade</code> lets it empty tables that others point at; and <code>restart identity</code> sets every <code>serial</code> counter back to 1. Without it, the second run's seats start where the first run's ended. A seed with <code>restart identity</code> left out, run on a seeded database:</p>\n<pre><code> min  | max\n------+------\n 1033 | 2064\n(1 row)\n\n id\n----\n(0 rows)</code></pre>\n<p>The seats are 1033 to 2064, and there is no showtime 9: every saved request that says \"seat 79\" or \"showtime 9\" now points at nothing. The Check catches that one:</p>\n<pre><code>after a second seed there is no showtime 9; the task wants Ghar Wapsi Express at Kala Talkies there (restart the id counters, so the ids start from 1 on every run)</code></pre>\n<p>After a seed with Task 3 written, showtime 9 and seat 79 are always these:</p>\n<pre><code> id |       title        |    venue     |       starts_at        |        ends_at         |                    prices\n----+--------------------+--------------+------------------------+------------------------+-----------------------------------------------\n  9 | Ghar Wapsi Express | Kala Talkies | 2026-11-06 16:00:00+00 | 2026-11-06 18:37:00+00 | {\"Front\": 120, \"Middle\": 180, \"Balcony\": 240}\n(1 row)\n\n id | row | number | class\n----+-----+--------+--------\n 78 | E   |      6 | Middle\n 79 | E   |      7 | Middle\n 80 | E   |      8 | Middle\n(3 rows)</code></pre>\n<p>16:00 UTC is 9:30 pm in Pune; psql shows <code>timestamptz</code> in the server's time zone. The end is the start plus the show's 142 minutes plus 15 for the cleaners: 18:37 UTC, 12:07 am in Pune.</p>\n<h3>Transactions: all or nothing</h3><p>A seed is many statements. If the 600th fails (a typo in a layout, a name that clashes), what should the database look like? Not half seeded. A <strong>transaction</strong> makes several statements one: either all of them happen, or none. Here is the idea on a smaller job, not the seed: two venues added together, the second with a name that is taken.</p>\n<pre><code>error: Failed query: insert into \"venues\" (\"id\", \"name\", \"area\", \"kind\", \"created_at\") values (default, $1, $2, $3, default)\ncause: duplicate key value violates unique constraint \"venues_name_unique\"\nwithout a transaction: Natya Ghar rows: 1\nerror: Failed query: insert into \"venues\" (\"id\", \"name\", \"area\", \"kind\", \"created_at\") values (default, $1, $2, $3, default)\ncause: duplicate key value violates unique constraint \"venues_name_unique\"\nwith a transaction: Natya Ghar rows: 0</code></pre>\n<p>Without a transaction, Natya Ghar stayed behind, a venue nobody meant to add on its own. With <code>db.transaction(async (tx) =&gt; { ... })</code>, Drizzle sent <code>BEGIN</code>, ran the callback's queries on one connection, and when the callback threw, sent <code>ROLLBACK</code>: Postgres undid Natya Ghar too. When the callback returns, Drizzle sends <code>COMMIT</code>, and the callback's return value is the transaction's.</p>\n<p>Two traps. Every query must go through <strong><code>tx</code></strong>, the object the callback gets: a query sent with the app's <code>db</code> runs on another connection, outside the transaction, and is not undone. And notice the error's shape: Drizzle wraps Postgres's error in its own (\"Failed query: ...\"), and Postgres's message and code are on its <code>cause</code>. Later chapters read the code from there.</p>\n<h3>npm run dev, from now on</h3><p><code>dev</code> runs <code>src/db/setup.ts</code> first: your <code>runMigrations</code>, then your <code>seed</code> when the database has no people. The first start:</p>\n<pre><code>$ npm run dev\n\n&gt; parda-api@1.0.0 dev\n&gt; tsx src/db/setup.ts &amp;&amp; tsx watch src/server.ts\n\nDev database ready (1 migrations), seeded: {\n  users: 3,\n  venues: 4,\n  screens: 4,\n  seats: 1032,\n  shows: 24,\n  showtimes: 23\n}</code></pre>\n<p>The next starts leave your data alone: <code>Dev database ready (1 migrations, 3 people)</code>. To start the data over, <code>npm run db:seed</code>. \"Is the database seeded?\" now answers:</p>\n<pre><code>{\"ok\":true,\"database\":\"up\",\"counts\":{\"users\":3,\"venues\":4,\"seats\":1032,\"shows\":24,\"showtimes\":23}}</code></pre>\n<p>\"Log in (not built yet)\" still answers 404, <code>Cannot POST /auth/login</code>: that is chapter 3.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, seat-layout.ts</strong>: every seat of a layout, numbered from 1 in each row. The trap: <code>seats</code> is how many, so a row of 18 gives 1 to 18.</li><li><strong>Task 2, migrate.ts</strong>: the migrator on a pool of its own, the count from <code>drizzle.__drizzle_migrations</code>, and the pool closed in <code>finally</code>. Nikhil will ask: why does Parda apply migration files, in order, instead of letting drizzle-kit push the schema straight into the production database?</li><li><strong>Task 3, seed.ts</strong>: one transaction on the database you are given: truncate with restart identity, then people, venues with screens and seats, shows and showtimes. The trap: every query through <code>tx</code>.</li></ul>\n<p>Try each with the scripts (<code>npm run db:migrate</code>, <code>npm run db:seed</code>), look with <code>psql</code>, start the app and send \"Is the database seeded?\", then press Check. It makes an empty database of its own, migrates it with your function, seeds it twice and looks at showtime 9 and seat 79.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "seat-layout.ts: every seat of a layout",
+          "interview": false,
+          "body": [
+            "Write seatsForLayout(layout) in src/lib/seat-layout.ts. layout is a list of rows, each { row, seats, class }: the row's letter, how many seats it has, and its seat class. Return every seat as { row, number, class }, in the layout's order (front row first), numbered from 1 in each row. For A with 2 Front seats and B with 1 Middle seat that is A1 Front, A2 Front, B1 Middle. An empty layout gives an empty list.",
+            "Throw an Error (any message) when a row is in the layout twice, and when a row's seats is not a whole number of at least 1 (0, -2, 1.5). The Check also gives it Kala Talkies' layout from seed-data.ts: 412 seats, and the 79th is E7, Middle."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: migrate.ts, apply the migrations",
+          "interview": true,
+          "body": [
+            "Write runMigrations(url) in src/db/migrate.ts. Make a pg Pool of its own for url with at most 1 connection, run Drizzle's migrator (migrate, already imported) on it with migrationsFolder set to the given MIGRATIONS_FOLDER, then count the rows of the table drizzle.__drizzle_migrations and return that count as a number. Close the pool when you are done, even when a step throws.",
+            "The Check runs it on an empty database of its own: afterwards the 10 tables exist and it returns 1. Run a second time it applies nothing and returns 1 again, and the table still has one row. When it has returned, no connection it opened may still be open.",
+            "Nikhil will ask: why does Parda apply migration files, in order, instead of letting drizzle-kit push the schema straight into the production database?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "seed.ts: fill the database with Parda's data",
+          "interview": false,
+          "body": [
+            "Write seed(database) in src/db/seed.ts. Inside one transaction on the database it is given (database.transaction), first empty all ten tables and restart their id counters with one SQL statement (truncate the tables, restart identity, cascade). Then insert, from seed-data.ts: the people (seedUsers, as they are); each venue (seedVenues), each of its screens, and each screen's seats from seatsForLayout of the screen's layout; the shows (seedShows, without ref); and the showtimes (seedShowtimes), whose show and venue are refs (S01, V01) you turn into the ids the inserts gave back. startsAt is new Date of the given text; endsAt is startsAt plus the show's minutes plus config.turnaroundMinutes (15).",
+            "Return the counts { users: 3, venues: 4, screens: 4, seats: 1032, shows: 24, showtimes: 23 }. Run twice it must give the same rows with the same ids: showtime 9 is Ghar Wapsi Express at Kala Talkies, starting 2026-11-06T16:00:00.000Z and ending 2026-11-06T18:37:00.000Z, and seat 79 is E7 of screen 1. A hold made between two seeds is gone after the second. The Check passes its own database and watches that seed uses its transaction; then GET /health shows 1032 seats and 23 showtimes."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "drizzle-kit generate: compares your schema with the last snapshot and writes the SQL that gets from one to the other.",
+        "Migrations: numbered SQL files, applied in order, each once; Postgres remembers which ones it has.",
+        "Drizzle's migrator: applies the files from code, with a pool of its own that it closes.",
+        "A seed: Parda's data, loaded from TypeScript, the same rows and ids every run.",
+        "Transactions: several statements that happen all together or not at all."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/the-data-model",
+          "text": "1. The data model"
+        },
+        {
+          "href": "/learn/parda-api/signup-and-login",
+          "text": "3. Signup and login"
+        }
+      ],
+      "metaDescription": "Learn to turn a Drizzle schema into SQL migration files, apply them to any database exactly once, fill a database with Parda's data in one transaction that…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-api/migrations-and-seed",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "signup-and-login",
+      "partNumber": 2,
+      "partTitle": "Accounts",
+      "title": "Signup and login",
+      "eyebrow": "Booking backend project · Chapter 3 of 12",
+      "lead": "By the end of this chapter you can store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's \"already exists\" into a clear 409, and log people in without telling a stranger which emails have accounts. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's \"already exists\" into a clear 409, and log people in without telling a stranger which emails have accounts. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Accounts",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every booking belongs to someone. Diwali week's bookings, holds and refunds all need a member behind them, and Asha's admin pages need to know that the person adding showtimes is Asha. So Parda needs accounts: a member signs up with an email and a password, and logs in with them later.</p>\n<p>The data is already there: the <code>users</code> table has an email that is unique and a <code>password_hash</code> column, and the seed made three people. What is missing is the code. The routes exist (<code>POST /auth/signup</code>, <code>POST /auth/login</code>), but the service they call is empty, so every request that reaches it answers 500. \"Sign up Ravi\" sent with curl (the status in brackets):</p>\n<pre><code>$ curl -s -w \" [%{http_code}]\\n\" -X POST localhost:3000/auth/signup -H 'content-type: application/json' -d '{\"email\":\"ravi.kulkarni@example.com\",\"name\":\"Ravi Kulkarni\",\"password\":\"ravi-member-2026\"}'\n{\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our side\"}} [500]</code></pre>\n<p>and the server log says why:</p>\n<pre><code>Error: Task 2: signup is not written yet\n    at signup (/workspace/chapters/03-signup-and-login/src/modules/auth/auth.service.ts:55:9)\n    at signupHandler (/workspace/chapters/03-signup-and-login/src/modules/auth/auth.controller.ts:7:22)\n...</code></pre>\n<p>Getting it nearly right is not enough here. A table of plain passwords is the worst thing a breach can leak, because people reuse passwords: Neha's Parda password may well be her email password too. And a login that says \"no account with that email\" tells anyone which of their friends' emails are Parda members.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "password.ts: hash and check a password",
+          "interview": false,
+          "body": [
+            "Write two functions in src/modules/auth/password.ts with bcryptjs (imported as bcrypt). hashPassword(password) returns a bcrypt hash of the password with the cost BCRYPT_COST (10): a string that starts with $2b$10$ (or $2a$10$), different every time for the same password because bcrypt adds a random salt. verifyPassword(password, hash) returns true when the password is the one the hash was made from, and false otherwise.",
+            "The Check hashes a password twice, checks the right and a wrong password against the hash, and checks Asha's lab password, asha-admin-2026, against her hash in seed-data.ts: that must be true."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "auth.service.ts: sign up a member",
+          "interview": false,
+          "body": [
+            "Write signup(input) in src/modules/auth/auth.service.ts. input is { email, name, password }. Insert one row into users with the email trimmed and in lower case (the given normalizeEmail), the name trimmed, and passwordHash from hashPassword; leave the role to its default, user. Return the new person as { id, email, name, role }, never with the password or its hash (the given publicColumns are exactly those four).",
+            "users.email is unique, so a second signup with the same email in any case makes Postgres refuse the insert: catch that and throw conflict('email_taken', 'An account with that email already exists'), which the error handler answers with 409. Throw any other error on unchanged.",
+            "The Check signs up \"  Ravi.Kulkarni@Example.com \" and wants ravi.kulkarni@example.com stored with a bcrypt hash, then the same email in capitals to throw that 409. Through the app, POST /auth/signup for a new member answers 201 with { user }, and with Neha's email 409 and the code email_taken."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: auth.service.ts, log in",
+          "interview": true,
+          "body": [
+            "Write login(input) in the same file. input is { email, password }. Find the person whose email is the normalized email, check the password with verifyPassword, and return them as { id, email, name, role }, without the hash. When no one has that email, or the password is wrong, throw unauthorized('Email or password is wrong'): a 401 with the code unauthorized and the same message for both.",
+            "The Check logs in as Neha with her email in capitals (id 2, role user) and as Asha (role admin), then wants a wrong password and an unknown email to throw the same 401. Through the app, POST /auth/login as Neha answers 200 with { user }, and with a wrong password 401 and that message.",
+            "Nikhil will ask: why does login answer the same for an unknown email and a wrong password, and why should it still run bcrypt when the email is unknown?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Hashing: why a password is stored as a hash, and what makes bcrypt's hash right for it (a salt, and a cost).",
+        "bcryptjs: making a hash and checking a password against one.",
+        "One account per email: the unique constraint does the work; your code turns its error into a 409.",
+        "AppError and the error handler: errors the API means to send, in one shape.",
+        "A login that gives nothing away: one answer for every wrong attempt, and the same time to say it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/migrations-and-seed",
+          "text": "2. Migrations and seed"
+        },
+        {
+          "href": "/learn/parda-api/sessions-and-roles",
+          "text": "4. Sessions and roles"
+        }
+      ],
+      "metaDescription": "Learn to store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/signup-and-login",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "sessions-and-roles",
+      "partNumber": 2,
+      "partTitle": "Accounts",
+      "title": "Sessions and roles",
+      "eyebrow": "Booking backend project · Chapter 4 of 12",
+      "lead": "By the end of this chapter you can keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with middleware that knows who is asking, let only admins through where admins belong, and say why the cookie, not the browser's localStorage, holds the token. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with middleware that knows who is asking, let only admins through where admins belong, and say why the cookie, not the browser's localStorage, holds the token. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Accounts",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 3's login checks Neha's password and answers 200 with her name. Then it forgets her. HTTP has no memory: the next request, \"hold seat E7 for me\", arrives with nothing that says who sent it. Look at what the login answers today:</p>\n<pre><code>HTTP/1.1 200 OK\nContent-Type: application/json; charset=utf-8\nContent-Length: 88\n\n{\"user\":{\"id\":2,\"email\":\"neha.bapat1005@example.com\",\"name\":\"Neha Bapat\",\"role\":\"user\"}}</code></pre>\n<p>No <code>Set-Cookie</code>, so the browser has nothing to send back. The request pane has the same problem: its personas, \"Asha (admin)\" and \"Neha (member)\", log in once and reuse the cookie the login set. With no cookie, sending as a persona stops with \"Logging in as Asha (admin) answered 200: does your login route work yet?\".</p>\n<p>Asha needs more than a name, too. From chapter 5 she adds venues, shows and showtimes through <code>/admin</code> routes, and a member must not: Sayali does not want any of Parda's 600 members cancelling Diwali showtimes because a route forgot to ask who they are. So every request needs to carry proof of who sent it, the proof must be impossible to fake, and some routes must check the role inside it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "jwt.ts: sign and check a token",
+          "interview": false,
+          "body": [
+            "Write two functions in src/lib/jwt.ts with jsonwebtoken (imported as jwt). signToken({ sub, role }) returns a JWT signed with HS256 and config.jwtSecret: its payload has role, the subject sub as the user's id in a string (\"2\"), and an expiry TOKEN_DAYS (7) days later, so exp minus iat is 604800.",
+            "verifyToken(token) returns { sub, role } for a token this API signed, with sub as a number again (2), and null for anything else, without ever throwing: a payload changed by hand, another secret, an expired token, alg none, a role that is not user or admin, or text that is not a token.",
+            "The Check reads your token's header and payload, verifies it with config.jwtSecret, and tries verifyToken on each of those bad tokens."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "auth.ts: requireAuth and requireRole",
+          "interview": false,
+          "body": [
+            "Write two Express middlewares in src/middleware/auth.ts. requireAuth(req, res, next) reads the cookie SESSION_COOKIE (parda_session) from req.cookies and checks it with verifyToken. For a valid token it puts { id, role } in res.locals.user (id is the token's sub) and calls next(). With no cookie it calls next(unauthorized('Log in first')); with a cookie that does not verify, next(unauthorized('Your session has expired: log in again')). Both are 401 with the code unauthorized.",
+            "requireRole(...roles) returns a middleware for after requireAuth: next() when res.locals.user's role is one of roles, next(forbidden(...)) for another role (403, code forbidden, any message), and next(unauthorized('Log in first')) when there is no res.locals.user.",
+            "The Check runs them on a tiny app of its own with the project's error handler (no cookie, a bad cookie, Neha's and Asha's tokens, requireRole('admin') and requireRole('user', 'admin')), then sends GET /auth/me to the real app signed out and with a token signed by another secret: both 401."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: auth.controller.ts, the session cookie",
+          "interview": true,
+          "body": [
+            "In src/modules/auth/auth.controller.ts, fill in sessionCookie, the cookie's options: httpOnly true, sameSite 'lax', secure config.production, path '/', and maxAge TOKEN_DAYS days in milliseconds (604800000). signupHandler (201 { user }) and loginHandler (200 { user }) also set the cookie SESSION_COOKIE to signToken({ sub: user.id, role: user.role }) with those options.",
+            "logoutHandler clears the cookie with the same options without maxAge and answers 204 with no body. meHandler runs after requireAuth: it reads the person in res.locals.user again with findUser and answers 200 { user }; when findUser finds no one, it throws unauthorized('Your account no longer exists').",
+            "The Check logs in as Neha and reads the Set-Cookie line (HttpOnly, SameSite=Lax, Path=/, Max-Age=604800, no Secure in the lab, a token for Neha), sends GET /auth/me with that cookie, logs out (204, the cookie cleared with Path=/) and wants GET /auth/me to be 401 afterwards. Asha's /auth/me says admin, a signup sets the cookie too, and a deleted account's cookie gets that 401.",
+            "Nikhil will ask: why does Parda keep the token in an httpOnly cookie instead of sending it in the JSON for the React site to keep in localStorage?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "JWTs: a signed token that says who you are; its three parts; what the signature protects and what it does not hide.",
+        "jsonwebtoken: signing with a secret and an expiry, and verifying without trusting anything else.",
+        "Cookies: Set-Cookie and its options, httpOnly, sameSite, secure, maxAge, path, and clearing one.",
+        "Middleware that guards a route: requireAuth puts the person in res.locals, requireRole checks the role.",
+        "401 and 403: who are you, and you may not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/signup-and-login",
+          "text": "3. Signup and login"
+        },
+        {
+          "href": "/learn/parda-api/admin-venues-and-shows",
+          "text": "5. Admin: venues and shows"
+        }
+      ],
+      "metaDescription": "Learn to keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with middleware that knows who is asking…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/sessions-and-roles",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "admin-venues-and-shows",
+      "partNumber": 3,
+      "partTitle": "Running Parda",
+      "title": "Admin: venues and shows",
+      "eyebrow": "Booking backend project · Chapter 5 of 12",
+      "lead": "By the end of this chapter you can write the services behind Parda's admin screens: create a venue with every seat in one transaction, add, change and delete shows with Drizzle, turn Postgres's refusals into 404 and 409 answers, and put a router behind a login and an admin role. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the services behind Parda's admin screens: create a venue with every seat in one transaction, add, change and delete shows with Drizzle, turn Postgres's refusals into 404 and 409 answers, and put a router behind a login and an admin role. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Running Parda",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every week <strong>Asha</strong>, who runs Parda's operations, adds what is new: venues that join Parda, the films and plays they will show. Today she sends Nikhil a spreadsheet and he types SQL. For Diwali week three venues join at once: Sur Sangam Hall in Deccan (280 seats), Natya Ghar in Shivajinagar (240) and Sahyadri Lawns in Aundh (870). That is 1,390 seat rows, and nobody types those by hand.</p>\n<p>When Nikhil added Moti Mahal Talkies in September, his script stopped halfway through the balcony: the venue was there with 340 of its 460 seats, the site showed it, and the missing rows looked sold out. He fixed it with three more SQL statements at midnight. A venue must appear <strong>whole or not at all</strong>.</p>\n<p>The API so far has accounts and roles (chapters 3 and 4) but nothing for an admin to do. This chapter adds the admin routes, and only Asha's account may use them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "venues.service.ts: a venue with all its seats, all or nothing",
+          "interview": false,
+          "body": [
+            "Write createVenue(input) in venues.service.ts. input is { name, area, kind, screens }, and each screen is { name, layout }, a layout being rows like { row: 'A', seats: 18, class: 'Front' }.",
+            "In one transaction: insert the venue; for each screen, insert it with the venue's id, then insert every seat of its layout (seatsForLayout from chapter 2 makes them) with the screen's id.",
+            "Return { id, name, area, kind, screens }, where screens has one { id, name, seats } per screen given, in order, and seats is how many seats that screen got. The Check adds Sur Sangam Hall, Deccan (a hall of 14 rows of 20, so 280 seats) and reads the seats back.",
+            "When anything fails, nothing may stay: no venue, no screen, no seat. A unique violation (a venue name that exists, or one screen name twice in a venue) becomes conflict('venue_exists', a sentence), a 409; any other error is thrown on as it is. The Check tries Natya Ghar with its screen name Main stage twice, Kala Talkies again, and a layout with row A twice, and counts the rows after each."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "shows.service.ts: add, change and delete a show",
+          "interview": false,
+          "body": [
+            "Write three functions in shows.service.ts.",
+            "createShow(input): input is { title, kind, language, minutes, certificate }. Insert it and return the whole new row, with its id and createdAt.",
+            "updateShow(id, changes): changes holds only the fields to change. Change them on the show with that id only, and return the whole updated row. When there is no such show, throw notFound('There is no show ' + id), a 404 with code not_found.",
+            "deleteShow(id): when the show has showtimes, throw conflict('show_has_showtimes', a sentence), a 409, and keep it. Otherwise delete it; when there is no such show, throw the same notFound. It returns nothing.",
+            "The Check adds Diwali Dhamaka (comedy, Hindi, 80 minutes, UA 13+), changes its minutes to 85 and makes sure no other show changed, updates show 999, tries to delete Ghar Wapsi Express (show 1, which has showtimes), deletes Diwali Dhamaka, and deletes show 999."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: admin.routes.ts, admins only",
+          "interview": true,
+          "body": [
+            "Write adminRouter in admin.routes.ts, the Express Router that app.ts mounts. For every path under /admin, first requireAuth and then requireRole('admin') (chapter 4's middleware): signed out is 401, a member such as Neha is 403, and nothing else runs for them.",
+            "Then five routes, each with the given validate and controller: GET /admin/venues with listVenuesHandler; POST /admin/venues with a body of createVenueSchema and createVenueHandler; POST /admin/shows with createShowSchema and createShowHandler; PATCH /admin/shows/:id with params idParams and a body of updateShowSchema, and updateShowHandler; DELETE /admin/shows/:id with params idParams and deleteShowHandler.",
+            "The Check calls the whole app: signed out, as Neha and as Asha. As Asha it sends each route a body or id its schema refuses and wants the validation's 400, which shows the route and its validation are there.",
+            "Nikhil will ask: why is a member who is logged in told 403, and a visitor who is not logged in told 401?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Controller, service, router: where each piece of a route lives in this project.",
+        "Transactions: db.transaction, all or nothing, and why every query inside goes through tx.",
+        "Insert, update and delete with returning: getting the rows back, and seeing \"not found\".",
+        "From a database error to an answer: a unique violation becomes a 409 your client can read.",
+        "Guarding a router: requireAuth then requireRole('admin'), in the right order."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/sessions-and-roles",
+          "text": "4. Sessions and roles"
+        },
+        {
+          "href": "/learn/parda-api/admin-showtimes",
+          "text": "6. Admin: showtimes"
+        }
+      ],
+      "metaDescription": "Learn to write the services behind Parda's admin screens: create a venue with every seat in one transaction, add, change and delete shows with Drizzle, turn…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/admin-venues-and-shows",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "admin-showtimes",
+      "partNumber": 3,
+      "partTitle": "Running Parda",
+      "title": "Admin: showtimes",
+      "eyebrow": "Booking backend project · Chapter 6 of 12",
+      "lead": "By the end of this chapter you can let Asha schedule showtimes safely: work with moments in time (timestamptz, offsets, Date), check a showtime's prices against its screen's seat classes, find a clash with the one condition that catches every overlap, and cancel a showtime without stranding people who paid. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let Asha schedule showtimes safely: work with moments in time (timestamptz, offsets, Date), check a showtime's prices against its screen's seat classes, find a clash with the one condition that catches every overlap, and cancel a showtime without stranding people who paid. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Running Parda",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A showtime is what Parda actually sells: one show, on one screen, at one moment, with a price for every seat class. Asha plans each week's showtimes in a grid, and the grid has gone wrong in two ways. In September a play at Natya Ghar was put at 7:30 pm when a film still ran on that stage until 8:10 pm, and 140 people waited in the lobby. And a showtime at Rangdeep went on sale with a price for \"Balcony\", a class Rangdeep does not have, and none for its Back rows, so the site showed those seats for ₹0.</p>\n<p>Chapter 5 gave Asha venues and shows. The admin routes for showtimes are there now too, given, and they call two services that do not exist yet. Both rules, \"every class has a price\" and \"no two showtimes share a screen at once\", are yours to write.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prices.ts: every seat class priced, no stray class",
+          "interview": false,
+          "body": [
+            "Write priceProblems(classes, prices) in prices.ts. classes is the screen's seat classes (a list of text, like Balcony, Front, Middle); prices is an object of class to rupees, as Asha sent it.",
+            "Return a list of sentences, empty when the prices are right: first, for each class in classes that has no price, in the order of classes, \"No price for Balcony\"; then, for each key of prices that is not one of the classes, in the order of the keys, \"The screen has no Gold seats\".",
+            "A price of 0 still counts as a price for its class (the amount is not this function's business). Do not change the list or the object you are given. The Check tries six cases, from right prices to two missing classes and two stray ones."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: showtimes.service.ts, schedule a showtime in a free slot",
+          "interview": true,
+          "body": [
+            "Write createShowtime(input) in showtimes.service.ts. input is { showId, screenId, startsAt, prices }, startsAt being a date and time with its offset, such as 2026-11-08T10:00:00+05:30.",
+            "No show with that id, or no screen with that id: throw notFound with a sentence (404). Read the distinct seat classes of the screen's seats and ask priceProblems; when it finds problems, throw unprocessable('bad_prices', the problems joined with a semicolon and a space), a 422.",
+            "The new showtime takes the screen from startsAt until endsAt, which is startsAt plus the show's minutes plus config.turnaroundMinutes (15). When another showtime on that screen, whose status is not cancelled, has a slot that overlaps this one, throw conflict('screen_busy', a sentence), a 409. Two slots overlap when each starts before the other ends; one that ends exactly when the next starts does not overlap it.",
+            "Otherwise insert it and return the whole new row (endsAt included, status scheduled). The Check schedules The Last Show at Moti Mahal (109 minutes) on Kala Talkies' screen 1 at Sun 8 Nov 10:00 am and wants endsAt 12:04 pm, then tries a start inside Ghar Wapsi Express's slot (Fri 9:30 pm to 12:07 am), a slot around a show at The Attic, slots that touch others exactly, another screen, and the place of a cancelled showtime.",
+            "Nikhil will ask: why is \"each starts before the other ends\" enough, and why not just check whether the new start falls inside an old slot?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "showtimes.service.ts: cancel a showtime",
+          "interview": false,
+          "body": [
+            "Write cancelShowtime(id) in showtimes.service.ts. When the showtime has bookings whose status is confirmed (paid), throw conflict('showtime_has_bookings', a sentence), a 409, and leave it scheduled: those people are refunded first. Pending bookings do not stop it.",
+            "Otherwise set its status to cancelled and return the whole updated row. No such showtime: throw notFound with a sentence (404). Only that showtime changes.",
+            "The Check gives showtime 2 a confirmed booking and showtime 3 a pending one, then cancels both, then 999, then calls POST /admin/showtimes/5/cancel as Neha (403) and as Asha (200)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Moments in time: timestamptz in Postgres, offsets in requests, Date in TypeScript, and why text comparison of times is wrong.",
+        "Distinct values: Drizzle's selectDistinct.",
+        "Overlapping intervals: the one condition that finds every clash, and the tempting one that misses some.",
+        "Rules from the business: the cleaning turnaround, cancelled showtimes that no longer block, paid bookings that stop a cancel."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/admin-venues-and-shows",
+          "text": "5. Admin: venues and shows"
+        },
+        {
+          "href": "/learn/parda-api/browsing-shows",
+          "text": "7. Browsing shows"
+        }
+      ],
+      "metaDescription": "Learn to let Asha schedule showtimes safely: work with moments in time (timestamptz, offsets, Date), check a showtime's prices against its screen's seat…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/admin-showtimes",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "browsing-shows",
+      "partNumber": 4,
+      "partTitle": "Selling seats",
+      "title": "Browsing shows",
+      "eyebrow": "Booking backend project · Chapter 7 of 12",
+      "lead": "By the end of this chapter you can write the public side of Parda's API: filter a list with conditions built from a request, search text with ILIKE safely, return one page of results with the total, and draw a seat map with left joins that keep every seat. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the public side of Parda's API: filter a list with conditions built from a request, search text with ILIKE safely, return one page of results with the total, and draw a seat map with left joins that keep every seat. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Selling seats",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Rukhsana's React site has a home page of shows, a search box, filter chips for films, plays, comedy and music, and a seat map. Until now its <code>api.js</code> answered from JSON files baked into the site. For Diwali week the site must read Parda's real data: the 24 shows of the catalogue now, and Sayali plans 120 by December, with a page of 10 at a time on a phone. And the seat map must be <strong>live</strong>: a seat someone booked a minute ago cannot look free.</p>\n<p>Everything so far was for admins. These routes are for everyone, signed in or not: <code>GET /shows</code>, <code>GET /showtimes</code> and <code>GET /showtimes/:id/seats</code>. The routes and controllers are given; the queries behind them are yours.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pagination.ts: pages of results",
+          "interview": false,
+          "body": [
+            "Write pageOf(query) and pageResult(items, total, p) in src/lib/pagination.ts.",
+            "pageOf: query holds page and limit as the URL gave them, as text or missing. Return { page, limit, offset }: page is a whole number from 1 (missing or empty text means 1); limit is a whole number from 1 (missing or empty means DEFAULT_LIMIT, 10), and above MAX_LIMIT (50) it is cut to 50; offset is how many rows the page skips, (page - 1) times limit. Anything else (abc, 0, -3, 1.5, 2abc) throws badRequest('page must be a whole number from 1 up'), or the same sentence for limit: a 400 with code bad_request.",
+            "pageResult: return { items, page, limit, total, pages }, where pages is how many pages the total makes with p.limit to a page, at least 1. pageResult of two items, a total of 24 and page 2 of 10 is { items, page: 2, limit: 10, total: 24, pages: 3 }.",
+            "The Check calls both, then GET /shows?limit=abc and GET /shows?page=0 through the app (400 each)."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: browse.service.ts, find shows",
+          "interview": true,
+          "body": [
+            "Write listShows(filters, p) in browse.service.ts. filters may hold kind (only that kind), language (only that language, in any case: hindi finds Hindi) and q (only shows whose title contains those words, in any case). A missing filter keeps every show. p is pageOf's { page, limit, offset }.",
+            "Return pageResult(items, total, p): items is one page of shows ordered by title (then id), each with id, title, kind, language, minutes and certificate; total is how many shows match every filter, on all pages together.",
+            "Before q goes into the pattern, put a backslash before each backslash, percent sign and underscore in it, so that someone who types 100% finds no show instead of every show.",
+            "The Check lists the 24 seeded shows a page at a time (page 1 starts Aaji Rocks, page 3 is the last 4), filters Hindi films (4: Biryani Bros, Ghar Wapsi Express, Kaagaz Ki Nao, Lal Batti), searches ghar and THE, combines all three filters, and searches %, _ and 100% (0 each).",
+            "Nikhil will ask: q already travels to Postgres as a parameter, so it cannot inject SQL. Why escape the percent sign and the underscore at all?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "browse.service.ts: the seat map of a showtime",
+          "interview": false,
+          "body": [
+            "Write getSeatMap(showtimeId) in browse.service.ts. No such showtime: throw notFound with a sentence (404).",
+            "Otherwise return { showtimeId, status, counts: { free, held, booked }, rows }, where status is the showtime's status and rows lists every seat of the showtime's screen, row by row in the layout's order (A first): { row, seats }, with each seat { id, label, class, price, status } by number. label is like E7 (seatLabel makes it); price is the showtime's price for the seat's class.",
+            "A seat's status is booked when booking_seats has it for this showtime; held when holds has it for this showtime with an expires_at still in the future; free otherwise, so an expired hold is free. Holds and bookings of other showtimes do not count. counts says how many seats have each status.",
+            "The Check holds E7 of showtime 9 (Ghar Wapsi Express), gives E8 a hold that expired yesterday, books E9, and holds and books two seats of another showtime on the same screen, then wants all 412 seats, E7 held, E8, E10, E11 and E12 free, E9 booked, A1 free at ₹120, and counts { free: 410, held: 1, booked: 1 }."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Pagination: page and limit from the URL, limit and offset in SQL, and the total that \"Page 2 of 3\" needs.",
+        "Optional filters: building a list of conditions and combining them.",
+        "ILIKE and its wildcards: case-insensitive search, and escaping % and _.",
+        "Left joins: keeping rows with no match, and where a condition must go."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/admin-showtimes",
+          "text": "6. Admin: showtimes"
+        },
+        {
+          "href": "/learn/parda-api/seat-holds",
+          "text": "8. Seat holds"
+        }
+      ],
+      "metaDescription": "Learn to write the public side of Parda's API: filter a list with conditions built from a request, search text with ILIKE safely, return one page of results…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/browsing-shows",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "seat-holds",
+      "partNumber": 4,
+      "partTitle": "Selling seats",
+      "title": "Seat holds",
+      "eyebrow": "Booking backend project · Chapter 8 of 12",
+      "lead": "By the end of this chapter you can hold seats for a member inside one transaction, all or nothing; read what Postgres does when two transactions insert the same row at the same moment (one waits for the other's lock, then fails with a unique violation); and turn that violation into a clean 409 that Rukhsana's seat map can show. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can hold seats for a member inside one transaction, all or nothing; read what Postgres does when two transactions insert the same row at the same moment (one waits for the other's lock, then fails with a unique violation); and turn that violation into a clean 409 that Rukhsana's seat map can show. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Selling seats",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>This is the chapter Parda's backend exists for. On Saturday 17 October the old booking script sold seat E7 of the 9:30 pm <em>Ghar Wapsi Express</em> to two people, and 11 more seats twice that weekend, because it checked \"is the seat free?\" and then wrote \"it is theirs\" as two separate steps. Datta refunded 12 people. For Diwali week Sayali has one rule: no seat is ever sold twice.</p>\n<p>Rukhsana's seat map works like every cinema site: you tap E7 and E8, and they are <strong>held</strong> for you for 10 minutes while you pay; nobody else can tap them. Chapter 7 already shows held seats on the map. What is missing is the code that holds them. That code has three ways to go wrong:</p>\n<ul><li>It holds E7, then fails on E8, and leaves E7 held: <strong>half a pick</strong>.</li><li>Neha picks again, her old seats are deleted, the new pick fails, and she has <strong>nothing</strong>.</li><li>Neha and Pranav tap E7 in the same second, and both get it, or one gets a <strong>500</strong>.</li></ul>\n<p>Chapter 1 put the rule in the database: the <code>holds</code> table has a unique constraint <code>holds_showtime_seat</code> on (showtime_id, seat_id). This chapter uses it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "holds.service.ts: hold seats, all or nothing",
+          "interview": false,
+          "body": [
+            "Write holdSeats(userId, { showtimeId, seatIds }) in src/modules/holds/holds.service.ts. It keeps the seats for this member for config.holdMinutes (10) minutes, every step inside one transaction, in this order: no such showtime is an AppError 404; a showtime whose status is not scheduled is a 409 with code showtime_cancelled; any seat id that is not a seat of the showtime's screen is a 422 with code bad_seats; then delete this showtime's holds that are this member's own (a new pick replaces the old one) or that have expired (expires_at at or before now); then any seat already sold (a booking_seats row for this showtime) is a 409 with code seat_taken; then insert one holds row per seat with expiresAt now plus 10 minutes.",
+            "Return { showtimeId, seats, expiresAt }: seats are the seat labels in the order asked, such as [\"E7\", \"E8\"] (seatLabel makes them), and expiresAt is the Date you stored.",
+            "The Check holds E7 and E8 (seats 79 and 80) of showtime 9 for Neha (user 2), tries showtime 999, a cancelled showtime and seat 500 of another screen, lets Neha pick E9 instead, holds a seat whose hold expired a minute ago, and finally asks for E6 and E7 when E7 is sold while Neha holds E5: that is refused, E6 must not be held and E5 must still be hers. Then POST /holds as Neha must answer 201 and the seat map must show E7 as held."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: holds.service.ts, two people and one seat",
+          "interview": true,
+          "body": [
+            "When two members hold the same seat at the same moment, Postgres lets one insert in and refuses the other with a unique violation (code 23505) on the constraint holds_showtime_seat. Make holdSeats turn that into an AppError 409 with code seat_taken, never a 500. Read the code and the constraint with the helpers in src/lib/pg-errors.ts (isUniqueViolation or pgErrorCode, and pgConstraint), not from the error's message: Drizzle wraps the driver's error, and the code is on its cause.",
+            "The Check opens a transaction of its own that holds E7 for Pranav (user 3) and keeps it open while your holdSeats holds E7 for Neha; your insert waits, then the Check commits and your call must reject with the AppError 409 seat_taken, and E7 must have one hold, Pranav's. Then Neha and Pranav hold E8 at the same moment: exactly one gets it and the other gets the 409. Then POST /holds as Asha for a seat Neha holds must answer 409 with the code seat_taken.",
+            "Nikhil will ask: Neha's insert waited until Pranav's transaction ended. What was it waiting for, and why did it fail afterwards instead of going in?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "holds.service.ts: let go of my seats",
+          "interview": false,
+          "body": [
+            "Write releaseHolds(userId, showtimeId). It deletes this member's holds on that showtime, and nobody else's, and returns how many it deleted, as a number (0 when there were none).",
+            "The Check gives Neha two holds on showtime 9 and one on showtime 4, and Pranav one on showtime 9: releaseHolds(2, 9) must return 2 and leave Pranav's hold and Neha's hold on showtime 4. Then DELETE /holds/9 as Neha, holding one seat, must answer 200 with { \"released\": 1 }."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A hold: a row that keeps a seat for one member until expires_at.",
+        "One transaction, all or nothing: every step commits together or none does.",
+        "Row locks and the unique index: what Postgres does when two transactions insert the same seat.",
+        "Error mapping: turning Postgres's 23505 into a 409 seat_taken.",
+        "Why checking first is not enough, shown with a real lock."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/browsing-shows",
+          "text": "7. Browsing shows"
+        },
+        {
+          "href": "/learn/parda-api/bookings-and-payments",
+          "text": "9. Bookings and the payment webhook"
+        }
+      ],
+      "metaDescription": "Learn to hold seats for a member inside one transaction, all or nothing; read what Postgres does when two transactions insert the same row at the same moment…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/seat-holds",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "bookings-and-payments",
+      "partNumber": 4,
+      "partTitle": "Selling seats",
+      "title": "Bookings and the payment webhook",
+      "eyebrow": "Booking backend project · Chapter 9 of 12",
+      "lead": "By the end of this chapter you can turn a member's held seats into a pending booking at the right price, check that a webhook really comes from the payment provider (an HMAC signature over the exact bytes, compared in constant time), and act on a payment exactly once, however many times the provider sends it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a member's held seats into a pending booking at the right price, check that a webhook really comes from the payment provider (an HMAC signature over the exact bytes, compared in constant time), and act on a payment exactly once, however many times the provider sends it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Selling seats",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Neha holds E7 and E8 for the 9:30 pm <em>Ghar Wapsi Express</em>. Now she must pay ₹400: two Middle seats at ₹180 and Parda's fee of ₹20 a seat. Parda does not take card numbers itself. The React site sends Neha to the payment provider's page; she pays there; and some seconds later the provider's server calls Parda's server to say so. That call is a <strong>webhook</strong>: <code>POST /webhooks/payments</code>, from the provider, with no cookie and no logged-in user.</p>\n<p>Two things go wrong with webhooks in every company that has them, and Datta has seen both on the old script:</p>\n<ul><li><strong>Anyone can call the URL.</strong> A script that posts <code>{\"type\": \"payment.captured\", \"bookingId\": 1}</code> would get free tickets if Parda believed it.</li><li><strong>Providers send the same event more than once.</strong> If a delivery times out on their side, they retry; sometimes two copies arrive together. The old script confirmed a booking once per delivery and sent two e-tickets; worse, it once counted the same ₹1,200 twice in a venue owner's payout. Sayali wants venue owners paid right.</li></ul>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "bookings.service.ts: turn holds into a booking",
+          "interview": false,
+          "body": [
+            "Write createBooking(userId, showtimeId) in src/modules/bookings/bookings.service.ts, all in one transaction. No such showtime is an AppError 404. Read this member's holds on the showtime that have not expired (expires_at after now), with their seats, locked for update; none is a 409 with code no_holds. amount is the sum of each seat's price from the showtime's prices for the seat's class; fee is config.feePerSeat (20) times the number of seats. Insert the booking (its status starts as pending), one booking_seats row per seat with that seat's price, and delete those holds.",
+            "Return { id, status, showtimeId, seats, amount, fee, total }: seats are the seat labels (E7) ordered by seat id, and total is amount plus fee.",
+            "The Check gives Neha (user 2) live holds on E7 (Middle, ₹180) and P1 (Balcony, ₹240) of showtime 9, an expired hold on E9, and gives Pranav a hold on E8. createBooking(2, 9) must return seats [\"E7\", \"P1\"], amount 420, fee 40, total 460 and status pending, store the booking and its two booking_seats rows (prices 180 and 240), delete Neha's holds and keep Pranav's. A second call is the 409 no_holds; showtime 999 is the 404. Then POST /bookings as Neha after holding E10 must answer 201 with total 200, and as Asha, who holds nothing, 409 with the code no_holds. listMyBookings is given."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "signature.ts: is this webhook really from the provider?",
+          "interview": false,
+          "body": [
+            "Write signBody(body, secret) and verifySignature(body, header, secret) in src/modules/payments/signature.ts. body is a string or a Buffer. signBody returns \"sha256=\" followed by the HMAC-SHA256 of the body's exact bytes with the secret, as 64 lower-case hex characters.",
+            "verifySignature returns true only when header is exactly signBody(body, secret), and false, without throwing, for a missing header, a signature made with another secret, a body changed by one byte, a header of the wrong length, or the hex digest without \"sha256=\". Compare in constant time with timingSafeEqual from node:crypto, on two Buffers of the same length.",
+            "The Check compares signBody with its own HMAC, for a string and for a Buffer, and tries each of those headers. Then POST /webhooks/payments with no signature, and signed with another secret, must answer 401, and a body signed with the app's secret must get past the signature."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: payments.service.ts, act on a payment once",
+          "interview": true,
+          "body": [
+            "Write handlePaymentEvent(event) in src/modules/payments/payments.service.ts, in one transaction. event is { id, type, data: { bookingId, paymentId, amount } } and type is payment.captured or payment.failed. Read the booking locked for update; none is an AppError 404. Store the event in payments (bookingId, eventId from the event's id, providerPaymentId from data.paymentId, amount, status captured or failed, and the whole event as payload) with an insert that does nothing on a conflict on event_id. If nothing was stored, the event came before: return { duplicate: true, bookingId, status } with the booking's status and change nothing. A booking that is not pending: return { duplicate: false, bookingId, status } and change nothing. payment.failed sets the booking cancelled and deletes its booking_seats rows. payment.captured needs data.amount to equal the booking's amount plus fee, else a 422 with code wrong_amount; then status confirmed and confirmedAt now. Return { duplicate: false, bookingId, status } with the new status.",
+            "The Check confirms a ₹400 booking with evt_1, sends evt_1 again (duplicate true, confirmed_at unchanged, one payments row), sends ₹999 for another ₹400 booking (422, still pending, nothing stored), fails that booking (cancelled, its seats freed) and tries booking 999 (404). Then, through the app, it holds and books as Neha and sends the same signed webhook twice: 200 confirmed, then 200 with duplicate true, and GET /bookings/me shows the booking confirmed.",
+            "Nikhil will ask: the provider sends payment.captured twice for one booking, both at once. Why does the unique event_id, and not a check before the insert, keep the booking from being acted on twice?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A booking from holds: one transaction that prices the seats, stores the order and deletes the holds.",
+        "Locking rows you read with for update, so the same request twice cannot book twice.",
+        "Webhooks: how a provider tells you about a payment.",
+        "HMAC signatures: proof that a body came from someone who knows the secret, and why the bytes must be exact.",
+        "Constant-time comparison with timingSafeEqual.",
+        "Idempotency: a unique event id, so an event is acted on once."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/seat-holds",
+          "text": "8. Seat holds"
+        },
+        {
+          "href": "/learn/parda-api/validation-and-errors",
+          "text": "10. Validation and errors"
+        }
+      ],
+      "metaDescription": "Learn to turn a member's held seats into a pending booking at the right price, check that a webhook really comes from the payment provider (an HMAC signature…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/bookings-and-payments",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "validation-and-errors",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Validation and errors",
+      "eyebrow": "Booking backend project · Chapter 10 of 12",
+      "lead": "By the end of this chapter you can check every part of a request against zod schemas and report every problem at once, send every error the API makes in one shape (with the right status for bad JSON, a broken database rule or a bug), keep a 500's real message in the server log instead of the client's screen, and write a strict schema that refuses a time without its offset or a price in paise. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can check every part of a request against zod schemas and report every problem at once, send every error the API makes in one shape (with the right status for bad JSON, a broken database rule or a bug), keep a 500's real message in the server log instead of the client's screen, and write a strict schema that refuses a time without its offset or a price in paise. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Rukhsana is wiring the React site's sign-up form to <code>POST /auth/signup</code>. Ira's design shows a red line under every field that is wrong. Today the API tells her one problem at a time, so Neha fixes her email, presses Sign up, and only then learns her password is too short. Rukhsana also needs <strong>one error shape</strong>: her code reads <code>error.code</code> and shows <code>error.message</code>, and any answer that is not in that shape breaks her page.</p>\n<p>Asha found worse while scheduling Diwali week. Here is what chapter 9's code does with what she, or a script with a bug, might send:</p>\n<pre><code>$ signup, three bad fields\n{\"error\":{\"code\":\"bad_request\",\"message\":\"Give a valid email address\"}} [400]\n$ login, bad JSON\n{\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our side\"}} [500]\n$ showtime 2026-11-08 10:00\n{\"showtime\":{\"id\":24,\"showId\":7,\"screenId\":1,\"startsAt\":\"2026-11-08T10:00:00.000Z\",\"endsAt\":\"2026-11-08T12:04:00.000Z\",\"prices\":{\"Front\":120,\"Middle\":180,\"Balcony\":240},\"status\":\"scheduled\"}} [201]\n$ showtime tomorrow\n{\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our side\"}} [500]\n$ showtime price 120.5\n{\"showtime\":{\"id\":25,\"showId\":7,\"screenId\":1,\"startsAt\":\"2026-11-08T12:30:00.000Z\",\"endsAt\":\"2026-11-08T14:34:00.000Z\",\"prices\":{\"Front\":120.5,\"Middle\":180,\"Balcony\":240},\"status\":\"scheduled\"}} [201]</code></pre>\n<p>Three problems, one reported. A typo in JSON is \"our fault\", a 500. Asha meant 10:00 am in Pune and got 10:00 UTC, which is 3:30 pm in Pune: the morning show is now in the afternoon. \"tomorrow\" crashed the insert. And Front seats now cost ₹120.50, in an API where money is whole rupees. None of these is a bug in a service: the input should never have reached it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "validate.ts: report every problem at once",
+          "interview": false,
+          "body": [
+            "Rewrite validate({ body, query, params }) in src/middleware/validate.ts. Today it stops at the first problem with a 400. Make it check every part that has a schema and collect every zod issue of every part, in the order body, query, params, each as { in, path, message }: in is the part (body, query or params), path is the issue's path joined with dots (prices.Front), message is zod's message. If there is any issue, call next with new AppError(422, 'validation_failed', 'Some fields are not right', details), where details is that list; never answer the request yourself. When every part passes, keep today's behaviour: the parsed body replaces req.body, the parsed query and params go to res.locals.query and res.locals.params, then next() with nothing.",
+            "The Check runs your middleware on a request with two problems in the body, one in the query and one in the params (four details, in that order), on a nested price (path prices.Front), and on a good request (zod's parsed values, numbers from the query and params). Then POST /auth/signup with a bad email, an empty name and a short password must answer 422 with three details, and GET /shows?kind=opera a 422 with a detail in the query. The details reach the client only once Task 2's error handler sends them."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: error-handler.ts, one error shape",
+          "interview": true,
+          "body": [
+            "Write toErrorResponse(err) in src/middleware/error-handler.ts. It returns { status, body } with body { error: { code, message, details? } }: an AppError gives its status, code and message, and details only when the error has details; an error whose type is entity.parse.failed (express.json() could not read the body) gives 400, code bad_json, message The request body is not valid JSON; type entity.too.large gives 413, code too_large, message The request body is too large; Postgres code 23505 (read with pgErrorCode, which also looks at Drizzle's cause) gives 409, code conflict, message That already exists; 23503 gives 409, code conflict, message Something it refers to does not exist, or still uses it; anything else gives 500, code internal, message Something went wrong on our side, never the error's own message.",
+            "Then make errorHandler answer with the status and body toErrorResponse gives, and console.error the error when the status is 500 or more (and only then). notFoundHandler stays as it is.",
+            "The Check calls toErrorResponse with each kind of error (a Drizzle error with the code on its cause, an Error whose message holds a password), calls errorHandler for a 500 and a 422, and sends POST /auth/login with a body that is not valid JSON (400 bad_json) and GET /nowhere (404 in the one shape).",
+            "Nikhil will ask: why must a 500 never send the error's own message to the client, and where does that message go?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "showtimes.schemas.ts: a strict showtime",
+          "interview": false,
+          "body": [
+            "Rewrite createShowtimeSchema in src/modules/showtimes/showtimes.schemas.ts, keeping its name and the type CreateShowtimeInput. showId and screenId are whole numbers from 1 up; startsAt is a date and time with its offset, such as 2026-11-06T21:30:00+05:30 (Z counts as an offset), so 2026-11-08 10:00, 2026-11-08T10:00:00 and tomorrow are refused; prices is an object of class names (not empty) to whole rupees from 1 to 10000, so 120.5, 0, -5 and 10001 are refused; and any key the schema does not name (venue) is refused.",
+            "The Check parses a good showtime (and the same with Z), then each of those bad values, and wants each refused at its field (startsAt, prices.Front, showId, screenId). Then POST /admin/showtimes as Asha with startsAt 2026-11-08 10:00 must answer 422 with a detail at startsAt, and a good showtime (The Last Show at Moti Mahal, show 7, on screen 1 at 2026-11-08T10:00:00+05:30) 201, starting at 2026-11-08T04:30:00.000Z."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "zod issues: every problem with a value, with its path and message.",
+        "Validation middleware that collects them all into one 422.",
+        "Express error middleware: how errors reach it, and why it answers every error.",
+        "One error shape for our errors, the body parser's, Postgres's and our bugs.",
+        "Never leaking a 500: the message goes to the log, a fixed sentence to the client.",
+        "Strict schemas: integers, ranges, ISO date-times with offsets, no unknown keys."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/bookings-and-payments",
+          "text": "9. Bookings and the payment webhook"
+        },
+        {
+          "href": "/learn/parda-api/writing-tests",
+          "text": "11. Writing tests"
+        }
+      ],
+      "metaDescription": "Learn to check every part of a request against zod schemas and report every problem at once, send every error the API makes in one shape (with the right…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/validation-and-errors",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "writing-tests",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Writing tests",
+      "eyebrow": "Booking backend project · Chapter 11 of 12",
+      "lead": "By the end of this chapter you can write tests that call Parda's whole API with Vitest and supertest, give every test file a database of its own, test a race between two members and a signed webhook, and tell a test that protects the code from one that only passes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write tests that call Parda's whole API with Vitest and supertest, give every test file a database of its own, test a race between two members and a signed webhook, and tell a test that protects the code from one that only passes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Parda's backend now does everything Diwali week needs: accounts, admin routes, browsing, holds, bookings and payments. Over the next weeks it will keep changing: Asha wants group bookings, Rukhsana wants a member's ticket page, Sayali wants a second payment provider. Every change can break something that works today, and the three things that must never break are the ones that cost money or trust:</p>\n<ul><li><strong>login</strong>: a wrong password must never get a session;</li><li><strong>holds</strong>: two members must never hold one seat;</li><li><strong>payments</strong>: an unsigned webhook must never confirm a booking, and the same event delivered twice must confirm it once.</li></ul>\n<p>Until now the Check has tested your code. A Check is not there when Nikhil changes <code>holdSeats</code> on a Friday evening. Tests in the repository are: they run on every change, in seconds, on every developer's machine, and they say what broke before Datta's phone does. In this chapter you write them.</p>\n<p>The catch is that a test can pass and protect nothing. A test with no assertion passes. A test that checks the status but not the cookie passes on a login that hands out a cookie scripts can read. So this chapter's Check grades your tests the hard way: it runs them on our code, where they must pass, and on broken copies of our code, where they must fail.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "auth.test.ts: test the login",
+          "interview": false,
+          "body": [
+            "In tests/auth.test.ts, write tests for POST /auth/login with Neha (people.neha from tests/helpers.ts). With her email and password: assert the status is 200, and that the Set-Cookie header starts with parda_session= and contains HttpOnly. With her email and a wrong password: assert the status is 401 and that there is no Set-Cookie header.",
+            "Keep the starter's imports and its line that calls testApp(): the app then runs on a database of this file's own. Run npm test in the terminal.",
+            "The Check runs your file three times: on our code, where every test must pass, and on two broken copies of the project, where at least one test must fail: one whose login takes any password, and one whose session cookie is not HttpOnly."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "holds.test.ts: test the race for one seat",
+          "interview": false,
+          "body": [
+            "In tests/holds.test.ts, write a test where Neha and Pranav (people.neha, people.pranav) both hold seat E7 (seeded.e7) of showtime 9 (seeded.showtimeId) at the same moment. Log both in with t.loginAs, send both POST /holds requests together and wait for both, then assert: the two statuses, sorted, are 201 and 409; the 409's body.error.code is seat_taken; and the holds table has exactly one row for that showtime and seat (t.sql runs plain SQL on the test database).",
+            "The Check runs your file on our code, where it must pass, and on two broken copies of holdSeats, where it must fail: one that lets both members hold the seat (two 201s), and one that answers the second member with a 500."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: payments.test.ts, test the webhook",
+          "interview": true,
+          "body": [
+            "In tests/payments.test.ts, the starter's beforeAll books E7 and E8 for Neha (booking.id, booking.total) and captured(id) makes a payment.captured event for that total. Write two tests. First: send captured('evt_unsigned') to POST /webhooks/payments with plain supertest and no signature; assert the status is 401, and that the booking's status in the bookings table is still pending. Second: send captured('evt_1') with t.webhook, which signs it; assert the status is 200 and the body has duplicate false and status confirmed; send the same event again; assert the status is 200 and duplicate is true.",
+            "The Check runs your file on our code, where it must pass, and on two broken copies, where it must fail: a signature check that lets every body in, and a payment handler that acts on the same event a second time.",
+            "Nikhil will ask: a test passes on your code. How do you know it would fail if the code were wrong?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Vitest: describe, it and expect, and what a failure tells you.",
+        "supertest: calling the Express app with no port, reading the status, the headers and the body; an agent that keeps a cookie.",
+        "A database per test file: why tests never share rows, and what tests/helpers.ts does.",
+        "Testing a race: two requests at once, and an assertion that does not care who wins.",
+        "Testing a webhook: a signed body, an unsigned one, and the same event twice.",
+        "Mutation testing: breaking the code on purpose to see whether a test notices."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/validation-and-errors",
+          "text": "10. Validation and errors"
+        },
+        {
+          "href": "/learn/parda-api/hardening-and-take-home",
+          "text": "12. Hardening and the take-home"
+        }
+      ],
+      "metaDescription": "Learn to write tests that call Parda's whole API with Vitest and supertest, give every test file a database of its own, test a race between two members and a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/writing-tests",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "hardening-and-take-home",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Hardening and the take-home",
+      "eyebrow": "Booking backend project · Chapter 12 of 12",
+      "lead": "By the end of this chapter you can write the middleware every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a JSON API sends, and one log line per request with an id a support ticket can quote. Then you take the whole codebase home, ready to push to GitHub. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the middleware every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a JSON API sends, and one log line per request with an id a support ticket can quote. Then you take the whole codebase home, ready to push to GitHub. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Diwali week starts on Friday 6 November, and Parda's API goes public: Rukhsana's site calls it from every member's phone, and anyone on the internet can call it too. Three things are missing, and Nikhil has a story for each.</p>\n<p><strong>Guessing passwords.</strong> Login checks a bcrypt hash, about 86 ms a try on the lab's machine. Nothing stops a script from trying Neha's email with a list of common passwords, all day. Here are six wrong tries in a row with this chapter's starter, which is the app as chapter 11 left it:</p>\n<pre><code>401\n401\n401\n401\n401\n401</code></pre>\n<p>Every one is answered, and the seventh would be too.</p>\n<p><strong>Headers.</strong> The starter's <code>/health</code> answers with no security headers at all:</p>\n<pre><code>HTTP/1.1 200 OK\nContent-Type: application/json; charset=utf-8\nContent-Length: 98\nETag: W/\"62-ki25Zkx61LtAKsvyKhymdKYyfm0\"\nDate: Sat, 24 Oct 2026 01:51:01 GMT\nConnection: keep-alive\nKeep-Alive: timeout=5</code></pre>\n<p>A browser is left to guess what it may do with the answer: sniff its type, show it inside another site's frame, send the full address of the page that called it to the next site.</p>\n<p><strong>Logs.</strong> When Datta forwards a member's message (\"I paid and got an error at 9:12 pm\"), nobody can find that request: the server prints \"listening\" and nothing else. And when someone adds logging in a hurry, the first version logs the query string, with its tokens, or the body, with its passwords.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: rate-limit.ts, a limit on login tries",
+          "interview": true,
+          "body": [
+            "Write rateLimit({ limit, windowMs, key, now }) in src/middleware/rate-limit.ts. It returns a middleware that counts requests per key in fixed windows: a key's window starts at its first request and lasts windowMs milliseconds; the first limit requests in it go on with next(); every later one in the same window calls next with an AppError of status 429, code too_many_requests and the message Too many tries: wait &lt;s&gt; seconds, and sets the header Retry-After to &lt;s&gt;, the whole seconds left in the window, rounded up. A request after the window has ended starts a new window. Each key counts on its own. key(req) defaults to req.ip, now() to Date.now: always read the time through now().",
+            "The Check uses limit 3 and a 60 s window: requests at 1 s, 6 s and 11 s go on, one at 21 s is refused with Retry-After 40, another key still goes on, and a request at 61 s goes on again. Then, on the whole app (login has 5 tries a minute per address and email), 5 wrong passwords for Pranav get 401, the 6th gets 429 with Retry-After and the code too_many_requests, and Neha can still log in.",
+            "Nikhil will ask: these counts live in this process's memory. What goes wrong when Parda runs two servers, and what would you keep them in instead?"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "security-headers.ts: the headers every answer carries",
+          "interview": false,
+          "body": [
+            "Write securityHeaders({ production }) in src/middleware/security-headers.ts. It returns a middleware that sets these response headers and then calls next(): X-Content-Type-Options nosniff; X-Frame-Options DENY; Content-Security-Policy default-src 'none'; frame-ancestors 'none' (one value, a space after the semicolon); Referrer-Policy no-referrer; Cross-Origin-Resource-Policy same-origin. Only when production is true, it also sets Strict-Transport-Security max-age=31536000; includeSubDomains. It removes X-Powered-By.",
+            "The Check calls it with production false and true, then sends GET /health and a path that does not exist to the whole app and reads the headers (app.ts already puts this middleware second, after the request log)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "request-log.ts: one log line per request",
+          "interview": false,
+          "body": [
+            "Write requestLog({ write, now }) in src/middleware/request-log.ts. It returns a middleware that gives each request an id: the request's x-request-id header when it matches the given REQUEST_ID pattern, otherwise a new randomUUID(). It sends that id back in the x-request-id response header, then calls next(). When the answer has gone out (the response's finish event), it calls write once with an object { requestId, method, path, status, ms }, plus userId when res.locals.user is set: path is the URL without its query string, status the status that was sent, ms is now() at finish minus now() at the start, rounded. Never put the body, the cookies or the query string in the line.",
+            "The Check mounts it on a small app with a clock it controls: GET /shows?q=ghar&amp;token=secret-123 must log path /shows, status 200, ms 42 and a UUID that is also the x-request-id header; a request sent with x-request-id ticket-Q581-neha keeps that id and logs userId 7; a request with an id that does not match the pattern gets a new UUID. Then GET /health on the whole app must answer with an x-request-id."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Middleware factories: a function that takes options and returns a middleware, with state that lives as long as the app.",
+        "Rate limiting: fixed windows, 429 Too Many Requests and Retry-After, and an injected clock that makes it testable.",
+        "Security headers: what each one tells the browser, and why Strict-Transport-Security is for production only.",
+        "Request logs: the response's finish event, a request id, and what never goes in a log.",
+        "The take-home: Parda's reference codebase, run on your own machine."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-api/writing-tests",
+          "text": "11. Writing tests"
+        }
+      ],
+      "metaDescription": "Learn to write the middleware every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-api/hardening-and-take-home",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:36.879Z"
+}

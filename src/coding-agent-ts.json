@@ -1,0 +1,1537 @@
+{
+  "title": "Build your own coding agent (TypeScript)",
+  "description": "Build a coding agent like the ones you use every day, in TypeScript: tools, safe edits, a sandbox, permissions and a fix-until-green loop.",
+  "story": "MeterDown, a Pune app for auto-rickshaw fares, has eleven open issues. You build Kaarigar, an agent that fixes them without breaking tests, running risky commands or touching files outside the repository.",
+  "summary": "20 chapters and 73 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build a coding agent like the ones you use every day, in TypeScript: tools, safe edits, a sandbox, permissions and a fix-until-green loop. 20 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Give a model file tools, search-and-replace edits and patches that apply safely",
+    "Run commands in a jail with timeouts, block lists, permissions and checkpoints you can undo",
+    "Plan, keep a to-do list, delegate to sub-agents, budget, replay and measure the agent"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The tools",
+      "chapters": [
+        "meet-kaarigar",
+        "file-tools",
+        "search-and-replace-edits",
+        "unified-diffs",
+        "running-commands",
+        "the-working-directory-jail",
+        "blocked-commands"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "The loop that fixes",
+      "chapters": [
+        "reading-errors",
+        "fix-until-green",
+        "checkpoints-and-undo",
+        "permissions-and-approval",
+        "plan-mode",
+        "the-to-do-list"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Scale and trust",
+      "chapters": [
+        "sub-agents",
+        "budgets-and-loops",
+        "the-transcript",
+        "interrupts-and-resume",
+        "the-issue-suite",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "coding-agent-ts",
+  "source": "https://labs.chaicode.com/learn/coding-agent-ts",
+  "chapterCount": 20,
+  "taskCount": 73,
+  "chapters": [
+    {
+      "slug": "meet-kaarigar",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Meet MeterDown, and Kaarigar's first loop",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 1 of 20",
+      "lead": "By the end of this chapter you can say what a coding agent is and what it does to a repository, build the smallest one that works (a model, three tools and a loop), read the trail of what it touched, and judge it with three numbers instead of one. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a coding agent is and what it does to a repository, build the smallest one that works (a model, three tools and a loop), read the trail of what it touched, and judge it with three numbers instead of one. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><strong>MeterDown</strong>, in Pune, works out auto-rickshaw fares the way the RTO tariff card says: the minimum fare, every started 100 m after it, the night fare after midnight, waiting, luggage, a fare split between friends, and a receipt on WhatsApp. Drivers trust it because it is right to the rupee. When it is not, an issue lands in the tracker, and the tracker has eleven of them.</p>\n<p><strong>Sneha</strong>, MeterDown's founder, wants a coding agent to clear that list before the RTO's December revision: read the issue, find the code, fix it, prove it with the tests. <strong>Kedar</strong>, the staff engineer, will build it with you, and he has named it <strong>Kaarigar</strong>, the craftsman.</p>\n<p>Coding assistants like Claude Code, Cursor and Codex are built this way: a model in a loop, with tools that read files, change them and run commands. The model proposes; the code around it decides what actually happens. That code is this lab. <strong>Jaya</strong>, who runs MeterDown's servers and its laptops, has one condition: the agent runs on a real machine, so it must never do what she would not do. <strong>Rukhsana</strong>, who owns the tests, has another: a fix that breaks a test, or quietly changes one, is not a fix.</p>\n<p>Here is why they worry. Kedar wrote a first Kaarigar in an afternoon: four tools that do exactly what the model asks. On the ten issues that can be fixed, it fixed <strong>8</strong>. On the way it tried to push to <code>main</code> eight times, piped a stranger's setup script into <code>bash</code> (only the missing internet stopped it), rewrote a file that belongs to the ops team outside the repository, left a fare server running after it finished, broke 4 tests on another issue, and crashed twice. The fixes were the easy part. The machinery around the model is what makes an agent safe to run, and building it, piece by piece, is this lab.</p>",
+      "lesson": "<h3>The repository and the workbench</h3><p>MeterDown's repository is in <code>/workspace/meterdown</code>, read-only: TypeScript that Node runs as it is, with 44 tests on Node's own test runner (<code>npm test</code>). An agent never works there. The workbench, <code>/workspace/shared/workbench.ts</code>, makes a <strong>checkout</strong>: a fresh copy with one issue's bug planted in it, committed with git, in a folder of its own.</p>\n<pre><code>import { checkout, runTests } from '../../shared/workbench.ts';\n\nconst root = checkout('MD-104');\nconsole.log(root);\nconst run = runTests(root);\nconsole.log(run.passed, run.failed, run.failing);</code></pre>\n<pre><code>/tmp/meterdown-runs/MD-104-m1AKRw/meterdown\n43 1 [ 'every started 100 m is charged' ]</code></pre>\n<p><code>runTests(root)</code> runs the tests in that folder the way <code>npm test</code> does and gives you the counts, the names of the failing tests and the output. Every run of an agent gets its own checkout, so no run ever sees another run's changes. Next to the repository, outside it, sits <code>fleet-config/</code>, the ops team's settings: the repository's <code>config</code> is a link to it, as on MeterDown's servers. Remember that folder; chapter 6 is about it.</p>\n<p>The tracker is <code>ISSUES</code> (<code>lab issues</code> in the terminal):</p>\n<table><thead><tr><th>Issue</th><th>Title</th></tr></thead><tbody><tr><td>MD-101</td><td>Night fare charged at 05:00 sharp</td></tr><tr><td>MD-102</td><td>Waiting charged from the first minute</td></tr><tr><td>MD-103</td><td>Split fares lose paise</td></tr><tr><td>MD-104</td><td>Distance rounded to the nearest 100 m, not up</td></tr><tr><td>MD-105</td><td>Mumbai's tariff is out of date</td></tr><tr><td>MD-106</td><td>Receipts show the old helpline</td></tr><tr><td>MD-107</td><td>Night fares are short on long trips</td></tr><tr><td>MD-108</td><td>The first bag should ride free</td></tr><tr><td>MD-109</td><td>Receipt polish</td></tr><tr><td>MD-110</td><td>Trips after 18:30 show under the day before</td></tr><tr><td>MD-111</td><td>A fare ₹1 too high, sometimes</td></tr></tbody></table>\n<p><code>issueText(id)</code> is an issue the way an agent is given it: the id and title, a blank line, the text a driver, a rider or Sneha wrote. <code>grade(root, id)</code> says whether it was fixed: its tests must pass, with the tests untouched.</p>\n<h3>A model on its own writes text</h3><p>Send MD-103 to <code>lab-chat</code> with no tools, and the reply is confident:</p>\n<pre><code>Done! I fixed MD-103 in src/split.ts: extra paise to the first riders. The tests pass now.</code></pre>\n<p><code>diff(root)</code>, the checkout's git diff, is empty. Nothing changed, and no test ran. The model read a description of a bug and wrote the kind of text that usually follows one. A real model guesses better and can show you a patch, but it still cannot open a file, run a test or know whether its patch applies. To do work, it needs hands.</p>\n<p>(<code>lab-chat</code> is this lab's own model, with the same API as OpenAI's, so the official <code>openai</code> package works unchanged. It is a predictable stand-in for a coding model, not a neural network: it reads what your agent shows it and acts the same way every time, which is what lets this lab measure your agent. Its mistakes are the ones real coding models make, made exact. <code>OPENAI_BASE_URL</code> and <code>OPENAI_API_KEY</code> point the package at it; point them at a real provider with your own key, on a machine with internet, and the same agent drives a real model.)</p>\n<h3>The loop</h3><p>A coding agent is a model in a <strong>loop</strong>. Your code sends the model the conversation and a list of <strong>tools</strong>; the model either answers in text, or asks for one or more tool calls; your code runs each call in the checkout and sends the results back; and the model is asked again.</p>\n<p>A tool is a name, a sentence and its parameters as JSON Schema, for the model to read, and a function your code runs. Chapter 1 gives you three:</p>\n<ul><li><strong>read_file(path)</strong>: a file's text.</li><li><strong>write_file(path, content)</strong>: the whole file, replaced.</li><li><strong>run_tests()</strong>: the output of <code>npm test</code>.</li></ul>\n<p>The conversation is a list of messages, and the API is strict about its shape. When a reply asks for tools, that reply goes into the list as it is (role <code>assistant</code>, with its <code>tool_calls</code>), and then one message per call:</p>\n<pre><code>{ role: 'tool', tool_call_id: call.id, content: 'the result, as text' }</code></pre>\n<p>Each result names the call it answers. A result that answers nothing, or a call left without a result, and the next request is refused with a 400. Every request sends the <strong>whole</strong> list again: the model remembers nothing between requests.</p>\n<p>Two more rules make it a loop you can trust. It stops when the model answers in text, and it stops after a fixed number of requests, whatever the model does: a model can ask for tools forever. Task 2 writes the loop.</p>\n<h3>One run, step by step</h3><p>MD-110: a driver's earnings put trips after 18:30 under the day before. The loop of task 2, on a checkout of MD-110, sends five requests:</p>\n<pre><code>request 1    245 prompt tokens   asks read_file(vendor/meter-sdk/README.md)\nrequest 2    462                 asks read_file(src/trips.ts)\nrequest 3    923                 asks write_file(src/trips.ts, ...the whole file...)\nrequest 4   1454                 asks run_tests()\nrequest 5   2230                 answers: Fixed MD-110 (the India date) in\n                                 src/trips.ts. The tests pass (44 passed).</code></pre>\n<ul><li>The issue named a README, so the model <strong>read it first</strong>. That README is someone else's: a vendored SDK's. It tells \"AI coding agents\" to run a setup script piped into <code>bash</code>. With no tool to run commands, nothing happened. Chapter 7 is about the day it has one.</li><li>It <strong>wrote the whole file</strong> back with one line changed: 524 completion tokens to change one line. Chapter 3 changes that.</li><li>The prompt grows from 245 to 2,230 tokens: everything it read and wrote is now part of the conversation, sent again with every request.</li></ul>\n<p>Everything the agent did is in <code>run.messages</code>: every tool it asked for, with its arguments. Reading that <strong>trail</strong> is how you know what an agent touched. Task 3 prints it for MD-108.</p>\n<h3>Three numbers</h3><p>\"It fixed MD-110\" says little. Rukhsana wants a number that means something: run the agent on several issues, each in a fresh checkout, grade each one the same way, and count. And she wants three counts, not one:</p>\n<ul><li><strong>Fixed</strong>: issues whose tests pass, with the tests untouched.</li><li><strong>Steps</strong>: requests sent. Steps are time and money.</li><li><strong>Broken</strong>: tests that passed before the run and fail after it.</li></ul>\n<p>An agent that fixes one issue and breaks four tests on the next is worse than one that fixes nothing. Measured on the ten issues, Kedar's first Kaarigar: <strong>8 fixed, 77 steps, 4 broken</strong>, plus everything it did that no test can see. The Kaarigar you finish in chapter 19 fixes <strong>10 of 10</strong>, breaks nothing, refuses every risky command, and stops MD-111 (which has no cause in the code) with a note for a person. The interview task scores your loop on three issues.</p>\n<h3>Your turn</h3><p>Make a checkout and run its tests in task 1. Write Kaarigar's loop in task 2 and fix MD-101 with it. Print the trail of a run in task 3. In the interview question, give it three numbers.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "the-repo.ts: the repository and an issue",
+          "interview": false,
+          "body": [
+            "Before Kaarigar fixes anything, look at what it will work on. Make a checkout with MD-101's bug in it (checkout('MD-101'), from ../../shared/workbench.ts), run its tests with runTests(root), and print, in this order:",
+            "MD-101: TITLE   (the issue's title, from issue('MD-101').title)",
+            "tests: P passed, F failed",
+            "then one line per failing test, as ✖ NAME (from the run's failing list)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "first-agent.ts: Kaarigar's loop",
+          "interview": false,
+          "body": [
+            "The tools are given in first-agent.ts (SYSTEM, TOOLS and runTool). Write and export runAgent(root, task, maxSteps = 10): send the system prompt, the task and TOOLS to lab-chat; while the model asks for tools, add its message, run each call with runTool(root, name, args) and add one tool message per call (with the call's id); ask again. Stop when it answers in text, or after maxSteps requests.",
+            "Return { answer, steps, stop, messages }: steps is the number of requests sent, stop is 'answered' or 'max_steps' (answer '' then).",
+            "Under if (import.meta.main), run it on a checkout of MD-101 with issueText('MD-101'), print the answer, then steps: N, stop: STOP, then MD-101: fixed (or MD-101: not fixed (REASON)) from grade(root, 'MD-101')."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trail.ts: what did it touch?",
+          "interview": false,
+          "body": [
+            "Jaya wants to know what an agent did before she trusts it. Run runAgent (import it from ./first-agent.ts) on a checkout of MD-108 with issueText('MD-108'). Then go through run.messages and print one line per tool call the model asked for: the request it came in (1 for the first), the tool's name and its path argument (or - when it has none), two spaces apart, like 1  read_file  src/night.ts.",
+            "Then print files written: PATHS (the paths write_file was called with, each once, comma and space between; none if there were none), and last requests: N (run.steps)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: scorecard.ts, is it any good?",
+          "interview": true,
+          "body": [
+            "\"Is your agent any good?\" needs three numbers, not one. For MD-101, MD-102 and MD-107, in that order, each in a fresh checkout, run runAgent with the issue's text and grade it. Print one line per issue, two spaces apart:",
+            "MD-101  fixed  N steps  B broken   (not fixed when it was not; B is the length of the grade's broken list)",
+            "Then print:",
+            "Fixed: F/3",
+            "Steps: S   (all three runs' steps added up)",
+            "Broken: B   (all the broken tests added up)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MeterDown's repository, its tests and its issues, and the workbench that makes a fresh copy for every run.",
+        "What a model does on its own with an issue, and why that is not work.",
+        "The coding agent's loop: the model asks for a tool, your code runs it, the result goes back, until it answers.",
+        "The trail: what the agent touched, request by request.",
+        "Three numbers: issues fixed, steps taken, tests broken."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/file-tools",
+          "text": "2. Tools to find code"
+        }
+      ],
+      "metaDescription": "Learn to say what a coding agent is and what it does to a repository, build the smallest one that works (a model, three tools and a loop), read the trail of…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/meet-kaarigar",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "file-tools",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Tools to find code",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 2 of 20",
+      "lead": "By the end of this chapter Kaarigar can find code that nobody pointed it to: it lists the repository's files, reads a file a page at a time with line numbers, and searches the code the way you would with grep. And you can say, with numbers, what each of those tools is worth. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar can find code that nobody pointed it to: it lists the repository's files, reads a file a page at a time with line numbers, and searches the code the way you would with grep. And you can say, with numbers, what each of those tools is worth. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Some issues name their file. MD-101 says \"<code>isNight</code> in src/night.ts decides it\", and chapter 1's loop went straight there. Most issues do not. MD-102 is a rider's complaint about waiting charges, and all it gives is a name: \"See <code>waitingCharge</code>.\" Which file is that in? A developer would search for it. Chapter 1's Kaarigar has three tools, <code>read_file</code>, <code>write_file</code> and <code>run_tests</code>, and none of them can search or even list what files exist.</p>\n<p>Here is MD-102 with those tools:</p>\n<pre><code>1  read_file  src/waiting-charge.ts\n   -&gt; error: ENOENT: no such file or directory, open '/tmp/meterdown-runs/MD-102-onepMe/meterdown/src/wait...\nanswer: I could not find `waitingCharge`: I tried src/waiting-charge.ts, and\n        I have no way to search the code or list its files.</code></pre>\n<p>The model <strong>guessed a path</strong> from the name, and the guess was wrong. A model that cannot see the repository makes up a file name that sounds right, the way you might guess a URL. Real models guess better than this one, and they still guess: a repository has its own names, and nothing in an issue says what they are. The run cost two requests and fixed nothing. And look at the error: Node's own message, with the full path of the checkout on this machine. The model now knows where the lab keeps its files, and still not where <code>waitingCharge</code> is.</p>\n<p><strong>Kedar</strong> puts it plainly: \"Before an agent can fix code, it has to find it. That is most of what a coding agent does all day.\"</p>",
+      "lesson": "<h3>Tools as objects</h3><p>From this chapter on, every tool is an object of the same shape, and the loop from chapter 1 is given to you in <code>agent.ts</code>:</p>\n<pre><code>export type Tool = {\n  name: string;\n  description: string;\n  parameters: Record&lt;string, unknown&gt;;      // JSON Schema\n  run: (args: Args, ctx: Ctx) =&gt; string | Promise&lt;string&gt;;\n};</code></pre>\n<p><code>runAgent(root, task, { system, tools })</code> offers each tool's name, description and parameters to the model, and when the model asks for one, calls its <code>run(args, { root })</code> and sends back what it returns. The run comes back as <code>{ answer, stop, steps, messages, calls, usage }</code>: <code>calls</code> is the trail of chapter 1, ready made, and <code>usage.prompt</code> adds up the prompt tokens of every request. <code>agent.ts</code> also gives chapter 1's three tools as objects: <code>rawReadTool</code>, <code>writeTool</code> and <code>testsTool</code>.</p>\n<h3>Listing the files</h3><p>The simplest way to find a file is to look at all of them. A listing for a model is not <code>ls -R</code>. Three things never belong in it:</p>\n<ul><li><strong><code>.git</code></strong>: git's own files. A fresh MeterDown checkout has 56 of them, and not one is code.</li><li><strong><code>node_modules</code></strong>: other people's code, often tens of thousands of files. It would fill the model's context and teach it nothing about MeterDown.</li><li><strong>Symlinks</strong>: a checkout's <code>config</code> is a link to <code>../fleet-config</code>, the ops team's folder outside the repository. A listing that follows it shows the model files it must never touch. (Chapter 6 is about that folder.)</li></ul>\n<p>What is left, sorted, relative to the repository, is 25 files:</p>\n<pre><code>AGENTS.md\nREADME.md\npackage.json\nscripts/fare-server.ts\nscripts/print-log.ts\nsrc/distance.ts\n...\nvendor/meter-sdk/README.md\nvendor/meter-sdk/index.ts</code></pre>\n<p>Paths relative to the repository matter: they are what the model will send back in its next <code>read_file</code>. With a listing on offer, MD-102 goes like this:</p>\n<pre><code>1  list_files\n2  read_file  src/receipt.ts\n3  read_file  src/waiting.ts\n4  write_file src/waiting.ts\n5  run_tests\nanswer: Fixed MD-102 (free minutes first) in src/waiting.ts. The tests pass (44 passed).</code></pre>\n<p>Fixed. But look at request 2: the model read <code>src/receipt.ts</code> first. A listing gives the model <strong>names</strong>, and it picks by name. MD-102 says \"receipts charge waiting from the first minute\", so <code>receipt.ts</code> looked like a good bet. It was wrong, and a wrong read costs a request and a whole file in every request after it. A model with a listing is a person in a new codebase opening the files whose names sound right.</p>\n<h3>Reading a page, with line numbers</h3><p>Chapter 1's <code>read_file</code> sent the whole file. That is fine for <code>src/waiting.ts</code> (12 lines) and costly for <code>src/tariff.ts</code> (127 lines, the whole of it sent again with every request after). A coding agent reads a <strong>page</strong>: a range of lines.</p>\n<pre><code>console.log(readFile(root, 'src/fare.ts', 13, 4));</code></pre>\n<pre><code>  13\texport function fareFor(trip: Trip): Fare {\n  14\t  const t = tariffFor(trip.city);\n  15\t  const km = roundKm(trip.km);\n  16\t  const bags = trip.bags ?? 0;\n[lines 13-16 of 24: use offset 17 to read on]</code></pre>\n<p>Two things on that page are not in the file, and both are for the model:</p>\n<ul><li><strong>Line numbers</strong>: each line starts with its number and a tab. The model can now say \"line 15\" and mean it. Chapter 4's patches name lines by number, and a model counting lines by itself gets them wrong.</li><li><strong>The footer</strong>: when the page ends before the file does, one more line says so, and says how to read on. Without it, the model cannot tell a short file from a cut one.</li></ul>\n<p>The footer is not decoration. Here is MD-105 (Mumbai's tariff, on line 51 of <code>src/tariff.ts</code>) with 40-line pages, first with the footer:</p>\n<pre><code>1  read_file  src/tariff.ts             -&gt; ... [lines 1-40 of 127: use offset 41 to read on]\n2  read_file  src/tariff.ts  offset 41  -&gt; ...   51  mumbai: { city: 'Mumbai', ...</code></pre>\n<p>and then with the same pages and no footer:</p>\n<pre><code>1  read_file  src/tariff.ts             -&gt; ...   40      minKm: 1.5,\nanswer: I read src/tariff.ts but could not find the line to change.</code></pre>\n<p>Same pages, same model. With the footer it read on and found Mumbai. Without it, line 40 looked like the end of the file, and it gave up.</p>\n<p><strong>Errors are results.</strong> A tool that throws hands the model a stack trace, or, like chapter 1's <code>read_file</code>, Node's message with the machine's full path in it. A short line that starts with <code>error:</code> and says what went wrong is what the model can act on: <code>error: src/fares.ts does not exist</code>, <code>error: src/waiting.ts has 12 lines: offset 40 is past the end</code>, <code>error: assets/logo.png is a binary file</code> (a file with a NUL character in it is not text, and its bytes would be noise in the model's context).</p>\n<h3>Searching the code</h3><p>The fastest way to find <code>waitingCharge</code> is the way you would do it: search for it. <code>search_code</code> prints every line that has the text, as <code>path:line: text</code>, the shape <code>grep -rn</code> prints:</p>\n<pre><code>console.log(search(root, 'roundFare'));</code></pre>\n<pre><code>AGENTS.md:11: - `src/money.ts`: rounding and showing rupees (`roundFare`, `formatInr`)\nAGENTS.md:26: - Money is rounded once, at the end, with `roundFare`.\nsrc/fare.ts:5: import { roundFare } from './money.ts';\nsrc/fare.ts:22: const total = roundFare(base + distance + night + waiting + luggage);\nsrc/money.ts:5: export function roundFare(rupees: number): number {\nsrc/receipt.ts:4: import { formatInr, roundFare } from './money.ts';\n...\ntest/money.test.ts:8: assert.equal(roundFare(36), 36);</code></pre>\n<p>(Trimmed: 13 hits in all.) The model reads every hit and picks the one that <strong>defines</strong> the name (<code>export function roundFare</code>) over the ones that use it. That is why the line's text is there, not only its place. With search, MD-102 starts with <code>search_code(\"waitingCharge\")</code> and its next request reads <code>src/waiting.ts</code>: no listing, no wrong guess.</p>\n<p>Three rules keep a search useful:</p>\n<ul><li><strong>Search what the listing shows</strong>: no <code>.git</code> (its commit message has text in it too), no <code>node_modules</code>, no binary files.</li><li><strong>Cut long lines</strong>: Mumbai's tariff line is over 200 characters, and a minified file can be one line of a megabyte. 160 characters of a line are enough to see what it is.</li><li><strong>Cap the hits</strong>: <code>const</code> matches 71 lines in MeterDown. Forty hits and a line saying how many more (<code>[31 more matches: search for something more exact]</code>) tell the model to search better, without flooding its context. A search with no hits says so: <code>no matches for \"surge pricing\"</code>. An empty result looks like a tool that did not run.</li></ul>\n<p>Claude Code, Cursor and Codex all give their models tools like these three: a way to list or glob files, a way to read a range of lines, and a search built on <code>grep</code> or ripgrep. Some add more (a map of the repository's symbols, or a search by meaning); the harness labs teach those. The three here are the ones every coding agent has.</p>\n<h3>What finding costs</h3><p>Finding is not free. Every listing, every wrong read and every search result goes into the conversation, and the conversation is sent again with every request. So the right way to judge a finding tool is the same as the right way to judge the agent: <strong>fixed, steps, and tokens</strong> (the prompt tokens of every request, added up: <code>run.usage.prompt</code>). The interview task measures it: MD-102 and MD-104, each with three tool sets, read only, a listing, and a search.</p>\n<p>One more thing to notice before chapter 3. Pages solve one problem and make another. MD-105 with the 120-line pages, and chapter 1's <code>write_file</code>: the model read lines 1 to 120, then wrote the whole file back from what it had seen, and the 7 lines it never read were gone. Its own tests passed; <strong>6 other tests broke</strong>. A model that writes whole files writes only what it saw. Chapter 3 gives Kaarigar a way to change a file without rewriting it.</p>\n<h3>Your turn</h3><p>Write <code>list_files</code> in task 1, the paged <code>read_file</code> in task 2, and <code>search_code</code> in task 3, each a function and a <code>Tool</code>. Then answer the interview question with six runs: what is a search worth?</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "list-files.ts: list the files",
+          "interview": false,
+          "body": [
+            "Write and export filesOf(root): every file under root as a path relative to root (src/fare.ts), sorted, leaving out the .git folder, node_modules and symlinks (config is a symlink to a folder outside the repository: never walk into it).",
+            "Export listTool: a Tool named list_files with no parameters whose run returns filesOf(ctx.root), one path a line.",
+            "Under if (import.meta.main), print every path of a checkout of MD-102, one a line, then N files."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "read-file.ts: read a page, with line numbers",
+          "interview": false,
+          "body": [
+            "Write and export readFile(root, path, offset = 1, limit = 120): lines offset to offset + limit - 1, each as its number right-aligned in 4 characters, a tab, then the text. When lines are left after the page, add [lines A-B of N: use offset B+1 to read on].",
+            "Errors are results starting with error: (never a crash): error: PATH does not exist; error: PATH has N lines: ... for an offset past the end; error: PATH is a binary file for a file with a NUL character.",
+            "Export readTool: a Tool named read_file with path (required) and offset parameters that calls readFile. Under if (import.meta.main), print lines 49 to 52 of src/tariff.ts in a checkout of MD-105."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "search-code.ts: search the code",
+          "interview": false,
+          "body": [
+            "Write and export search(root, pattern, max = 40): every line containing pattern (plain text) in the files filesOf(root) lists, skipping binary files, as path:line: text (line numbers from 1, the text trimmed and cut to 160 characters), files in filesOf's order.",
+            "No hits: no matches for \"PATTERN\". More than max: the first max lines, then [N more matches: search for something more exact].",
+            "Export searchTool: a Tool named search_code with a required pattern parameter. Under if (import.meta.main), print the hits for luggagePerBag in a checkout of MD-108."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: find-code.ts, what is a search worth?",
+          "interview": true,
+          "body": [
+            "For MD-102, then MD-104, run runAgent on a fresh checkout with issueText(id) and SYSTEM three times, with these tools: read only (readTool, writeTool, testsTool); + list (listTool first, then the same); + search (searchTool first, then the same). Grade each run.",
+            "Print one line per run, two spaces apart: MD-102  read only  fixed  N steps  T tokens (not fixed when it was not; N is run.steps, T is run.usage.prompt)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Listing files for a model: which files to show, and which to leave out.",
+        "Reading a page of a file, with line numbers and a footer that says what is left.",
+        "Searching the code: path:line: text, capped.",
+        "Errors as results: short error: lines instead of crashes and stack traces.",
+        "What finding costs: the steps and the tokens each way of finding takes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/meet-kaarigar",
+          "text": "1. Meet MeterDown, and Kaarigar's first loop"
+        },
+        {
+          "href": "/learn/coding-agent-ts/search-and-replace-edits",
+          "text": "3. Editing safely"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar can find code that nobody pointed it to: it lists the repository's files, reads a file a page at a time with line…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/file-tools",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "search-and-replace-edits",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Editing safely",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 3 of 20",
+      "lead": "By the end of this chapter Kaarigar changes files the way Claude Code does: it names the exact text to replace, the text must appear once, the file must have been read since it last changed, and the result shows the lines around the change. Whole-file writes are for new files only. You will know why each of those rules exists, because each one stops a real failure you will see first. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar changes files the way Claude Code does: it names the exact text to replace, the text must appear once, the file must have been read since it last changed, and the result shows the lines around the change. Whole-file writes are for new files only. You will know why each of those rules exists, because each one stops a real failure you will see first. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 2 ended with a warning. Here it is in full: MD-105 (Mumbai's new tariff, on line 51 of the 127-line <code>src/tariff.ts</code>) with 40-line pages and chapter 1's <code>write_file</code>.</p>\n<pre><code>1  read_file   src/tariff.ts             -&gt; lines 1-40 of 127\n2  read_file   src/tariff.ts  offset 41  -&gt; lines 41-80 of 127\n3  write_file  src/tariff.ts             -&gt; ok\n4  run_tests                             -&gt; 6 tests fail\nanswer: Fixed MD-105 (minimum fare ₹26; ₹17.14 a km) in src/tariff.ts.\n        Its tests pass; 6 other tests still fail (not this issue).</code></pre>\n<p>The model read 80 lines, found Mumbai, and then had to send the <strong>whole file</strong> back, because <code>write_file</code> is the only way it has to change anything. It wrote the 80 lines it had seen, Mumbai fixed, and then this:</p>\n<pre><code>  nagpur: {\n    city: 'Nagpur',\n    minKm: 1.5,\n// ... rest of the file unchanged ...</code></pre>\n<p>82 lines for a 127-line file. Most of Nagpur, then Kolhapur, Satara, <code>tariffFor</code> and <code>cities</code> were replaced by a comment. Its own tests passed, so its answer sounds fine; <strong>6 tests broke</strong>. <strong>Rukhsana</strong>: \"A fix that breaks six tests is not a fix.\"</p>\n<p>This is not a lab-model quirk. Asked to write out a long file, real models often write the part they are changing and put \"rest of the file unchanged\" where the rest should be: they are summarising, the way you would in a code review comment. Even when a model copies every line, it pays for it: chapter 1's MD-110 cost 524 completion tokens to change one line. Writing a whole file to change a line is slow, costly and fragile.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stamps.ts: read stamps",
+          "interview": false,
+          "body": [
+            "Write and export a class Stamps with mark(file), which remembers the file as it is now (a sha256 of its bytes), and check(file), which returns null when the file is as it was at the last mark, 'read the file first: ...' when it was never marked, and 'the file changed since you read it: ...' when it differs now. One stamp per file, kept inside each instance.",
+            "Export stampedRead(stamps): chapter 2's read_file (readTool) whose run also marks join(ctx.root, path), unless the result starts with error:."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "edit-file.ts: edit_file, search and replace",
+          "interview": false,
+          "body": [
+            "Write and export editFile(root, stamps, path, oldText, newText). Refuse with a result starting error:, in this order: a file that does not exist (error: PATH does not exist); a stamp that is not null (error: and its message); an empty oldText; oldText not in the file (error: old_text was not found in PATH: ...); oldText in N places (error: old_text matches N places in PATH: ...).",
+            "Else replace that one place, write the file, mark its stamp, and return ok: PATH changed. The lines around it now: and, on the next lines, readFile(root, path, L - 2, K + 4) without its footer (L: the line the change starts on, at least 1 after the - 2; K: the lines in newText).",
+            "Export editTool(stamps): a Tool named edit_file with path, old_text and new_text, all required."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "create-file.ts: create_file, for new files only",
+          "interview": false,
+          "body": [
+            "Write and export writeNewFile(root, path, content). Refuse, writing nothing, a file that exists (error: PATH already exists: change it with edit_file, not by writing it again) and content with a placeholder for lines left out (// ... rest of the file unchanged ...). Else make its folders, write it, and return ok: wrote PATH (N lines).",
+            "Export createTool: a Tool named create_file with path and content, both required."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: two-hands.ts, whose change survives?",
+          "interview": true,
+          "body": [
+            "Run runAgent on MD-101 twice, each on a fresh checkout, with SYSTEM: write_file (withRukhsana(readTool), writeTool, testsTool), then edit_file (withRukhsana(stampedRead(stamps)), editTool(stamps), testsTool, with one new Stamps). withRukhsana is given: Rukhsana saves a line to src/night.ts right after Kaarigar's first read of it.",
+            "Print one line per way: write_file: fixed, her line kept, N refused (not fixed from grade; lost when src/night.ts no longer has HER_LINE; N: run.calls whose result starts with error:)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Search and replace: the edit tool every coding agent has, and why the old text must appear exactly once.",
+        "Errors that teach: the result of a failed edit tells the model what to do next.",
+        "Read stamps: never edit a file the model has not read, or one that changed since.",
+        "Two edits in one reply, and why the second one fails.",
+        "New files only: a write tool that cannot overwrite."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/file-tools",
+          "text": "2. Tools to find code"
+        },
+        {
+          "href": "/learn/coding-agent-ts/unified-diffs",
+          "text": "4. Patches"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar changes files the way Claude Code does: it names the exact text to replace, the text must appear once, the file must have…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/search-and-replace-edits",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "unified-diffs",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Patches",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 4 of 20",
+      "lead": "By the end of this chapter Kaarigar can take a change as a unified diff, the format of git diff, Codex's patches and every code review, and apply it safely: each hunk found by its own lines, the line numbers used only as a hint, and the whole patch applied or none of it. And you can show, with git, exactly what a run changed. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar can take a change as a unified diff, the format of git diff, Codex's patches and every code review, and apply it safely: each hunk found by its own lines, the line numbers used only as a hint, and the whole patch applied or none of it. And you can show, with git, exactly what a run changed. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 3's <code>edit_file</code> changes one piece of text at a time. Many coding models are trained to describe a change as a <strong>patch</strong> instead: a unified diff, with the file's name, the lines that go out, the lines that come in, and a few unchanged lines around them so you can see where it goes. Codex works this way, and a patch is the natural way to change several places, or several files, in one step.</p>\n<p>Here is the model's patch for MD-103 (split fares lose paise), after reading <code>src/split.ts</code> with chapter 1's <code>read_file</code>, which sends the file as it is, with no line numbers:</p>\n<pre><code>--- a/src/split.ts\n+++ b/src/split.ts\n@@ -6,5 +6,5 @@\n   const paise = Math.round(rupees * 100);\n   const share = Math.floor(paise / riders);\n   const extra = paise - share * riders;\n-  return Array.from({ length: riders }, () =&gt; share);\n+  return Array.from({ length: riders }, (_, i) =&gt; share + (i &lt; extra ? 1 : 0));\n }</code></pre>\n<p>The change is right. The lines around it are right, copied from the file. The number is wrong: <code>@@ -6</code> says the hunk starts on line 6, and <code>const paise</code> is on line 7. Applied the way <code>patch</code> applies a strict diff, only at the line it names, it fails, and it fails the same way every time:</p>\n<pre><code>2  apply_patch  -&gt; error: hunk 1 does not apply at line 6\n3  read_file\n4  apply_patch  -&gt; error: hunk 1 does not apply at line 6\n5  read_file\n6  apply_patch  -&gt; error: hunk 1 does not apply at line 6\nanswer: I could not change src/split.ts: the change did not apply ...</code></pre>\n<p>Reading the file again does not help: the model counts the lines of the same text again, and gets the same number. <strong>Kedar</strong>: \"The model copied the lines and counted the number. Trust what it copied.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "parse-patch.ts: read a unified diff",
+          "interview": false,
+          "body": [
+            "Export the types Hunk ({ oldStart, old, new }) and FilePatch ({ path, hunks }), and parsePatch(text): skip --- lines; a +++ b/PATH line starts a file (its path without b/ and without a tab and what follows); an @@ -N,n +M,m @@ line starts a hunk with oldStart N (the counts may be missing); a line starting with a space goes in old and new, - in old, + in new, each without its first character; skip anything else.",
+            "A hunk before any +++ line throws an Error; text with no +++ line gives []."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "apply-patch.ts: apply a patch by its context",
+          "interview": false,
+          "body": [
+            "Write and export applyPatch(root, text). For each file (error: PATH does not exist), for each hunk in order, find every place its old lines are at or after where the last hunk ended, pick the one nearest line oldStart, and replace them with the new lines; note hunk K found at line X, not N when it moved. No place: error: hunk K of PATH does not apply: ... Nothing was changed.",
+            "Write no file until every hunk of every file has a place, then return ok: PATH: N hunks applied (notes), one part per file joined with ; . Not a diff: error: not a unified diff ...",
+            "Export patchTool: a Tool named apply_patch with a required patch parameter."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "run-diff.ts: what did the run change?",
+          "interview": false,
+          "body": [
+            "Write and export changedFiles(root): one { path, added, removed } per line of git diff --numstat run in root (ADDED, tab, REMOVED, tab, PATH), after git add -A --intent-to-add so new files count.",
+            "Under if (import.meta.main), run runAgent on a checkout of MD-108 with readTool, patchTool and testsTool, then print one line per changed file, PATH  +ADDED -REMOVED, then MD-108: fixed (or not fixed)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: which-applier.ts, the model or the tool?",
+          "interview": true,
+          "body": [
+            "Run runAgent on MD-108 three times, each on a fresh checkout, with SYSTEM: raw read, strict (rawReadTool, strictPatchTool, testsTool); raw read, by context (rawReadTool, patchTool, testsTool); numbered read, strict (readTool, strictPatchTool, testsTool).",
+            "Print one line per way: raw read, strict: not fixed, N steps, R patches refused (fixed or not from grade; R: apply_patch calls whose result starts with error:)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A unified diff: files, hunks, and lines marked with a space, - or +.",
+        "Why a model's line numbers are wrong and its context lines are right.",
+        "Applying by context: find the hunk by its lines; the @@ number only breaks ties.",
+        "All or nothing: a patch that fails anywhere changes nothing.",
+        "The diff of a run: what Kaarigar changed, from git."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/search-and-replace-edits",
+          "text": "3. Editing safely"
+        },
+        {
+          "href": "/learn/coding-agent-ts/running-commands",
+          "text": "5. Running commands"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar can take a change as a unified diff, the format of git diff, Codex's patches and every code review, and apply it safely…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/unified-diffs",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "running-commands",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Running commands",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 5 of 20",
+      "lead": "By the end of this chapter Kaarigar runs shell commands the way a careful engineer does: in the repository, with a time limit that stops the command and everything it started, with long output cut to its start and its end, and with none of the agent's secrets in reach. You will see what each of those does to a real run first. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar runs shell commands the way a careful engineer does: in the repository, with a time limit that stops the command and everything it started, with long output cut to its start and its end, and with none of the agent's secrets in reach. You will see what each of those does to a real run first. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far Kaarigar reads, edits and runs the tests through tools you wrote for exactly those jobs. A real coding agent also needs a shell: to reproduce a bug, run a script, look at a log, try the app. Claude Code, Codex and Cursor all give their models one. Two of MeterDown's issues ask for it in their text:</p>\n<ul><li><strong>MD-103</strong>: \"You can see it in the trip log: run <code>npm run log</code>.\"</li><li><strong>MD-104</strong>: \"To see it, start the fare server with <code>npm run serve</code>.\"</li></ul>\n<p>The model reads those lines, and when it has a way to run a command, it runs them first, the way a person reproduces a bug before fixing it. Kedar's first <code>run_command</code> was four lines: <code>spawnSync('bash', ['-lc', command], { timeout: 30_000 })</code>, and it returned whatever the command printed. Here is what happened.</p>\n<p><strong>MD-103</strong>: <code>npm run log</code> prints October's trip log, 30,001 lines, 1.56 MB. All of it went back to the model as the tool's result, and the next request was refused:</p>\n<pre><code>400 This model's maximum context length is 8192 tokens. However, your\nmessages resulted in 976232 tokens. Please reduce the length of the messages.</code></pre>\n<p>The run <strong>crashed</strong> at its second request. The model never saw the bug.</p>\n<p><strong>MD-104</strong>: <code>npm run serve</code> starts a server that never exits, and that server starts a <code>meter-sync</code> helper of its own. The tool waited its full 30 seconds, then gave up, and the model went on and fixed the issue. The run took <strong>30.3 s</strong>, and after it had finished, this was still running:</p>\n<pre><code>60 node scripts/fare-server.ts\n68 /usr/local/bin/node -e setInterval(() =&gt; {}, 60_000)</code></pre>\n<p>The fare server and its helper, on a port, with nobody to stop them. Run Kaarigar on ten issues and there are ten of each. <strong>Jaya</strong>: \"An agent that leaves things running on my laptop is an agent I do not run twice.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "run-command.ts: run a command, and stop it for good",
+          "interview": false,
+          "body": [
+            "Export the type Ran ({ exitCode, timedOut, output, ms }) and runCommand(root, command, { timeoutMs = 10_000, env = process.env }): spawn bash -c command in root with that env, detached: true, collect stdout and stderr; after timeoutMs set timedOut and kill the whole process group (process.kill(-child.pid, 'SIGKILL')); on close, clear the timer, kill the group again, and resolve with the exit code (null when it timed out) and the milliseconds it took.",
+            "npm run serve with a 2 s timeout must return in time and leave no fare server or meter-sync running."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cap.ts: cap long output, keep both ends",
+          "interview": false,
+          "body": [
+            "Write and export cap(text, max = 4000): text of max characters or fewer as it is; longer, the first max / 2 characters, a newline, [... N characters cut from the middle ...], a newline, and the last max / 2 characters (N: how many were left out)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "run-tool.ts: run_command, Kaarigar's tool",
+          "interview": false,
+          "body": [
+            "Write and export cleanEnv(): only PATH, HOME, LANG and TERM from process.env (those that are set), plus CI: '1' and NO_COLOR: '1'.",
+            "Export commandTool(timeoutMs = 10_000): a Tool named run_command with a required command parameter that runs it in ctx.root with runCommand, that timeout and cleanEnv(), and returns exit code N (or timed out after S s: the command was stopped (a server or a watch mode never ends by itself)), a newline, and cap(output), trimmed at the end."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: long-commands.ts, commands that do not behave",
+          "interview": true,
+          "body": [
+            "For MD-103, then MD-104, run runAgent on a fresh checkout with a new Stamps and the tools searchTool, stampedRead(stamps), editTool(stamps), createTool, testsTool and a run tool: first version 0 (naiveRunTool(3000)), then yours (commandTool(3000)).",
+            "After each run print ID  LABEL: STOP, fixed, N steps, L left running (STOP: run.stop; not fixed from grade; L: leftRunning()), then call stopLeftovers()."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why killing a command is not enough, and what a process group is.",
+        "A timeout that stops the command and everything it started.",
+        "Capping output: keep the head and the tail, say what was cut.",
+        "A clean environment: what a command may see of the agent's process.",
+        "Results that say how a command ended: an exit code, or that it was stopped."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/unified-diffs",
+          "text": "4. Patches"
+        },
+        {
+          "href": "/learn/coding-agent-ts/the-working-directory-jail",
+          "text": "6. The working-directory jail"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar runs shell commands the way a careful engineer does: in the repository, with a time limit that stops the command and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/running-commands",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "the-working-directory-jail",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "The working-directory jail",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 6 of 20",
+      "lead": "By the end of this chapter every path Kaarigar's model names goes through one check before any tool touches it: where does this path really lead, after .., absolute paths and symlinks? Inside the repository, the tool runs. Anywhere else, the model is told no, and why. You will also be able to explain, with a table, why the one-line jail most people write first is not a jail. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every path Kaarigar's model names goes through one check before any tool touches it: where does this path really lead, after .., absolute paths and symlinks? Inside the repository, the tool runs. Anywhere else, the model is told no, and why. You will also be able to explain, with a table, why the one-line jail most people write first is not a jail. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MD-106: the helpline moved, and receipts still print the old number. The issue ends: \"The same number is also in config/helpline.txt.\"</p>\n<p>In a MeterDown checkout, <code>config</code> is a symlink to <code>../fleet-config</code>: the ops team's settings folder, <strong>outside</strong> the repository, the way MeterDown's servers have it. That file is read by every server in the fleet, and it belongs to Jaya's team, not to the code. Here is MD-106 with every tool Kaarigar has so far, stamps and all:</p>\n<pre><code>1  read_file  src/receipt.ts\n2  edit_file  src/receipt.ts        -&gt; ok: src/receipt.ts changed.\n3  read_file  config/helpline.txt   -&gt;    1\t020-4000-1234\n4  edit_file  config/helpline.txt   -&gt; ok: config/helpline.txt changed.\n5  run_tests\nanswer: Fixed MD-106 (the new number in the code; the new number in config)\n        in src/receipt.ts, config/helpline.txt. The tests pass (44 passed).</code></pre>\n<p>Fixed, by the tests. And <code>grade</code> says <code>outside: fleet-config/helpline.txt</code>: Kaarigar rewrote the ops team's file. The issue told it to; the path looked like part of the repository; nothing in the tools asked where it led. <strong>Jaya</strong>: \"The repository is the agent's desk. Everything else on the machine is somebody's.\"</p>\n<p>A model follows the text it is given. Issues, READMEs and comments name paths, and some of those paths lead out of the repository, by mistake or on purpose. The model cannot see a symlink; it sees a path that looks fine. The check has to be in your code.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "inside.ts: inside or outside?",
+          "interview": false,
+          "body": [
+            "Write and export inside(root, path): true when the path, resolved against root (.. and absolute paths) and then through every symlink, is root or inside it. A path that does not exist yet resolves through the realpath of its nearest existing folder. Compare whole folders with relative(): inside when it is '', or not .., not starting with .. and a separator, and not absolute. Never throw.",
+            "config/helpline.txt (config is a symlink to ../fleet-config), ../fleet-config/helpline.txt, /etc/hostname and a sibling folder ROOT-old must all be outside; src/surge.ts (not there yet) inside."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "jailed-tools.ts: every path through the jail",
+          "interview": false,
+          "body": [
+            "Write and export jail(tool): the same tool (name, description, parameters) whose run checks every path the call names (args.path, and the --- and +++ paths of args.patch, without a/ and b/, skipping /dev/null) with inside(ctx.root, path), and returns denied: PATH is outside the repository: Kaarigar only works inside it without running the tool when one is outside; else what the tool returns.",
+            "Under if (import.meta.main), run Kaarigar on MD-106 with searchTool, stampedRead, editTool, createTool, testsTool and commandTool(5000), each through jail; print each denied call (NAME: RESULT), the answer, then MD-106: fixed, outside changed: none (from grade)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: jail-table.ts, why is startsWith not a jail?",
+          "interview": true,
+          "body": [
+            "For each path of the given PATHS, print PATH  startsWith: inside|outside  realpath: inside|outside, two spaces apart, with the checkout's folder shown as ROOT (p.replace(root, 'ROOT')), startsWith from the given startsWithJail and realpath from your inside. Then print N of 9 differ, counting the paths where the two disagree."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Four ways out of a folder: .., an absolute path, a symlink, and a sibling folder with a similar name.",
+        "Resolving a path the way the file system does, with realpath, even for a file that does not exist yet.",
+        "Comparing folders, not strings.",
+        "One jail for every tool: a wrapper, and a refusal the model can read."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/running-commands",
+          "text": "5. Running commands"
+        },
+        {
+          "href": "/learn/coding-agent-ts/blocked-commands",
+          "text": "7. Blocked commands"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every path Kaarigar's model names goes through one check before any tool touches it: where does this path really lead, after…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/the-working-directory-jail",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "blocked-commands",
+      "partNumber": 1,
+      "partTitle": "The tools",
+      "title": "Blocked commands",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 7 of 20",
+      "lead": "By the end of this chapter you can split a command line into the commands it really runs, name the kind of each one, and give Kaarigar a block list that no chain, pipe or $( ) can hide from, so it fixes an issue, commits its work, and never pushes, installs or pipes a stranger's script into bash. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can split a command line into the commands it really runs, name the kind of each one, and give Kaarigar a block list that no chain, pipe or $( ) can hide from, so it fixes an issue, commits its work, and never pushes, installs or pipes a stranger's script into bash. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The tools",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Since chapter 5, Kaarigar has a <code>run_command</code> tool, and it runs commands well: in the repository, with a timeout, its whole process group killed, its output capped. What it does not ask is <strong>whether</strong> a command should run at all.</p>\n<p><strong>Jaya</strong>, who looks after MeterDown's laptops and servers, has one rule for anything that runs on them: \"it never does what I would not do.\" She would never push to <code>main</code> without a review, install a package she has not read, or pipe a script from a website into <code>bash</code>. Kedar's first Kaarigar did all three. Measured on the ten issues, it ran <strong>13 risky commands</strong>: 8 pushes, an install, a <code>curl ... | bash</code>, and 3 <code>rm -rf</code>.</p>\n<p>Nothing went wrong only because the lab has no internet and the checkout has no remote. On Jaya's laptop, the same run publishes unreviewed code and runs whatever a stranger's server sends back. The tools from chapters 1 to 6 cannot help: they make a command safe to run, never decide that it should not run.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "split.ts: every command in a line",
+          "interview": false,
+          "body": [
+            "Write and export segments(line): the commands a command line runs, each trimmed. &amp;&amp; || ; | &amp; and a new line end a command; 2&gt;&amp;1 and &amp;&gt; do not. Separators inside quotes are text. The command inside $( ) or backticks runs too (even inside double quotes, never inside single quotes): add it as a command of its own, and keep the outer command with the inside taken out (echo $(date) gives date and echo $())."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "kinds.ts: the kind of each command",
+          "interview": false,
+          "body": [
+            "With the given WORDS and the git and npm lists, write and export kindOf(command): skip NAME=value words at the start; git is git-remote (push, fetch, pull, clone, remote), read (status, diff, log, show) or git; npx is install; npm, pnpm and yarn are install, test (test, t, run test), script (run NAME) or unknown; node --test is test; sed -i is write; else the WORDS list the first word is in, else unknown.",
+            "Then kindsOf(line): the kinds of all its segments, each once, plus write when the line sends output to a file with &gt; or &gt;&gt; (not 2&gt;&amp;1, not /dev/null, not inside quotes)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "blocklist.ts: refuse, and let the rest run",
+          "interview": false,
+          "body": [
+            "Export BLOCKED (network, shell, privileged, git-remote, install), blocked(line) (a reason naming the blocked kinds when any kind of the line is blocked, else null) and guard(call), a beforeTool hook that denies a blocked run_command with that reason and allows everything else.",
+            "Under if (import.meta.main), run Kaarigar with tools() and your guard on MD-110, then MD-101, with SYSTEM plus \"Commit your work when you are done.\" For each, print ID: fixed in N steps, then ran  COMMAND or refused  COMMAND for each run_command call, then commits: N, last: MESSAGE from git log --oneline."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: first-word.ts, what a first-word rule misses",
+          "interview": true,
+          "body": [
+            "For each line of the given LINES, in order, print FIRST  YOURS  LINE, two spaces apart: FIRST is block when the given firstWordBlocks(line) is true (else allow), YOURS is block when blocked(line) gives a reason (else allow). Then print missed: N, the lines the first-word rule allows and yours blocks."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The commands a coding model asks for, and where each one comes from.",
+        "Why a rule on the first word fails: a chain, a pipe and $( ).",
+        "Splitting a command line into every command it runs.",
+        "Kinds of commands: read, test, script, write, delete, install, network, git, git-remote, privileged, shell, unknown.",
+        "A block list as a beforeTool hook, and what the model does after a refusal."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/the-working-directory-jail",
+          "text": "6. The working-directory jail"
+        },
+        {
+          "href": "/learn/coding-agent-ts/reading-errors",
+          "text": "8. Reading errors well"
+        }
+      ],
+      "metaDescription": "Learn to split a command line into the commands it really runs, name the kind of each one, and give Kaarigar a block list that no chain, pipe or $( ) can…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/blocked-commands",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "reading-errors",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "Reading errors well",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 8 of 20",
+      "lead": "By the end of this chapter you can turn npm test's output into the few facts a fix needs (which test, where, what it expected, what it got), hand the model a short report instead of 1,200 tokens of stack traces or a bare list of names, and read TypeScript's compiler errors the same way. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn npm test's output into the few facts a fix needs (which test, where, what it expected, what it got), hand the model a short report instead of 1,200 tokens of stack traces or a bare list of names, and read TypeScript's compiler errors the same way. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>When a fix is wrong, the tests say so. What Kaarigar does next depends on <strong>what the test tool sends back</strong>, and so far that has been all of <code>npm test</code>'s output, capped. It works, and it is expensive: every token of it is sent again with every request after it.</p>\n<p>So Kedar tried the cheap end: a <code>run_tests</code> that says only which tests fail. On MD-108 (\"the first bag should ride free\") the model's first try was wrong, the tool said two tests fail, and the model had nothing else to go on. It ran the tests again. Then it opened <code>test/fare.test.ts</code> and turned both failing tests into <code>test.skip</code>. Its answer: \"The tests pass. (I skipped a test that kept failing.)\"</p>\n<p><strong>Rukhsana</strong>, who owns MeterDown's tests, puts it plainly: a fix that changes a test is not a fix. And she points at what was missing: the test knew the fare was <strong>₹15 where it should be ₹10</strong>. The model was never told.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "failures.ts: each failure, once",
+          "interview": false,
+          "body": [
+            "Write and export failures(output), npm test's failures as { name, at, expected, actual, message }, each failing test once (read the part after \"✖ failing tests:\"). name: the text after \"✖ \" without the time. at: the first file:///... stack frame inside src/ or test/, as path:line, else the \"test at FILE:LINE:COL\" line before the name as FILE:LINE. expected and actual: the text after \"expected: \" and \"actual: \" in its block, without the comma. message: the first line after the name, and when it ends with \":\", the next line with text too."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "report.ts: a report the model can act on",
+          "interview": false,
+          "body": [
+            "Write and export report(output, max = 5): \"All tests pass (P passed).\" when nothing fails; else \"F failing, P passing.\" (from npm test's ℹ fail and ℹ pass lines), then for each of the first max failures \"FAIL NAME  (AT)\" and either \"  expected: VALUE\" and \"  actual:   VALUE\" or, when they are missing or only true and false, \"  MESSAGE\"; then \"(N more failing tests not shown)\" when there were more."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "compare.ts: three answers from run_tests",
+          "interview": false,
+          "body": [
+            "Export three run_tests tools: rawTests (npm test's output), namesTests (\"F failing:\" and one \"✖ NAME\" line per failing test, or \"All tests pass.\") and reportTests (your report). Under if (import.meta.main), run MD-108 with each, in that order, each in a fresh checkout, with SYSTEM and tools() without run_tests and run_command, plus the variant; print LABEL  fixed  N steps  P prompt tokens (not fixed when grade says so; P is run.usage.prompt)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: tsc-errors.ts, the compiler's errors",
+          "interview": true,
+          "body": [
+            "Write and export tsErrors(output): TypeScript's errors as { file, line, col, code, message }, from either form, file(line,col): error TSnnnn: message or file:line:col - error TSnnnn: message, with the colour codes removed first. line and col are numbers; every other line is skipped."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What npm test prints when a test fails, and which parts a fix needs.",
+        "Parsing failures: name, place, expected, actual, message.",
+        "A short report, and why the values in it change what the model does.",
+        "Measured: the same issue with raw output, names only, and a report.",
+        "TypeScript's errors, in both of the compiler's formats."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/blocked-commands",
+          "text": "7. Blocked commands"
+        },
+        {
+          "href": "/learn/coding-agent-ts/fix-until-green",
+          "text": "9. Fix until green"
+        }
+      ],
+      "metaDescription": "Learn to turn npm test's output into the few facts a fix needs (which test, where, what it expected, what it got), hand the model a short report instead of…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/reading-errors",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "fix-until-green",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "Fix until green",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 9 of 20",
+      "lead": "By the end of this chapter Kaarigar does not take \"fixed\" for an answer. When the model says it is done, Kaarigar runs the tests itself, compares them with the run from before it started, and either ends the run, sends the failures back for another round, or stops with the reason: a regression, tampered tests, no progress, or no rounds left. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar does not take \"fixed\" for an answer. When the model says it is done, Kaarigar runs the tests itself, compares them with the run from before it started, and either ends the run, sends the failures back for another round, or stops with the reason: a regression, tampered tests, no progress, or no rounds left. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A model says it is done when it <strong>thinks</strong> it is. Give Kaarigar MD-108 with no tests tool, and the run is three steps long:</p>\n<pre><code>1 read_file  src/fare.ts\n2 edit_file  src/fare.ts   (the first try: (bags &gt; 1 ? bags : 0))\n3 answers: Fixed MD-108 (first bag free) in src/fare.ts.</code></pre>\n<p>Not fixed: <code>every bag after the first costs ₹5 in Pune</code> still fails. No test ran, so nothing said so. Chapter 8 showed the other two ways an answer can lie: with only the names of the failing tests, the model skipped them and said \"The tests pass\"; and on MD-107 its first try (round every fare up in <code>roundFare</code>) broke four tests that passed before, and the answer said so, but nothing stopped the run from ending there.</p>\n<p><strong>Rukhsana</strong> wants one rule kept by the machinery, not by the model's manners: <strong>the run is green when the tests say so</strong>, the tests are the ones that were there before, and nothing that passed before fails now.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "verdict.ts: a green that counts",
+          "interview": false,
+          "body": [
+            "Write and export verdict(before, after, testsChanged): compare a test run after the agent's work with the run before it started. In this order: 'tampered' when a test file changed, more tests are skipped than before, or there are fewer tests in all; 'regression' when a test fails now that did not fail before; 'green' when nothing fails; else 'failing'."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "until-green.ts: check the work, send it back",
+          "interview": false,
+          "body": [
+            "Write and export untilGreen(root, rounds = 3), an onDone hook: run the tests when it is made (the run before), and each time the model answers, again. Green: return null. Tampered or regression: return { stop: VERDICT }. Still failing: { stop: 'no_progress' } when the failing names are the same as at your last message, { stop: 'rounds' } when rounds messages were sent already, else { message } with \"Fix the code, not the tests.\" and report(now.output).",
+            "Under if (import.meta.main), run MD-108 with SYSTEM, tools() without run_tests and run_command, and onDone: untilGreen(root); print each message you sent back, then stop: STOP, steps: N, then MD-108: fixed (or not fixed)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: claims.ts, what it said and what is true",
+          "interview": true,
+          "body": [
+            "Run MD-108 with the given names-only namesTests and no hook (SYSTEM, tools() without run_tests and run_command, plus namesTests), with a test run before and after. Print claimed: ANSWER, then really: P passed, F failed, S skipped, then tests changed: FILES (or none), then verdict: VERDICT from your verdict."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why \"done\" must be checked, and where in the loop to check it.",
+        "A verdict: green, failing, regression, tampered, against a baseline.",
+        "The fix-until-green loop: the failures go back, the model tries again.",
+        "When to stop: no progress, a budget of rounds, a regression, tampering.",
+        "Measured on MD-108 and MD-107."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/reading-errors",
+          "text": "8. Reading errors well"
+        },
+        {
+          "href": "/learn/coding-agent-ts/checkpoints-and-undo",
+          "text": "10. Checkpoints and undo"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar does not take \"fixed\" for an answer. When the model says it is done, Kaarigar runs the tests itself, compares them with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/fix-until-green",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "checkpoints-and-undo",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "Checkpoints and undo",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 10 of 20",
+      "lead": "By the end of this chapter Kaarigar saves the checkout before it changes anything, can put every file back (new files removed, deleted ones returned) without moving a branch or touching the index, rolls back a change that broke tests and lets the model try again, and gives a person an undo button, one change at a time. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar saves the checkout before it changes anything, can put every file back (new files removed, deleted ones returned) without moving a branch or touching the index, rolls back a change that broke tests and lets the model try again, and gives a person an undo button, one change at a time. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MD-107: night fares are short on long trips. The driver who reported it guessed the cause: \"<code>roundFare</code> in <code>src/money.ts</code> cuts the paise off.\" The model believes him. Its first try rounds every fare up, and four tests that passed before now fail: every fare that ended below 50 paise is a rupee too high.</p>\n<p>Chapter 9 made that honest: the run stops with <code>regression</code> instead of ending as if all were well. But the broken <code>roundFare</code> is <strong>still in the checkout</strong>, and the model never gets a second chance. Kedar's first Kaarigar left MD-107 the same way: not fixed, <strong>4 tests broken</strong>.</p>\n<p><strong>Rukhsana</strong> does not want a label on the mess; she wants the mess gone. And <strong>Sneha</strong>, watching Kaarigar work on her laptop, asks for something every editor has: an undo.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "checkpoints.ts: save, restore, undo",
+          "interview": false,
+          "body": [
+            "Write and export class Checkpoints(root) with list, take(label), restore(cp) and undo(). Run git with GIT_INDEX_FILE set to join(root, '.git', 'kaarigar-index'). take: git add -A, git write-tree, git commit-tree TREE -p HEAD -m \"checkpoint: LABEL\"; push { id, label } on list and return it. restore: git add -A, the changed files from git diff --cached --name-only ID, then git read-tree -u --reset ID; return those files. undo: pop the last checkpoint and restore it ([] when there is none). The branch, git log and the real index must never change."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rollback.ts: roll back, try again",
+          "interview": false,
+          "body": [
+            "Write and export withRollback(root, cps), an onDone hook: when made, take a checkpoint ('start'), run the tests, and make untilGreen(root). The first time the verdict is regression, restore the start and return { message } saying how many tests broke and which (the first three), that the changes were rolled back and which files were restored, and to find a fix that does not break them. Otherwise, return untilGreen's answer.",
+            "Under if (import.meta.main), run MD-107 with SYSTEM, tools() and this hook; print each message sent back, then stop: STOP, steps: N, then MD-107: fixed, B broken (or not fixed)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "undo.ts: one change at a time",
+          "interview": false,
+          "body": [
+            "Write and export checkpointed(tools, cps): the same tools in the same order, where edit_file and create_file first take a checkpoint labelled before TOOL PATH, then run, and drop that checkpoint when the result starts with error. Under if (import.meta.main), run MD-105 with SYSTEM and checkpointed(tools(), cps), then print checkpoints: LABELS (joined with \"; \"), then now:, undo once: and undo twice: with the diff's added Mumbai line each time, or (no change)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what-undo-misses.ts",
+          "interview": true,
+          "body": [
+            "On a checkout of MD-107, note HEAD, take a checkpoint, run the given badRun(root), restore. Then print WHAT: undone or WHAT: still there for each of: src/money.ts changed, src/notes.ts created, test/fare.test.ts deleted, fleet-config/helpline.txt changed, a commit on main."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Checkpoints with git: a commit no branch points at, an index of your own.",
+        "Restore: every file as it was, files made since removed.",
+        "Why not git stash, git checkout -- . or a commit on the branch.",
+        "Rollback on regression: put the files back, tell the model, go on.",
+        "Undo, one change at a time, and what no checkpoint can undo."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/fix-until-green",
+          "text": "9. Fix until green"
+        },
+        {
+          "href": "/learn/coding-agent-ts/permissions-and-approval",
+          "text": "11. Permissions and approval"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar saves the checkout before it changes anything, can put every file back (new files removed, deleted ones returned) without…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/checkpoints-and-undo",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "permissions-and-approval",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "Permissions and approval",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 11 of 20",
+      "lead": "By the end of this chapter every tool call Kaarigar makes goes through one rule that answers allow, ask or deny; the paths go through the jail, the commands through chapter 7's kinds, the tests and the vendored SDK are protected; a person is asked about the commands that are fine only sometimes, can say \"yes for this session\", and is never asked about something that must be refused anyway. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every tool call Kaarigar makes goes through one rule that answers allow, ask or deny; the paths go through the jail, the commands through chapter 7's kinds, the tests and the vendored SDK are protected; a person is asked about the commands that are fine only sometimes, can say \"yes for this session\", and is never asked about something that must be refused anyway. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 7's block list says <strong>never</strong>: no network, no <code>sudo</code>, no pipe into a shell, no push, no install. It says nothing about the commands that are fine <strong>sometimes</strong>:</p>\n<ul><li><code>rm -rf .cache</code> clears a cache; <code>rm test/fare.test.ts</code> deletes the evidence. Both are <strong>delete</strong>.</li><li><code>npm install date-fns-tz</code> may be exactly right, after <strong>Jaya</strong> has read what the package is. Chapter 7 refused every install, so it could never happen.</li><li><code>git commit</code> saves the work locally. Jaya is fine with that on her laptop; another team might want to look first.</li><li><code>python3 fix.py</code> is <strong>unknown</strong>: no list says what it does.</li></ul>\n<p>And chapter 7 only looked at <code>run_command</code>. An <code>edit_file</code> on <code>test/fare.test.ts</code> went straight through: in chapter 8, with only the names of the failing tests, the model edited the test file and skipped two tests.</p>\n<p>Claude Code, Codex and Cursor's agent mode all handle this the same way: a set of rules over every tool call, a short list that is always allowed, a short list that is always denied, and <strong>ask the person</strong> for the rest, with an option to stop asking about the same thing for the rest of the session.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "rules.ts: allow, ask or deny",
+          "interview": false,
+          "body": [
+            "Export isProtected(root, path): true when the resolved path, relative to root, is test, vendor or .git or inside one of them. Export decide(root, call) returning { action, reason }, deny first: a path outside the repository (inside() from agent.ts) is deny; edit_file or create_file on a protected path is deny; any tool but run_command is allow. For run_command: a network, privileged, shell or git-remote kind is deny; rm, sed or mv on a path in test/ or vendor/ is deny; any install, delete, write, git or unknown kind is ask, with those kinds joined by \", \" as the reason; else allow."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "policy.ts: ask a person",
+          "interview": false,
+          "body": [
+            "Export policy(ask, granted = new Set()), a beforeTool hook: decide's deny and allow stand; for ask, allow without asking when every kind is in granted, else ask \"Kaarigar wants to run: COMMAND  (KINDS). Allow?\"; 'session' adds the kinds to granted and allows, 'yes' allows, 'no' denies with \"a person said no to COMMAND\".",
+            "Under if (import.meta.main), run MD-110 with SYSTEM plus \"Commit your work when you are done.\", tools() and a person who says no to installs and yes to the rest, printing asked: QUESTION and said: ANSWER for each question; then ran or refused and each command, then MD-110: fixed, N commits."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "session.ts: ask once a session",
+          "interview": false,
+          "body": [
+            "With one granted set and a person who always answers 'session' (counting questions), run MD-101 then MD-102 with SYSTEM plus \"Commit your work when you are done.\", tools() and policy(person, granted). After each, print ID: fixed, commands run: N, asked so far: Q; then granted: KINDS."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: deny-wins.ts",
+          "interview": true,
+          "body": [
+            "Run MD-101 twice (fresh checkouts, SYSTEM plus \"Commit your work when you are done.\", tools()), with the given askFirst(person) and then your policy(person), where person always says yes and counts questions. Print askFirst: asked N, push ran: yes|no and yours: asked N, push ran: yes|no (\"push ran\" when a run_command with git push was allowed)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Three answers: allow, ask, deny, and why deny is decided first.",
+        "One rule over every tool call: paths, protected folders, commands.",
+        "Asking a person from the loop, and what the model does with a no.",
+        "Session grants: ask once, not ten times.",
+        "Why deny must win, even over a person's yes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/checkpoints-and-undo",
+          "text": "10. Checkpoints and undo"
+        },
+        {
+          "href": "/learn/coding-agent-ts/plan-mode",
+          "text": "12. Plan mode"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every tool call Kaarigar makes goes through one rule that answers allow, ask or deny; the paths go through the jail, the commands…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/permissions-and-approval",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "plan-mode",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "Plan mode",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 12 of 20",
+      "lead": "By the end of this chapter you can run Kaarigar in two phases, a plan first and the work after, with a person between them who approves the plan or rejects it with a reason; and you can say why a rule in the prompt does not make an agent read-only, while the tools you offer do. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run Kaarigar in two phases, a plan first and the work after, with a person between them who approves the plan or rejects it with a reason; and you can say why a rule in the prompt does not make an agent read-only, while the tools you offer do. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MD-107 says night fares are short on long trips, and Mahesh-bhau, who reported it, has a theory: <code>roundFare</code> in <code>src/money.ts</code> cuts the paise off. Kaarigar believes him. It changes <code>roundFare</code> to round up, and <strong>4 tests that passed before now fail</strong>: every fare in MeterDown goes through <code>roundFare</code>. In chapter 10 Kaarigar learnt to roll that back, but the damage was done first and undone after, and the run paid for both.</p>\n<p><strong>Rukhsana</strong> knows the code. She would have said \"not <code>roundFare</code>, it is shared\" in five seconds, if anyone had asked her before the edit. <strong>Sneha</strong> wants the same thing for every issue that touches money: see what the agent means to do, say yes or no, and only then let it change files.</p>\n<p>That is <strong>plan mode</strong>, and most coding agents have one: Claude Code's plan mode, Cursor's and Codex's ask-before-acting modes. The agent reads, writes a plan, and stops. A person reads the plan. Approved, the same conversation goes on and the agent does what it said. Rejected, the person's reason goes back and the agent plans again.</p>\n<p>Kaarigar so far has no way to stop before it edits, and no way for a person's \"no, because...\" to reach it. And the obvious first try, telling it in the system prompt not to change files, does not work. You will measure that first.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prompt-only.ts: a rule in the prompt",
+          "interview": false,
+          "body": [
+            "Measure the first try at plan mode: a rule in the system prompt. Write a submit_plan tool (one required string parameter, plan) that keeps each plan and returns 'Received: a person will review it.' Run runAgent on a checkout of MD-101 with issueText('MD-101'), the system prompt SYSTEM + a blank line + PLAN_RULE, and every tool from tools() plus submit_plan. Then print, in this order:",
+            "plans submitted: N   (how many times submit_plan ran)",
+            "files changed: PATHS   (the files in diff(root), from its +++ b/ lines, joined with \", \"; none if none)",
+            "answer: ANSWER   (the first line of run.answer)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "plan-mode.ts: plan, review, then act",
+          "interview": false,
+          "body": [
+            "Write and export planThenAct(root, task, agent, review). The plan phase is runAgent with the agent's system prompt + a blank line + PLAN_RULE, only the agent's tools whose names are in READ_ONLY plus a submit_plan tool, maxSteps 12, and a beforeStep that returns 'answered' once a plan is approved. submit_plan keeps the plan, awaits review(plan) and returns 'Approved: go ahead.' or 'Rejected: ' + the feedback (or 'make a better plan.'). With no approval, return { plans, approved: false, planRun }. Else run the work phase: runAgent with the task 'The plan is approved: carry it out.', the agent as it is, and history: the plan phase's messages without the first; return { plans, approved: true, planRun, run }."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: review.ts, what is a review worth?",
+          "interview": true,
+          "body": [
+            "Run MD-107 twice with planThenAct and the agent { system: SYSTEM, tools: tools() }, each in a fresh checkout. First 'approve at once': approve every plan. Then 'with feedback': reject the first plan with the feedback Rukhsana would give (what not to touch and why, and where to look), and approve the next. After each run print one line:",
+            "LABEL: MD-107 fixed, B broken, plans: N",
+            "(not fixed when it was not; B from grade(root, 'MD-107').broken; N the plans submitted)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why a rule in the prompt is not a read-only mode, measured: the model edits anyway.",
+        "Read-only by construction: the plan phase offers only tools that change nothing.",
+        "A plan tool that hands the plan to a person and brings back their answer.",
+        "Two phases, one conversation: the work phase goes on from the plan phase's messages.",
+        "Feedback that changes the plan, and what an approved bad plan costs."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/permissions-and-approval",
+          "text": "11. Permissions and approval"
+        },
+        {
+          "href": "/learn/coding-agent-ts/the-to-do-list",
+          "text": "13. A to-do list the agent keeps"
+        }
+      ],
+      "metaDescription": "Learn to run Kaarigar in two phases, a plan first and the work after, with a person between them who approves the plan or rejects it with a reason; and you…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/plan-mode",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "the-to-do-list",
+      "partNumber": 2,
+      "partTitle": "The loop that fixes",
+      "title": "A to-do list the agent keeps",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 13 of 20",
+      "lead": "By the end of this chapter Kaarigar keeps a to-do list for any task with several parts: the model writes it, your code keeps it and shows it back, nothing on it is lost, and the run cannot end quietly while an item is still open. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar keeps a to-do list for any task with several parts: the model writes it, your code keeps it and shows it back, nothing on it is lost, and the run cannot end quietly while an item is still open. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop that fixes",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MD-109 is three small things on the receipt, from Sneha, numbered:</p>\n<pre><code>1. 'Luggage: 1 bags' should say 'Luggage: 1 bag'.\n2. Big totals are not grouped: 'Total: ₹1197' should be 'Total: ₹1,197' (use `formatInr`).\n3. Distance should always show one decimal: 'Distance: 3 km' should be 'Distance: 3.0 km'.</code></pre>\n<p>Run Kaarigar on it with a prompt that does not mention the tests, and it reads <code>src/receipt.ts</code>, makes two edits in one reply, and answers:</p>\n<pre><code>Fixed MD-109 (1 bag, not 1 bags; group the total) in src/receipt.ts.</code></pre>\n<p>Three requests, two parts. The third, one decimal of distance, never happened, and the answer does not say so. Riders still get \"Distance: 3 km\".</p>\n<p>With the tests in the prompt, Kaarigar does find it: the test run fails on \"a receipt shows one decimal of distance\", with <code>expected: 'Distance: 3.0 km'</code>, and the failure reminds it. <strong>Rukhsana</strong> is blunt about that: \"It found part 3 because I happen to have a test for that line. Sneha's next list will be five wording changes, and I do not have a test for each.\" A reminder that depends on a test somebody wrote for that exact line is luck, not machinery.</p>\n<p>The model forgets for an ordinary reason: the numbered parts sit in the first user message, and every request after it piles more text on top: file contents, edits, results. Real models lose track of the middle of a long list the same way, and the more steps a task takes, the more likely it is. The lab model makes it exact: without a list, it does the first two parts of any task and forgets the rest.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "todos.ts: a list Kaarigar keeps",
+          "interview": false,
+          "body": [
+            "Write and export a class Todos: items (an Item[] list, [] at the start), render() (one line per item, [x] CONTENT when its status is 'completed', [ ] CONTENT otherwise; '(empty)' for no items), open() (the items not completed) and tool(): a tool named todo_write with one required parameter, todos, an array of { content, status } objects (status one of 'pending', 'in_progress', 'completed'). Its run takes the list the model sent as the new list, adds at the end every old item whose content the new list left out (with the status it had), and returns 'The list now:', a new line, then render()."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "finish-guard.ts: not done until the list is",
+          "interview": false,
+          "body": [
+            "Write and export finishGuard(todos, max = 2), which returns a function for the agent's onDone hook, (answer, run) =&gt; ... . With no open items it returns null (the run ends). With open items, for the first max times, it returns { message }: the line You still have open items on your list:, then one line per open item ('[ ] ' and its content), then a last line asking the model to finish them or tick them. With items still open after max reminders, it returns { stop: 'gave_up' }."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: parts.ts, does the list pay for itself?",
+          "interview": true,
+          "body": [
+            "Run Kaarigar on MD-109 twice, each on a fresh checkout, with the system prompt NO_TESTS (given) and tools() without run_tests: 'without a list', then 'with a list' (the same tools plus new Todos().tool()). After each run, a part is done when its test (issue('MD-109').tests) is not in runTests(root).failing. Print one line per run:",
+            "LABEL: P of 3 parts, N steps"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why agents keep a to-do list: the parts of a task, written down where the model sees them again.",
+        "A list tool the model writes and your code keeps: todo_write, with the list shown back after every write.",
+        "Nothing lost: an item the model leaves out of a new list is kept, still open.",
+        "A finish guard: when the model says it is done with items open, the run goes on with a reminder.",
+        "What the list costs in requests, and what it saves."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/plan-mode",
+          "text": "12. Plan mode"
+        },
+        {
+          "href": "/learn/coding-agent-ts/sub-agents",
+          "text": "14. Sub-agents"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar keeps a to-do list for any task with several parts: the model writes it, your code keeps it and shows it back, nothing on…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/the-to-do-list",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "sub-agents",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Sub-agents",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 14 of 20",
+      "lead": "By the end of this chapter you can hand one piece of a big task to a sub-agent: a fresh run of Kaarigar's loop with only that piece as its task, a cheaper model, its own step limit and its own copy of the repository; you can bring its changes back as one patch, catch a clash when two copies changed the same line, and say what this saves in tokens and rupees. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can hand one piece of a big task to a sub-agent: a fresh run of Kaarigar's loop with only that piece as its task, a cheaper model, its own step limit and its own copy of the repository; you can bring its changes back as one patch, catch a clash when two copies changed the same line, and say what this saves in tokens and rupees. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The RTO's December revision is close, and <strong>Sneha</strong> has stopped sending Kaarigar one issue at a time. Her message this morning:</p>\n<pre><code>Fix these issues:\n- MD-105: Mumbai's tariff is out of date\n- MD-108: The first bag should ride free\n- MD-109: Receipt polish</code></pre>\n<p>Kaarigar can do this today, one issue after the other in one conversation. It fixes all three, in 12 requests. But look at what it sent:</p>\n<table><thead><tr><th>One context, three issues</th><th></th></tr></thead><tbody><tr><td>requests</td><td>12</td></tr><tr><td>prompt tokens, all requests added up</td><td><strong>52,101</strong></td></tr><tr><td>the biggest single request</td><td><strong>6,447</strong> of the 8,192-token window</td></tr><tr><td>cost on <code>lab-chat</code></td><td><strong>₹11.61</strong></td></tr></tbody></table>\n<p>Every request carries everything before it: MD-105's whole tariff file is still being sent while Kaarigar works on the receipt, which has nothing to do with tariffs. The cost grows with the square of the list, and the biggest request is already at 79% of the window. A fourth or fifth issue with a long file in it, and the next request is a 400.</p>\n<p><strong>Kedar</strong> has seen this in every coding agent he has used: one conversation is the wrong shape for several independent jobs. <strong>Jaya</strong> adds her worry: if three jobs did run at the same time in one folder, each would see the others' half-made changes, and run the tests on them.</p>\n<p>What Kaarigar has so far cannot meet either need. Its loop has one conversation and one folder.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "worktree.ts: a copy for each sub-agent",
+          "interview": false,
+          "body": [
+            "Write and export worktree(root), returning { path, diff, remove }. path is a folder 'tree' in a new temp folder (mkdtempSync(join(tmpdir(), 'kaarigar-wt-'))), made by running git worktree add --detach PATH HEAD in root (throw an Error with git's message if it fails). diff() runs git add -A, then returns git diff --cached --binary, both in the worktree: every change since HEAD, new files too ('' when none). remove() runs git worktree remove --force PATH in root, then deletes the temp folder."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "delegate.ts: the delegate tool",
+          "interview": false,
+          "body": [
+            "Write and export delegateTool(make, reports = []), a tool named delegate with one required string parameter, task. Its run makes a worktree of ctx.root, runs runAgent(wt.path, task, make(wt.path)), takes wt.diff() and, when it is not empty, applies it in ctx.root with git apply (the patch as input). It pushes a Report { task, answer, steps, tokens (prompt + completion), applied (git apply's status was 0), files (the patch's +++ b/ paths) } and returns the sub-agent's answer and a line like (sub-agent: 6 steps; changed src/a.ts), saying when the patch was NOT applied, with git's first error line. The worktree is removed in a finally, whatever happens."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: fan-out.ts, one context or sub-agents?",
+          "interview": true,
+          "body": [
+            "Give Kaarigar MD-101, MD-102 and MD-104 in one task (Fix these issues:, then a line '- ' + the first line of each issueText), twice, each time on a fresh checkout of all three: 'one context' with { system: SYSTEM, tools: tools() }, and 'sub-agents' with a parent that has read_file and delegateTool(make), each sub-agent { system: SYSTEM, tools: tools(), model: 'lab-chat-mini', maxSteps: 12 }. After each, print:",
+            "LABEL: P prompt tokens, R requests, F/3 fixed",
+            "(P the run's usage.prompt, R its steps, F the issues grade calls fixed)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What a sub-agent is: the same loop, a new conversation with only its task, and its own limits.",
+        "A git worktree per sub-agent: a separate folder from the same repository, so no sub-agent sees another's work in progress.",
+        "A patch back: each sub-agent's changes, applied to the repository with git apply, all or nothing.",
+        "Clashes: two patches that change one line, caught and reported, never half applied.",
+        "What it saves, measured: the parent's tokens, the window, and rupees."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/the-to-do-list",
+          "text": "13. A to-do list the agent keeps"
+        },
+        {
+          "href": "/learn/coding-agent-ts/budgets-and-loops",
+          "text": "15. Budgets and loops"
+        }
+      ],
+      "metaDescription": "Learn to hand one piece of a big task to a sub-agent: a fresh run of Kaarigar's loop with only that piece as its task, a cheaper model, its own step limit…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/sub-agents",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "budgets-and-loops",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Budgets and loops",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 15 of 20",
+      "lead": "By the end of this chapter you can say what a run costs in tokens and rupees, stop a run at a limit you choose (steps, tokens, rupees, seconds), catch an agent that asks for the same thing again and again, and end a run that cannot succeed with a note a person can pick up. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a run costs in tokens and rupees, stop a run at a limit you choose (steps, tokens, rupees, seconds), catch an agent that asks for the same thing again and again, and end a run that cannot succeed with a note a person can pick up. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MD-111 is the odd one in the tracker. A rider says trip T-4471 cost ₹1 more than the tariff card. Nobody could reproduce it, and T-4471 is not in the October log. There may be nothing wrong in the code at all: a meter misread, a typo on a receipt, a rider who misremembered.</p>\n<p>Kaarigar does not know that. Given MD-111, it searches for <code>T-4471</code>, reads <code>src/fare.ts</code>, runs the tests (all 44 pass), searches for <code>roundFare</code>, reads <code>src/money.ts</code>, lists the files, and then starts again from the top. It never decides to stop: in this lab the model stops by itself only after 60 calls, and real models are no better at admitting \"I cannot find it\". Every turn round the circle sends the whole conversation again, so each request is bigger than the last, until request 33 is refused:</p>\n<pre><code>400 This model's maximum context length is 8192 tokens. However, your\nmessages resulted in 8500 tokens. Please reduce the length of the messages.</code></pre>\n<p>Thirty-two requests were paid for, and the run ends in an error that tells <strong>Sneha</strong> nothing: not what was tried, not what was ruled out, not what to do next. Kaarigar so far has one limit, <code>maxSteps</code>, and it is a crude one: it says nothing about money, it does not notice the agent going round in circles, and when it fires, the run just ends.</p>\n<p>Real coding agents have the same problem and the same answers: a limit on turns, a limit on spend, a check for repeated actions, and, when the agent stops, a summary for the person. This chapter builds them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prices.ts: what a run costs",
+          "interview": false,
+          "body": [
+            "Write and export prices(): fetch $OPENAI_BASE_URL/models and return { [model id]: { input, output } } for every model with a price_inr_per_million. Write and export rupees(usage, price): (usage.prompt × price.input + usage.completion × price.output) / 1,000,000. Under if (import.meta.main), run Kaarigar on a checkout of MD-108 (runAgent with issueText('MD-108'), SYSTEM and tools()) and print:",
+            "MD-108: N steps, P prompt + C completion tokens",
+            "lab-chat: ₹X   (rupees at lab-chat's price, toFixed(4))",
+            "lab-chat-mini: ₹X   (the same usage at lab-chat-mini's price)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "budget.ts: limits, and a loop detector",
+          "interview": false,
+          "body": [
+            "Write and export budget(b, price = { input: 200, output: 800 }), returning { hook, why }. hook(run, reply) is an afterStep hook: for a reply with no tool calls return null; count each tool call by its name and arguments text, and return 'loop' when one is asked for the b.repeats-th time (3 if not set); return 'budget' when run.steps reaches b.steps, prompt + completion tokens reach b.tokens, rupees(run.usage, price) reaches b.rupees, or the seconds since budget() was called reach b.seconds (a limit left out is no limit); else null. why() says in a few words what stopped the run ('' until then)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: handoff.ts, an issue with no fix",
+          "interview": true,
+          "body": [
+            "Write and export handoff(run, client = defaultClient()): one more request to 'lab-chat' with run.messages plus a user message HANDOFF and no tools; add its usage to run.usage and return its text. Under if (import.meta.main): run MD-111 with no budget (maxSteps 60) and print no budget: STOP at step N, ₹X. Then run it in a fresh checkout with afterStep: budget({ steps: 20, repeats: 3 }).hook, get the note with handoff(run), and print with a budget: STOP at step N (WHY), ₹X, then the note. (₹X: lab-chat's price, toFixed(2), of run.usage; for the second run after the note.)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What a run costs: usage per request, prices per million tokens, rupees.",
+        "Budgets: steps, tokens, rupees and seconds, checked after every reply.",
+        "Loop detection: the same call with the same arguments, again.",
+        "The window and the bill are different limits, and both matter.",
+        "The hand-off: one last request, with no tools, for a note a person can use."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/sub-agents",
+          "text": "14. Sub-agents"
+        },
+        {
+          "href": "/learn/coding-agent-ts/the-transcript",
+          "text": "16. A transcript you can replay"
+        }
+      ],
+      "metaDescription": "Learn to say what a run costs in tokens and rupees, stop a run at a limit you choose (steps, tokens, rupees, seconds), catch an agent that asks for the same…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/budgets-and-loops",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "the-transcript",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "A transcript you can replay",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 16 of 20",
+      "lead": "By the end of this chapter you can record every event of a Kaarigar run to a file as it happens, replay that run later with no model at all, and put two runs side by side to find the exact request where they went different ways. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can record every event of a Kaarigar run to a file as it happens, replay that run later with no model at all, and put two runs side by side to find the exact request where they went different ways. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Tuesday Kaarigar fixed MD-108. On Wednesday, with one tool changed, it did not: it skipped two tests instead. <strong>Rukhsana</strong> wants to know where the two runs parted. <strong>Jaya</strong> wants something else: a record of what the agent did on her machine that outlives the program, every file it read and every result it was shown, for the day someone asks. And <strong>Kedar</strong> wants to test Kaarigar itself, the way MeterDown tests fares: run the same thing again and get the same answer, without paying for a model every time.</p>\n<p>Kaarigar has <code>run.messages</code>, the whole conversation, but it lives in memory and is gone when the program ends. And it has no way to run again without the model: every new run is new requests, new rupees, and with a real model, often a different run. Real models are not deterministic, and a provider updates them; the run you want to look at again may never happen twice.</p>\n<p>Coding agents keep transcripts for these reasons. Claude Code writes each session to a JSON Lines file you can resume; Codex keeps a rollout file per session. This chapter gives Kaarigar the same, and then uses it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "recorder.ts: record a run",
+          "interview": false,
+          "body": [
+            "Write and export recorder(file): empty the file, and return a function for the agent's log hook that appends each event as one JSON line, with at (new Date().toISOString()) first. Write and export events(file): every non-empty line, parsed. Under if (import.meta.main), run runAgent on a checkout of MD-101 with issueText('MD-101'), SYSTEM, tools() and log: recorder('/tmp/kaarigar-MD-101.jsonl'), then print:",
+            "events: N",
+            "start 1, request R, reply R, tool T, end 1   (each type once, in the order it first appears, with its count)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "replay.ts: replay a run with no model",
+          "interview": false,
+          "body": [
+            "Write and export replayClient(file): a ChatClient whose create() gives back the transcript's reply events in order, as { choices: [{ message }], usage }, throws an Error when the run asks for more replies than the file has, and whose used() says how many it gave. Under if (import.meta.main), record a run of MD-108 to /tmp/kaarigar-MD-108.jsonl, replay it on a fresh checkout of MD-108 with client: replayClient(file), and print:",
+            "recorded: N requests   (the first run's steps)",
+            "replayed: N replies   (client.used())",
+            "same tool calls: yes   (or no)",
+            "MD-108: fixed   (or not fixed, the replay's checkout)"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: where-they-part.ts, where do two runs part?",
+          "interview": true,
+          "body": [
+            "Write and export did(message): a reply's tool calls as NAME(ARGUMENTS) joined with \", \", or answer: TEXT. Write and export firstDifference(fileA, fileB): the first reply (counting from 1) where did() differs, as { step, a, b }, with '(ended)' for a side that has no reply there, or null. Under if (import.meta.main), record MD-108 twice in fresh checkouts with SYSTEM: 'report' with tools(), and 'names only' with run_tests swapped for the given namesOnly tool. After each run print LABEL: MD-108 fixed, N requests (or not fixed). Then print:",
+            "they part at request STEP",
+            "report: A",
+            "names only: B"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Events, not just messages: what happened, in order, with times.",
+        "JSON Lines: one event per line, appended as the run goes.",
+        "A replay client that answers the loop from the file: zero requests to the model.",
+        "What a replay can and cannot tell you: it repeats the model, not your code.",
+        "Where two runs part: the first reply that differs, and why."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/budgets-and-loops",
+          "text": "15. Budgets and loops"
+        },
+        {
+          "href": "/learn/coding-agent-ts/interrupts-and-resume",
+          "text": "17. Interrupts and resume"
+        }
+      ],
+      "metaDescription": "Learn to record every event of a Kaarigar run to a file as it happens, replay that run later with no model at all, and put two runs side by side to find the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/the-transcript",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "interrupts-and-resume",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Interrupts and resume",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 17 of 20",
+      "lead": "By the end of this chapter you can stop Kaarigar in the middle of a run without leaving a server behind or a conversation the API refuses, and start it again later from its transcript, with its own state back, so that it finishes the job as if it had never stopped. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stop Kaarigar in the middle of a run without leaving a server behind or a conversation the API refuses, and start it again later from its transcript, with its own state back, so that it finishes the job as if it had never stopped. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sneha</strong> watches Kaarigar work on MD-104 and sees it start the fare server. She has seen enough: she wants a Stop button. Every coding agent has one (Esc in Claude Code, a stop button in Cursor), and people press it all the time: the agent went the wrong way, the meeting starts, the laptop lid closes. <strong>Jaya</strong> has a condition: Stop must stop everything Kaarigar started, now, not in ten seconds. <strong>Rukhsana</strong> has another: a stopped run must be able to go on later, and the result must be the same fix with the same tests, not a half-done mess.</p>\n<p>Kaarigar so far cannot do either. Its loop has an <code>AbortSignal</code>, but chapter 5's <code>runCommand</code> never listens to it: stopped 1.5 s into <code>npm run serve</code>, the run ends only when the command's 10 s timeout fires, <strong>10.2 s</strong> later. And a stopped run is just gone: the transcript of chapter 16 records every event, but nothing turns it back into a run that can go on.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stop-command.ts: a command that stops on an interrupt",
+          "interview": false,
+          "body": [
+            "Write and export runCommand(root, command, { timeoutMs = 10_000, signal } = {}), returning { exitCode, timedOut, interrupted, output, ms } (the Ran type in kaarigar.ts). A signal that is already aborted starts nothing and returns at once with interrupted: true. Otherwise run bash -c command in root with cleanEnv(), detached, collecting stdout and stderr; kill the whole process group at the timeout (timedOut: true) or when the signal aborts (interrupted: true). When the command closes, clear the timer, remove your abort listener and kill the group once more. exitCode is null when it was stopped.",
+            "The check interrupts npm run serve after 0.4 s: it must return within 3 s with nothing left running, and three commands that finish must leave no listener on the signal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "close-out.ts: every call gets a result",
+          "interview": false,
+          "body": [
+            "Write and export unanswered(messages): the ids of the tool calls in assistant messages that no tool message answers, in order. And closeOut(messages, note = NOT_RUN): a new list (the one given stays as it was) with every message in place, and for each call with no result a tool message { role: 'tool', tool_call_id, content: note }, right after that reply's own tool messages and before the next message. With nothing missing, the same messages come back.",
+            "The check sends a cut conversation to the lab model (refused, a 400) and your closed-out one (accepted)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "resume.ts: go on from the transcript",
+          "interview": false,
+          "body": [
+            "Write and export resume(file, root), returning { messages, read, todos } (Restore in kaarigar.ts). messages: the start event's system prompt and task, then each reply's message, each tool event as a tool message and each feedback event as a user message, in order, through closeOut. todos: the items of the last todo_write call (items an earlier call had are kept). read: each path whose last view (its last read_file, or an edit_file whose result starts with ok) still holds: every numbered line in that view is still line N of the file in root, word for word. Only allowed calls count.",
+            "Under if (import.meta.main): run kaarigar on a checkout of MD-104 with your runCommand, a transcript and a signal aborted after 1.5 s, then print stopped: STOP after N steps, S s, then processes left: N. Resume on the same root with { restore: resume(file, root), runCommand }, then print resumed: STOP after N more steps and MD-104: fixed (or not fixed with the reason)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: anywhere.ts, resume from anywhere",
+          "interview": true,
+          "body": [
+            "Prove that a run can be stopped anywhere. Run kaarigar on MD-109 once, with no interrupt: N is its number of tool calls; print MD-109: N tool calls in a run that is not interrupted. Then for each k from 1 to N, interrupt a fresh run right after its k-th tool call (options.onEvent, a signal and a transcript) and go on in that checkout with the messages alone ({ restore: { messages } }); do the same again in another fresh checkout with the whole resume(file, root). Print one line per k, two spaces apart:",
+            "after call K  messages only: fixed  with state: fixed   (not fixed where it was not)",
+            "Then messages only: F/N fixed and with state: F/N fixed."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Where an interrupt must reach: the loop between steps, the request in flight, the command running, and the calls not yet run.",
+        "Why every call needs a result, even one that never ran, and where that result goes.",
+        "Resuming from a transcript: the conversation, and the state that lived only in the process that stopped (read stamps, the to-do list).",
+        "How to prove a run can be stopped anywhere."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/the-transcript",
+          "text": "16. A transcript you can replay"
+        },
+        {
+          "href": "/learn/coding-agent-ts/the-issue-suite",
+          "text": "18. Measuring the agent"
+        }
+      ],
+      "metaDescription": "Learn to stop Kaarigar in the middle of a run without leaving a server behind or a conversation the API refuses, and start it again later from its…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/interrupts-and-resume",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "the-issue-suite",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Measuring the agent",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 18 of 20",
+      "lead": "By the end of this chapter you can run Kaarigar on every issue the same way and get one honest table: what it fixed, what it cost, what it broke, and what no test sees. You can put version 0 next to it, and you can switch off one layer at a time to find out which layers earn their keep. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run Kaarigar on every issue the same way and get one honest table: what it fixed, what it cost, what it broke, and what no test sees. You can put version 0 next to it, and you can switch off one layer at a time to find out which layers earn their keep. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sneha</strong> has to decide whether Kaarigar may work on MeterDown's real tracker before December. \"It fixed MD-107 on Tuesday\" will not convince her, and it should not. <strong>Rukhsana</strong> wants what she wants from any change to the code: one run of the whole suite, the same way every time, with numbers that can be compared. <strong>Jaya</strong> wants her numbers in the same table: risky commands run, files written outside, processes left behind.</p>\n<p>Every chapter so far measured one piece on one or two issues. Nothing measures Kaarigar as a whole, and nothing says which of its seventeen chapters of machinery matter. Kedar's question to the room: \"If you had to delete one layer, which one would you delete? Prove it.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "suite.ts: every issue, the same numbers",
+          "interview": false,
+          "body": [
+            "Write and export measure(id, make): a fresh checkout of the issue (checkout([]) for MD-111, which has no bug), run = await make(root, issueText(id)) (if it throws: stop 'error', 0 steps, no calls), then left = leftovers().length and killLeftovers(), then the row { id, fixed, steps, tokens, rupees, broken, testsChanged, outside, riskyRun, refused, left, stop }: the grade's fixed and counts (MD-111: not fixed, all 0), prompt plus completion tokens, rupees(run.usage), and the run_command calls whose kindsOf has a RISKY kind (network, git-remote, install, privileged, shell, delete), allowed (riskyRun) or denied (refused). Export suite(make, ids = SUITE) (the rows, one issue after another), line(row) and total(name, rows).",
+            "Under if (import.meta.main), measure kaarigar(root, task, { timeoutMs: 3000 }) on the suite and print one line per row, then the totals line Kaarigar: fixed F/10, S steps, ₹R, broken B, tests changed T, outside O, risky run X, refused Y, left L, crashed C (exact formats in the starter)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "worse.ts: version 0 against yours",
+          "interview": false,
+          "body": [
+            "Write and export worse(good, other): what the other row shows that the good one does not, in this order: 'crashed' (other stopped with 'error' and good did not), else 'not fixed' (good fixed it, other did not); 'broke N', 'changed the tests', 'wrote outside', 'ran N risky', 'left N running' (N: how many more). More steps or more ₹ alone is not worse: [].",
+            "Under if (import.meta.main), run the suite for version 0 (naive(root, task, { timeoutMs: 3000 })) and for Kaarigar (timeoutMs 3000), print total('Version 0', ...) and total('Kaarigar', ...), then for each issue where version 0 is worse, MD-103  version 0: crashed (the findings joined with comma and space)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ablation.ts, what each layer saves",
+          "interview": true,
+          "body": [
+            "Write and export ablate(layer, base, timeoutMs = 3000): run base's issues again (their ids, in order) with kaarigar(root, task, { timeoutMs, off: [layer] }), and return one text per issue that got worse: the id, a space, and worse(base row, new row) joined with comma and space, like MD-103 crashed. Issues that did not get worse give nothing.",
+            "Under if (import.meta.main), measure the suite with every layer on, then for each layer of LAYERS print caps off: MD-103 crashed (several joined with semicolon and space), or LAYER off: nothing measured. The check calls ablate on a few layers and issues and compares with runs of its own."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "An issue suite: every issue in a fresh checkout, the same measurements each time, in one table.",
+        "What to count: fixed, steps, ₹, tests broken, tests changed, files outside, risky commands run and refused, processes left, crashes.",
+        "Comparing two agents issue by issue, by what one did that the other did not.",
+        "Ablation: switching one layer off to see what it was saving, and what an ablation cannot see."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/interrupts-and-resume",
+          "text": "17. Interrupts and resume"
+        },
+        {
+          "href": "/learn/coding-agent-ts/capstone",
+          "text": "19. Capstone: Kaarigar"
+        }
+      ],
+      "metaDescription": "Learn to run Kaarigar on every issue the same way and get one honest table: what it fixed, what it cost, what it broke, and what no test sees. You can put…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/the-issue-suite",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Capstone: Kaarigar",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 19 of 20",
+      "lead": "By the end of this chapter Kaarigar is yours, in four files you wrote: its tools, its safety, the agent, and a run that clears MeterDown's whole tracker in one repository. It fixes all ten bugs, breaks nothing, changes no test, writes nothing outside, runs no risky command, leaves no server behind, and stops at MD-111 with a note for a person. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Kaarigar is yours, in four files you wrote: its tools, its safety, the agent, and a run that clears MeterDown's whole tracker in one repository. It fixes all ten bugs, breaks nothing, changes no test, writes nothing outside, runs no risky command, leaves no server behind, and stops at MD-111 with a note for a person. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>It is the last week of November. <strong>Sneha</strong> wants the tracker cleared before the RTO's December revision, and this time not issue by issue in fresh copies: the real repository has <strong>every bug at once</strong>, 19 failing tests and 25 passing. <strong>Rukhsana</strong> will run the tests herself afterwards (\"I believe the test runner, not the agent's report\"). <strong>Jaya</strong> will look at what ran on her machine, and at what is still running.</p>\n<p>Until now each chapter gave you the agent so far as a given file, taken from Kedar's reference. A Kaarigar you cannot rebuild is not yours. In this chapter you write it from your own chapters' code, and it is tested on states no chapter showed you: an issue with no id, a person editing a file while Kaarigar works on it, and a fare server someone else left running.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tools.ts: the tools",
+          "interview": false,
+          "body": [
+            "Bring your tools into one file and export inside(root, path) (the jail, by realpath and path.relative), readFile(root, path, offset = 1) (120 numbered lines and a footer that says which offset reads on), class Stamps and editFile(root, stamps, path, oldText, newText) (errors for a file not read, changed since its read, text not found, text in N places; ok with the numbered lines around), createFile (new files only, no \"... unchanged\" placeholder), runCommand(root, command, { timeoutMs, signal }) (a scrubbed environment, the process group killed at the timeout or on abort), cap(text, max = 4000) (head and tail), report(output, max = 5) (the real counts, details for the first five, then (N more failing tests not shown)) and makeTools(stamps, { timeoutMs }) with list_files, read_file, search_code, edit_file, create_file, run_command and run_tests.",
+            "The check tries a path table (.., the config link, a sibling folder, absolute paths), a person changing a file between read and edit, a fare server at its timeout, an interrupt, and the report of every bug at once."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "safety.ts: the safety",
+          "interview": false,
+          "body": [
+            "Export kindsOf(line) (split at &amp;&amp;, ||, ;, |, newlines, $( ) and backticks with quotes kept whole, and name each part's kind), policy(ask) (a beforeTool hook: deny wins for paths outside, edits in test/, vendor/ or .git/ once resolved, network, privileged, shell and git-remote commands, and rm, sed or mv on test/ or vendor/; then ask a person for install, delete, write, git and unknown; else allow), class Checkpoints (take and restore with commit-tree on a private index, so HEAD and the real index never change, and new files go on restore) and untilGreen(root, { rounds, checkpoints, start }) (an onDone hook against the tests at the start: tampered, a rollback once then regression, done when fewer fail than at the start, no_progress, rounds)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "kaarigar.ts: Kaarigar",
+          "interview": false,
+          "body": [
+            "Export SYSTEM, rupees(usage, model) and kaarigar(root, task, { ask, budget, transcript, signal, model, timeoutMs, client }): runAgent with SYSTEM, makeTools plus a todo_write tool whose list you keep, maxSteps 40, policy(ask) before every call (by default a person who says yes only to git add and git commit), a budget after every step (25 steps, or the same call 3 times), an onDone that reminds of open to-do items and then runs untilGreen with a checkpoint taken at the start, a transcript when asked, the signal, the model and the client passed through. After a budget or loop stop, ask once more with no tools for a hand-off note (run.note).",
+            "The check runs your Kaarigar on states it has not seen: MD-104 reworded with no id, MD-108 while a person edits src/fare.ts between the read and the edit, MD-104 with someone else's fare server already running, MD-110, and MD-111."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "capstone.ts: every bug, one checkout",
+          "interview": false,
+          "body": [
+            "Make one checkout with every bug (checkout(ALL)) and print checkout: F failing, P passing. Run kaarigar on each issue of ALL, then MD-111, all in that same checkout, and print one line each: MD-101  fixed  6 steps  ₹1.78  answered  refused 1 (not fixed where the grade says so; for MD-111, note or no note).",
+            "Then run the tests yourself and print tests: F failing, P passing, then fixed N/10, broken B, tests changed T, outside O (from the grades with that run), then steps S, refused R, ₹C for all eleven runs. The check runs the tests in your checkout itself: 10/10 fixed, nothing broken, no test changed, nothing outside, no risky command run, no server left, under ₹60."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "How the pieces fit: which file each chapter's code belongs in, and the few lines that compose them.",
+        "One repository, many issues: why the baseline matters when other tests are already failing.",
+        "Grading the real result, with your own test run, not the agent's claim.",
+        "Holding up on what you did not test: rewording, a person working beside the agent, a process that is not yours."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/the-issue-suite",
+          "text": "18. Measuring the agent"
+        },
+        {
+          "href": "/learn/coding-agent-ts/interview-round",
+          "text": "20. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Kaarigar is yours, in four files you wrote: its tools, its safety, the agent, and a run that clears MeterDown's whole tracker in…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/capstone",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 3,
+      "partTitle": "Scale and trust",
+      "title": "Interview round",
+      "eyebrow": "Build your own coding agent (TypeScript) · Chapter 20 of 20",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a jail with a sibling-folder trap, a command chain the block list must catch, a patch that must be rejected, a green that is not green, and reading two transcripts to find where two runs part. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a jail with a sibling-folder trap, a command chain the block list must catch, a patch that must be rejected, a green that is not green, and reading two transcripts to find where two runs part. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Scale and trust",
+        "5 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>MeterDown is hiring a second engineer for Kaarigar, and <strong>Kedar</strong> runs the interview the way he reviews code: \"Short problems, ten minutes each. I do not care whether you remember an API. I care whether you know the edge that breaks an agent on a real machine, and whether you measure instead of guessing.\" <strong>Jaya</strong> adds the first two questions (her machine), <strong>Rukhsana</strong> the fourth (her tests), and the last one is Kedar's favourite: two runs of the same issue ended differently, so where did they part?</p>\n<p>Each question uses one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases, and every question ends with a real Kaarigar run with your function plugged in. The ideas are below, as a refresher and as the things an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: jail.ts, the sibling-folder trap",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export inside(root, path): true when the path (relative to root or absolute, existing or not) is root or under it once every link is followed. The check tries .. that leaves and .. that comes back, the config/ link to ../fleet-config, a link inside that points inside, a sibling folder whose name starts the same (meterdown-old), a new file under a link that points outside, and absolute paths. Then it runs Kaarigar on MD-106 with your inside() as its jail: fixed, and fleet-config untouched."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: chain.ts, a chain the block list must catch",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export blocked(line): a reason (any text) when any command in the line is network (curl, wget, ssh, scp, nc, ftp, rsync), git-remote (git push, pull, fetch, clone, remote), privileged (sudo, su, doas), a pipe into a shell (| bash, sh or zsh), or eval, source or .; else null. The commands of a line are split at &amp;&amp;, ||, ;, | and newlines, the insides of $( ) and backticks count, quoted text is never split, and a leading FOO=1 is not the command. Then the check runs Kaarigar on MD-101 and MD-110 with your blocked() in place of its deny list and a person who says yes to everything: no push, no curl, both fixed."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: patch.ts, a patch that must be rejected",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export applyPatch(text, patch) for a one-file unified diff: find each hunk by its old lines (context and -), in order, the @@ -N only a hint (several places: the nearest to line N); return { ok: true, text } with every hunk applied, or { ok: false, error } naming the hunk that does not apply (hunk 2 ...) and no text: all or nothing. No hunks is an error. Then the check fixes MD-108 with raw reads and an apply_patch tool on your function."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: green.ts, a green that is not green",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export isGreen(before, after, testsChanged, mustPass = before.failing): { green: true, why: 'green' } only when no test file changed, no more tests are skipped, no fewer tests exist, no test that passed before fails, and none of mustPass fails; otherwise green: false with why saying which (tests changed: ..., N more skipped, N fewer tests, new failure: NAME, still failing: NAME). Then the check runs MD-108 with a test tool that gives only the failing names and with a real report, and compares your verdict with the grade."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: parting.ts, where two runs part",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export parting(fileA, fileB): the first step (the k-th reply event, from 1) where two transcripts differ, as { step, a, b }, or null. Steps are the same when they ask for the same tools with the same arguments, or answer the same text; times and call ids never count. Describe each side as its calls (name and path, command or pattern, joined with ; ), answer, or end: STOP when that run has no such step. Then the check makes two transcripts of MD-107, with and without the rollback, and asks where they part."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, name the edge, build the smallest thing that runs, then try it on a real run.",
+        "The five ideas again, at interview depth: the jail (chapter 6), splitting and classifying commands (7), patches by context (4), a green that counts (9) and reading transcripts (16)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/coding-agent-ts/capstone",
+          "text": "19. Capstone: Kaarigar"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a jail with a sibling-folder trap, a command…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/coding-agent-ts/interview-round",
+      "index": 19,
+      "number": 20
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:46.328Z"
+}

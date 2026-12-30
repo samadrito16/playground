@@ -1,0 +1,1113 @@
+{
+  "title": "Go traps",
+  "description": "Sixteen Go bugs from production, from a nil error that is not nil to append aliasing, goroutine leaks and data races.",
+  "story": "BijliGo runs its EV chargers on Go, and Joseph, its senior engineer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in Go. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen Go bugs from production, from a nil error that is not nil to append aliasing, goroutine leaks and data races. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Everyday traps",
+      "chapters": [
+        "nil-error",
+        "shadowed-err",
+        "integer-overflow",
+        "bytes-and-runes",
+        "append-aliasing",
+        "range-copies",
+        "map-order",
+        "json-zero-values"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Defer",
+      "chapters": [
+        "defer-arguments",
+        "defer-in-loop",
+        "goroutine-leak",
+        "waitgroup-add",
+        "concurrent-map",
+        "copied-mutex",
+        "close-twice",
+        "http-no-deadline"
+      ]
+    }
+  ],
+  "id": "go-traps",
+  "source": "https://labs.chaicode.com/learn/go-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "nil-error",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "A nil error that is not nil",
+      "eyebrow": "Go traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "Free chapter"
+      ],
+      "why": "<p>A function whose result is <code>error</code> turns whatever it returns into an error. Returning the nil pointer compiles, <code>go vet</code> says nothing, and the caller's <code>if err != nil</code> is true every time:</p>\n<pre><code>func Ready(charger, version string) error {\n\treturn checkFirmware(charger, version)\n}</code></pre>\n<pre><code>not ready: &lt;nil&gt;</code></pre>\n<p><code>fmt</code> prints <code>&lt;nil&gt;</code> because the pointer inside is nil, which hides the type that makes the error real. The usual fix: look at the pointer while it is still a pointer, and return a plain <code>nil</code> when all is well.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a nil pointer hiding inside an error from its symptoms, make it happen on purpose, fix it, and pin it down with a Go test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>BG-712: Drivers with money refused at every charger.</strong> Assigned to you by Joseph. Priority: high. Since: Friday's release.</p>\n<p>Nandini, in the ops channel at 9:20 am: \"Drivers are stuck at our chargers since Friday night. D10422 had ₹500 in the wallet at Malleshwaram Metro, C1042 needs ₹200 up front, and the app said no. Three fleets have called. We are losing the whole morning.\"</p>\n<p>The authorize service's log for D10422:</p>\n<pre><code>09:12:44  authorize  authorize D10422 at C1042: refused: &lt;nil&gt;</code></pre>\n<p>Joseph: \"Friday's release changed one thing in <code>wallet.go</code>: <code>checkBalance</code> now returns a <code>*WalletError</code> instead of an <code>error</code>, so the app can show how much to top up. Look at the log: refused, and the reason is <code>&lt;nil&gt;</code>. Reproduce it first, then fix it, then make sure it can never come back. You are in <code>wallet.go</code>.\"</p>\n<h3>An interface is a pair</h3><p><code>error</code> is an interface. An interface value holds <strong>two</strong> things: the <strong>type</strong> of what was put in it, and the <strong>value</strong>. It is <code>nil</code> only when both are empty. Here is a firmware check of the same shape:</p>\n<pre><code>func checkFirmware(charger, version string) *FirmwareError {\n\tif version &lt; \"2.4.1\" {\n\t\treturn &amp;FirmwareError{charger, version}\n\t}\n\treturn nil\n}\n\nfunc main() {\n\tp := checkFirmware(\"C1203\", \"2.5.0\")\n\tvar err error = p\n\tfmt.Println(p == nil, err == nil)\n\tfmt.Printf(\"%v %T\\n\", err, err)\n\tvar none error\n\tfmt.Printf(\"%v %T\\n\", none, none)\n}</code></pre>\n<pre><code>true false\n&lt;nil&gt; *main.FirmwareError\n&lt;nil&gt; &lt;nil&gt;</code></pre>\n<p>The pointer is nil. The error holding it is <strong>not</strong>: its type is <code>*main.FirmwareError</code>. Only an error that was never given anything has type <code>&lt;nil&gt;</code>.</p>\n<h3>Making it happen on purpose</h3><p>A bug you can only see in production is a bug you cannot fix with confidence. So you <strong>reproduce</strong> it first: the same wrong result, on demand, every run. In this pack every case has <code>repro.go</code> with a function <code>reproduce()</code> that drives the production code into the bug and returns what the code gave back. It never checks anything itself.</p>\n<p><code>repro.go</code> is in the same package as the code, so it calls the functions directly. Its <code>main</code> prints what <code>reproduce()</code> returned, with <code>%#v</code>, the way the check sees it:</p>\n<pre><code>$ go run .\nauthorize D10422 at C1042: refused: &lt;nil&gt;\n\"refused\"</code></pre>\n<p>The check runs your <code>reproduce()</code> beside the original code, where it must give the bug, and beside a fixed version, where it must give the healthy answer. A repro that returns the word without calling the code fails the second run.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. A Go test lives in a file ending in <code>_test.go</code>, in a function <code>func TestSomething(t *testing.T)</code>, and <code>t.Fatalf</code> fails it with a message:</p>\n<pre><code>func TestReadyOnNewFirmware(t *testing.T) {\n\tif err := Ready(\"C1203\", \"2.5.0\"); err != nil {\n\t\tt.Fatalf(\"Ready on 2.5.0 got %v, want nil\", err)\n\t}\n}</code></pre>\n<p>Beside the buggy <code>Ready</code> it fails, and beside the fixed one it passes:</p>\n<pre><code>$ go test\n--- FAIL: TestReadyOnNewFirmware (0.00s)\n    fw_test.go:7: Ready on 2.5.0 got &lt;nil&gt;, want nil\nFAIL</code></pre>\n<pre><code>$ go test\nPASS\nok  \tbijligo/chapters/firmware-demo\t0.002s</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix. Test both sides: a <code>Ready</code> that always returns nil passes this test too.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.go</code>, make a driver with money get refused on purpose, and run it with <code>go run .</code>. In <code>wallet.go</code>, fix <code>Authorize</code>. In <code>wallet_test.go</code>, write the guard: the check runs it beside the original code, the fix, and a wrong fix that mends <code>StartSession</code> only, so test <code>Authorize</code> itself. Then answer Joseph's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: refuse a driver with money on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Call StartSession(driver, charger, balance, need) from wallet.go for a driver whose balance is more than need (any driver and charger, amounts in paise), and return what StartSession returned.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original wallet.go it must return \"refused\" (a driver with money turned away), and beside a fixed wallet.go it must return \"started\". So it must really call StartSession with enough money. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wallet.go: drivers with money can charge again",
+          "interview": false,
+          "body": [
+            "Fix Authorize(driver string, balance, need int) error in wallet.go. When balance is at least need, it must return a nil error, so StartSession prints authorize &lt;driver&gt; at &lt;charger&gt;: started and returns \"started\". When balance is less than need, it must return an error that errors.As turns into a *WalletError with Driver, Balance and Need set, whose message stays driver &lt;id&gt; has &lt;balance&gt; paise, needs &lt;need&gt;; StartSession then prints authorize &lt;driver&gt; at &lt;charger&gt;: refused: &lt;that message&gt; and returns \"refused\".",
+            "Keep checkBalance, WalletError and StartSession's two log lines as they are. The check calls Authorize itself with its own drivers and amounts (an exact balance counts as enough), not only StartSession: a fix inside StartSession alone leaves every other caller broken."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "wallet_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, wallet_test.go, that would have caught this bug before the release. The check runs your file three times, each in a fresh build: beside the original wallet.go, where at least one test must fail; beside the fixed wallet.go, where every test must pass; and beside a wrong fix that mends StartSession only, where at least one test must fail.",
+            "So test Authorize itself, on both sides: a driver with enough money gets a nil error, and a driver short of money gets an error. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: refuse a driver with money on purpose",
+        "wallet.go: drivers with money can charge again",
+        "wallet_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/shadowed-err",
+          "text": "2. A shadowed err"
+        }
+      ],
+      "metaDescription": "A nil error that is not nil: chapter 1 of Go traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/go-traps/nil-error",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "shadowed-err",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "A shadowed err",
+      "eyebrow": "Go traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "Free chapter"
+      ],
+      "why": "<p>Both <code>err</code>s are used, so the compiler is happy, and <code>go vet</code> says nothing. Its shadow checker is not one of the analyzers it runs, and the old flag is gone:</p>\n<pre><code>$ go vet -shadow .\nflag provided but not defined: -shadow</code></pre>\n<p>The usual fix: return the error <strong>where it happens</strong>, inside the loop, or declare the other variables first and assign with <code>=</code> so there is only one <code>err</code>.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can spot an <code>err</code> that <code>:=</code> quietly replaced inside a block, make a lost error happen on purpose with a fake, fix it, and guard it with a test that checks the error with <code>errors.Is</code>.</p>\n<h3>The ticket</h3><p><strong>BG-715: Refund batch says \"all paid\", the bank paid two.</strong> Assigned to you by Joseph. Priority: high. Since: last week's release.</p>\n<p>Pooja, in the finance channel at 10:05 am: \"Last night's refund batch said all nine refunds were paid. The bank's statement shows two. Seven drivers whose sessions failed yesterday are still waiting for their money, and two have already called. The bank says their side was down for an hour from 2 am.\"</p>\n<p>The refunds job's log from 2 am:</p>\n<pre><code>02:00:01  refunds  refund S902114: 18000 paise, ref HDFC6130417\n02:00:01  refunds  refund S902131: 7400 paise, ref HDFC6130424\n02:00:02  refunds  refund batch: all 9 refunds paid</code></pre>\n<p>Joseph: \"Last week's release made <code>PayRefunds</code> stop at the first payment the bank refuses, so the batch can be run again for the rest. The log shows two refund lines, then 'all 9 paid': the loop stopped, and nobody was told why. The batch only knows what <code>PayRefunds</code> returns. Reproduce it with a bank that says no, fix it, and make sure a refused payment can never look like success again. You are in <code>refund.go</code>.\"</p>\n<h3>:= makes new variables</h3><p><code>:=</code> declares the variables on its left <strong>in the block where it is written</strong>. Inside a loop body or an <code>if</code>, that is a new, inner block, so <code>v, err := f()</code> makes a brand new <code>err</code> that hides (<strong>shadows</strong>) any <code>err</code> outside. Assignments to it never reach the outer one:</p>\n<pre><code>var err error\nif true {\n\t_, err := strconv.Atoi(\"12OO\")\n\tfmt.Println(\"inside: \", err)\n}\nfmt.Println(\"outside:\", err)</code></pre>\n<pre><code>inside:  strconv.Atoi: parsing \"12OO\": invalid syntax\noutside: &lt;nil&gt;</code></pre>\n<p>Here is a meter total with the same trap. Given the readings <code>\"1200\"</code>, <code>\"12OO\"</code> (letters, not zeros) and <code>\"900\"</code>, the bad reading stops the loop, and the function still says all is well:</p>\n<pre><code>func total(readings []string) (int, error) {\n\tvar err error\n\tsum := 0\n\tfor _, r := range readings {\n\t\twh, err := strconv.Atoi(r)\n\t\tif err != nil {\n\t\t\tbreak\n\t\t}\n\t\tsum += wh\n\t}\n\treturn sum, err\n}</code></pre>\n<pre><code>1200 &lt;nil&gt;</code></pre>\n<h3>Making it happen on purpose</h3><p>The real bank was down for an hour, and you cannot ask it to fail again. But <code>PayRefunds</code> takes a <code>Bank</code>, an interface, so any type with the same method will do. A <strong>fake</strong> is a small type you write that does exactly what the test needs: pay, refuse, count its calls. A fake SMS sender that fails on a chosen call:</p>\n<pre><code>type failingSender struct{ calls, failAt int }\n\nfunc (s *failingSender) Send(phone, text string) error {\n\ts.calls++\n\tif s.calls == s.failAt {\n\t\treturn errors.New(\"sms: gateway busy\")\n\t}\n\treturn nil\n}</code></pre>\n<p>Your repro returns <code>fmt.Sprint(err)</code>, so <code>go run .</code> shows <code>\"&lt;nil&gt;\"</code> beside the bug.</p>\n<h3>Checking errors in a test</h3><p>Errors are often wrapped (<code>fmt.Errorf(\"pay %s: %w\", driver, err)</code>), so compare them with <code>errors.Is(err, target)</code>, which looks through the wrapping, rather than <code>==</code>:</p>\n<pre><code>func TestTotalBadReading(t *testing.T) {\n\t_, err := total([]string{\"1200\", \"12OO\", \"900\"})\n\tif !errors.Is(err, strconv.ErrSyntax) {\n\t\tt.Fatalf(\"got %v, want strconv.ErrSyntax\", err)\n\t}\n}</code></pre>\n<pre><code>$ go test\n--- FAIL: TestTotalBadReading (0.00s)\n    total_test.go:12: got &lt;nil&gt;, want strconv.ErrSyntax\nFAIL</code></pre>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.go</code>, give <code>PayRefunds</code> a fake bank that refuses the second refund and return what it returned, as text; run it with <code>go run .</code>. In <code>refund.go</code>, fix <code>PayRefunds</code> so the bank's error comes back and nothing after it is paid. In <code>refund_test.go</code>, write the guard: the check runs it beside the bug, the fix, and a wrong fix that prints the error but still returns nil, so check the returned error, and that a bank that pays everything gives nil. Then answer Joseph's interview question at the bottom of the case.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: lose a refused payment on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Write a fake bank, a type with a method Pay(driver string, paise int) (string, error), that pays the first refund (any reference will do) and refuses the second with ErrBankDown. Call PayRefunds with it and two or more refunds, and return fmt.Sprint of the error PayRefunds returned.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original refund.go it must return \"&lt;nil&gt;\" (a refused payment, and no error), and beside a fixed refund.go it must return the error your fake gave, \"bank: payments unavailable\" for ErrBankDown. So the fake bank must really refuse a payment. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "refund.go: a refused payment stops the batch and says so",
+          "interview": false,
+          "body": [
+            "Fix PayRefunds(bank Bank, refunds []Refund) error in refund.go. When the bank refuses a payment, PayRefunds must return that error (errors.Is must find it, so returning it as it is or wrapping it with %w are both fine) and must not ask the bank for any payment after it. When every payment works, and when there are no refunds at all, it must return nil.",
+            "Keep Bank, Refund, ErrBankDown, NightlyRefunds and the line refund &lt;session&gt;: &lt;paise&gt; paise, ref &lt;ref&gt; printed for each paid refund. The check uses its own fake banks, refunds and errors (ErrBankDown wrapped, and an error of its own), so printing the error inside the loop is not enough: the caller only knows what PayRefunds returns."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "refund_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, refund_test.go, that would have caught this bug before the release. The check runs your file three times, each in a fresh build: beside the original refund.go, where at least one test must fail; beside the fixed refund.go, where every test must pass; and beside a wrong fix that prints the bank's error but still returns nil, where at least one test must fail.",
+            "So test what PayRefunds returns, on both sides: with a bank that refuses a payment, the returned error must be the bank's (check it with errors.Is), and with a bank that pays everything, it must be nil. Your test may use the fake bank from repro.go (the same package); a second fake needs another name. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: lose a refused payment on purpose",
+        "refund.go: a refused payment stops the batch and says so",
+        "refund_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/nil-error",
+          "text": "1. A nil error that is not nil"
+        },
+        {
+          "href": "/learn/go-traps/integer-overflow",
+          "text": "3. Integer overflow"
+        }
+      ],
+      "metaDescription": "A shadowed err: chapter 2 of Go traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/go-traps/shadowed-err",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "integer-overflow",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Integer overflow",
+      "eyebrow": "Go traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>Go never panics on integer overflow at run time, and <code>go vet</code> says nothing. The compiler only checks <strong>constant</strong> expressions, which it can work out before the program runs:</p>\n<pre><code>var limit int32 = 2147483647 + 1</code></pre>\n<pre><code>./main.go:6:20: cannot use 2147483647 + 1 (untyped int constant 2147483648) as int32 value in variable declaration (overflows)</code></pre>\n<p>Numbers from meters arrive at run time, so nothing stops them. Money arithmetic needs a type with room for the biggest product, and <code>int64</code> holds up to 9,223,372,036,854,775,807.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: bill a big month negative on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int64. Call Cost(wh, paisePerKWh) (or InvoiceLine) from bill.go for a fleet's month: energy in watt-hours and a tariff in paise a kWh whose product passes 2,147,483,647 and wraps negative, like the ticket's 38640000 Wh at DC60's 2400. Return the paise it gave.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original bill.go it must return a negative number, and beside a fixed bill.go a positive number (the right paise). So it must really call Cost with a big month. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bill.go: a big month bills the right amount",
+          "interview": false,
+          "body": [
+            "Fix Cost(wh, paisePerKWh int32) int64 in bill.go so it returns wh times paisePerKWh divided by 1000, rounded to the nearest paisa (add 500, then divide by 1000), for any int32 numbers the meters send: Cost(1234, 1400) is 1728, Cost(38640000, 2400) is 92736000, and Cost(2147483647, 2400) is 5153960753.",
+            "Keep the signature (int32 in, int64 out), the rounding, and InvoiceLine with its line invoice &lt;fleet&gt; &lt;tariff&gt;: &lt;wh&gt; Wh at &lt;tariff&gt; paise/kWh = &lt;paise&gt; paise. The check uses its own numbers, from one watt-hour up to the largest int32. Converting the result to int64 after multiplying is too late, and multiplying in uint32 still wraps."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bill_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, bill_test.go, that would have caught this bug before the first invoice. The check runs your file three times, each in a fresh build: beside the original bill.go, where at least one test must fail; beside the fixed bill.go, where every test must pass; and beside a wrong fix that multiplies in uint32 (never negative, but it still wraps past 4,294,967,295), where at least one test must fail.",
+            "So check Cost's exact paise, not only that it is positive: for a small session, and for a month whose watt-hours times tariff passes 4,294,967,295, like the ticket's 38640000 Wh at 2400. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: bill a big month negative on purpose",
+        "bill.go: a big month bills the right amount",
+        "bill_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/shadowed-err",
+          "text": "2. A shadowed err"
+        },
+        {
+          "href": "/learn/go-traps/bytes-and-runes",
+          "text": "4. Strings are bytes"
+        }
+      ],
+      "metaDescription": "Integer overflow: chapter 3 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/integer-overflow",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "bytes-and-runes",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Strings are bytes",
+      "eyebrow": "Go traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>Slicing a string at any byte is legal, so there is no panic and no error, and <code>go vet</code> says nothing. Every test written in English passes, because there one byte is one letter. Only a script whose letters take more than one byte shows the bug.</p>\n<p>One more thing: a rune is not always what a reader sees as one letter. In Hindi and Kannada, vowel signs and the virama are runes of their own:</p>\n<pre><code>['स' 'ु' 'र' 'े' 'श']</code></pre>\n<p>So cutting by runes always gives valid text, but can leave a vowel sign behind. The standard library has nothing that cuts by what readers see as letters; for receipts, whole runes are what the gateway needs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: break a Kannada name on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Call Shorten(name, max) from sms.go with a station's name in Kannada or Hindi that is longer than the receipt's limit of 12 characters (Malleshwaram Metro is ಮಲ್ಲೇಶ್ವರಂ ಮೆಟ್ರೋ), with max 12, and return what Shorten returned.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original sms.go it must return a string that is not valid UTF-8 (go run . shows it with \\x escapes, like \"ಮಲ್\\xe0\\xb2…\"), and beside a fixed sms.go a valid string. So it must really call Shorten with a name whose letters take more than one byte. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sms.go: names in every script are cut cleanly",
+          "interview": false,
+          "body": [
+            "Fix Shorten(name string, max int) string in sms.go so it counts and cuts characters (runes), not bytes. A name of at most max characters comes back unchanged. A longer name comes back as its first max-1 characters followed by …, so exactly max characters, always valid UTF-8: Shorten(\"Koramangala Mall\", 12) is \"Koramangala…\".",
+            "Keep Receipt, its limit of 12 and its line sms &lt;driver&gt;: &lt;the message, quoted&gt; as they are. The check uses its own names in English, Kannada and Hindi, short and long, and checks the exact result. Dropping the broken bytes is not enough: the name must keep max characters."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sms_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, sms_test.go, that would have caught this bug before receipts in Kannada went out. The check runs your file three times, each in a fresh build: beside the original sms.go, where at least one test must fail; beside the fixed sms.go, where every test must pass; and beside a wrong fix that drops the broken bytes (valid UTF-8, but still cut by bytes), where at least one test must fail.",
+            "So test Shorten with a long name in Kannada or Hindi and check the exact result, or that it is valid UTF-8 and has exactly max characters; and check that a short name in Kannada comes back unchanged. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: break a Kannada name on purpose",
+        "sms.go: names in every script are cut cleanly",
+        "sms_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/integer-overflow",
+          "text": "3. Integer overflow"
+        },
+        {
+          "href": "/learn/go-traps/append-aliasing",
+          "text": "5. append shares the backing array"
+        }
+      ],
+      "metaDescription": "Strings are bytes: chapter 4 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/bytes-and-runes",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "append-aliasing",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "append shares the backing array",
+      "eyebrow": "Go traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>Both appends are ordinary, legal Go, and <code>go vet</code> says nothing. A test that makes one plan, or checks plans one at a time right after making them, passes: the overwrite happens only when a second append reuses the room.</p>\n<p>The usual fixes give each result its own array: cap the slice at its length with a <strong>full slice expression</strong>, <code>base[:len(base):len(base)]</code>, so append must copy, or append to <code>slices.Clone(base)</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: swap two drivers' last stops on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a []string. Build a route's common stops with Route(rows) from plan.go, from three stops like the ticket's (ST001, ST044 and ST131). Make a plan for a first driver with Plan(common, last) and one last stop, then a plan for a second driver from the same common stops with another last stop, and return the first driver's plan.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder, and compares the two plans: they must hold the same common stops and end differently, in the second driver's last stop beside the original plan.go (like []string{\"ST001\", \"ST044\", \"ST131\", \"ST118\"}) and in the first driver's own beside a fixed plan.go. So make the second plan before you return the first. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "plan.go: every driver keeps their own plan",
+          "interview": false,
+          "body": [
+            "Fix Plan(common []string, last string) []string in plan.go so every plan it returns is the common stops then last, in a slice that shares no array with common or with any other plan. After any number of plans from the same common stops, each plan still ends in its own last stop, and common is unchanged, with nothing written into the spare room of its array.",
+            "Keep Route, PlanTrips and its line plan &lt;driver&gt;: &lt;the stops joined by \" &gt; \"&gt; as they are. The check makes many plans from routes of one to seven stops, with and without spare room, and compares whole plans: a plan must still hold every common stop."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "plan_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, plan_test.go, that would have caught this bug before shared routes went live. The check runs your file three times, each in a fresh build: beside the original plan.go, where at least one test must fail; beside the fixed plan.go, where every test must pass; and beside a wrong fix whose plans hold only the last stop, where at least one test must fail.",
+            "So make two plans from one route built with Route from three stops, then compare both whole plans with what you want: every common stop, then each driver's own last stop. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: swap two drivers' last stops on purpose",
+        "plan.go: every driver keeps their own plan",
+        "plan_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/bytes-and-runes",
+          "text": "4. Strings are bytes"
+        },
+        {
+          "href": "/learn/go-traps/range-copies",
+          "text": "6. The range variable is a copy"
+        }
+      ],
+      "metaDescription": "append shares the backing array: chapter 5 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/append-aliasing",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "range-copies",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "The range variable is a copy",
+      "eyebrow": "Go traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>The loop reads <code>d</code> in the comparison and writes a field of it, so the compiler sees nothing unused, and <code>go vet</code> says nothing. The count in the ticket's log is right because the copy has the right station: only the change is lost.</p>\n<p>You may remember a loop-variable trap with closures and goroutines. Since Go 1.22 every iteration has <strong>its own</strong> variable, which fixed that one; the variable is still a copy of the element, so this trap is unchanged.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: a power cut that changes nothing, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a []string. Make a slice of three chargers at one station, all \"available\" (Charger is in status.go, with ID, Station and Status), call MarkOffline(chargers, station) with it and that station, then return the three chargers' statuses, read from your slice after the call.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original status.go no status may be \"offline\" (like []string{\"available\", \"available\", \"available\"}), and beside a fixed status.go every status must be \"offline\". MarkOffline returns 3 either way, so read the statuses from the slice you passed in. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "status.go: a power cut really marks chargers offline",
+          "interview": false,
+          "body": [
+            "Fix MarkOffline(chargers []Charger, station string) int in status.go so it changes the caller's slice: every charger at the station gets Status \"offline\", every charger elsewhere stays exactly as it was, every charger stays in its place, and it returns how many it marked (0 for a station with no chargers, or for no chargers at all).",
+            "Keep Charger, PowerCut and its line power cut at &lt;station&gt;: &lt;n&gt; chargers marked offline as they are. The check looks at the slice it passed in, with its own chargers and stations. Taking the address of the loop variable still changes a copy."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "status_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, status_test.go, that would have caught this bug before the grid alert went live. The check runs your file three times, each in a fresh build: beside the original status.go, where at least one test must fail; beside the fixed status.go, where every test must pass; and beside a wrong fix that changes a pointer to the loop variable, where at least one test must fail.",
+            "So build a slice of chargers, call MarkOffline, then read the Status of the chargers in the slice you passed in, not only the count: the station's chargers must be \"offline\", and a charger at another station must keep its status. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: a power cut that changes nothing, on purpose",
+        "status.go: a power cut really marks chargers offline",
+        "status_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/append-aliasing",
+          "text": "5. append shares the backing array"
+        },
+        {
+          "href": "/learn/go-traps/map-order",
+          "text": "7. Map iteration order is random"
+        }
+      ],
+      "metaDescription": "The range variable is a copy: chapter 6 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/range-copies",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "map-order",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Map iteration order is random",
+      "eyebrow": "Go traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>With only a few keys, the shuffle often lands the same way. This counts which of two keys comes first over 100,000 ranges:</p>\n<pre><code>kinds := map[string]int{\"AC7\": 1400, \"DC30\": 2000}\nfirst := map[string]int{}\nfor range 100000 {\n\tfor kind := range kinds {\n\t\tfirst[kind]++\n\t\tbreak\n\t}\n}\nfmt.Println(first)</code></pre>\n<pre><code>map[AC7:87574 DC30:12426]</code></pre>\n<p>Seven times in eight, the same order. A test with two stations and one call passes most days, which is how this kind of bug ships.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: a different file from the same totals",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Make one map of totals, paise per station, for at least 8 stations (any ids and amounts), call ExportCSV(totals) from export.go 20 times with that same map, and return how many different files it gave.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original export.go it must return more than 1 (the same totals, different files), and beside a fixed export.go it must return 1. So it must really call ExportCSV 20 times with the same map. With 8 stations, 20 calls that all give the same file is about as likely as 1 in 10^17; with 2 stations it happens about 7 times in 100, so use 8 or more. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "export.go: the same file for the bank every night",
+          "interview": false,
+          "body": [
+            "Fix ExportCSV(totals map[string]int) string in export.go so it gives the same file on every call: the header line station,paise, then one line &lt;station&gt;,&lt;paise&gt; per station, sorted by station id (ST001 before ST002), each line ending in a newline. With no stations, or a nil map, it gives only the header line.",
+            "Keep the header, the line format and the function's name and types as they are. The check calls ExportCSV many times with its own stations and amounts, some of them equal, and compares the whole file every time: sorting the lines by amount gives a steady-looking file, but not station order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "export_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, export_test.go, that would have caught this bug before the bank saw it. The check runs your file three times, each in a fresh build: beside the original export.go, where at least one test must fail; beside the fixed export.go, where every test must pass; and beside a wrong fix that sorts the lines by amount, where at least one test must fail.",
+            "So compare the exact file ExportCSV gives with the whole file you expect, in station order, and do it on every one of 50 calls, because a single call can come out in the right order by luck. Use at least 8 stations, most of them with the same amount, so a sort by amount cannot pass either. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: a different file from the same totals",
+        "export.go: the same file for the bank every night",
+        "export_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/range-copies",
+          "text": "6. The range variable is a copy"
+        },
+        {
+          "href": "/learn/go-traps/json-zero-values",
+          "text": "8. JSON's omitempty and unexported fields"
+        }
+      ],
+      "metaDescription": "Map iteration order is random: chapter 7 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/map-order",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "json-zero-values",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "JSON's omitempty and unexported fields",
+      "eyebrow": "Go traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>It compiles, it runs, and <code>go test</code> passes. Only the full <code>go vet</code> notices the tag on a field nobody can see (the test's output trimmed):</p>\n<pre><code>$ go vet .\nmain.go:11:2: struct field faulted has json tag but is not exported\n$ go test\nPASS</code></pre>\n<p><code>go test</code> runs only a few of vet's checks before the tests, and the struct tag check is not one of them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: an empty wallet's JSON on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Call WalletJSON(driver, paise) from api.go for a driver with 0 paise in the wallet (any driver id), and return the JSON it gave.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original api.go the JSON must have the driver but no balance and no low_balance (for D10422 it is \"{\\\"driver\\\":\\\"D10422\\\"}\"), and beside a fixed api.go it must have \"balance\":0 and \"low_balance\":true. So it must really call WalletJSON for an empty wallet. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "api.go: every wallet sends its balance and its banner",
+          "interview": false,
+          "body": [
+            "Fix WalletJSON(driver string, paise int) string in api.go so every body has three fields, in this order: driver, balance (the paise, also when it is 0) and low_balance (true when the balance is below 20000 paise, ₹200, and false otherwise, so exactly 20000 is false). For D10422 with 0 paise it is {\"driver\":\"D10422\",\"balance\":0,\"low_balance\":true}.",
+            "Keep WalletJSON's name and types, the JSON names driver, balance and low_balance, and the ₹200 limit as they are. The check compares the whole body for its own drivers and amounts (0, low ones, exactly 20000 and a high one): a field left out when it is 0 or false fails, whichever tag option leaves it out."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "api_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, api_test.go, that would have caught this bug before Tuesday's release. The check runs your file three times, each in a fresh build: beside the original api.go, where at least one test must fail; beside the fixed api.go, where every test must pass; and beside a wrong fix that sends low_balance but still leaves out a balance of 0 (the omitzero tag), where at least one test must fail.",
+            "So call WalletJSON for an empty wallet and check the body has \"balance\":0 and \"low_balance\":true, and call it for a high balance too, where low_balance is false. Comparing the whole JSON string is the simplest way. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: an empty wallet's JSON on purpose",
+        "api.go: every wallet sends its balance and its banner",
+        "api_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/map-order",
+          "text": "7. Map iteration order is random"
+        },
+        {
+          "href": "/learn/go-traps/defer-arguments",
+          "text": "9. defer evaluates its arguments at once"
+        }
+      ],
+      "metaDescription": "JSON's omitempty and unexported fields: chapter 8 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/json-zero-values",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "defer-arguments",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "defer evaluates its arguments at once",
+      "eyebrow": "Go traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>It compiles and <code>go test</code> passes. The full <code>go vet</code> has one narrow rule for this, and only for <code>time.Since</code> itself:</p>\n<pre><code>$ go vet .\nmain.go:10:44: call to time.Since is not deferred</code></pre>\n<p>It says nothing about a variable like <code>state</code>, or about a duration read from an injected clock, which is how <code>session.go</code> measures it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: a wrong audit line on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Make a fake clock (a type with a Now() time.Time method that returns a time you keep in it, and a way to move that time forward), and run a session with RunSession(id, steps, clock, audit) from session.go: two steps, the first passes, the second moves the fake clock 90 seconds and returns an error. Keep the line RunSession passes to audit, and return it.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original session.go it must return a line that says state started, took 0s (for S901774 it is \"session S901774: state started, took 0s\"), and beside a fixed session.go it must say state failed, took 1m30s (\"session S901774: state failed, took 1m30s\"); any session id. So it must really run a session that fails 90 seconds in on the fake clock. No real waiting (no time.Sleep) and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "session.go: the audit line says how the session really ended",
+          "interview": false,
+          "body": [
+            "Fix RunSession(id string, steps []Step, clock Clock, audit func(line string)) string in session.go so the one audit line it writes has the session's final state and the time it took on the clock passed in, rounded to the second: when a step fails, it returns \"failed\" and the line is session &lt;id&gt;: state failed, took &lt;time from start to the failure&gt;; when every step passes, it returns \"completed\" and the line says state completed and the whole time (1m30s, 41m30s, 0s for no steps).",
+            "Keep the line's wording, Clock, Step and RunSession's name and types as they are; steps after a failed one never run. The check uses its own fake clock and sessions, failed and completed, and counts the audit lines: exactly one per session, also when a step fails."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "session_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, session_test.go, that would have caught this bug before it reached the audit log. The check runs your file three times, each in a fresh build: beside the original session.go, where at least one test must fail; beside the fixed session.go, where every test must pass; and beside a wrong fix that writes the audit line at the end with no defer, so a failed session writes no line, where at least one test must fail.",
+            "So run a session whose step fails, on a fake clock that moves, and check RunSession wrote exactly one audit line saying state failed and the right time; test a completed session too. The test file is in the same package as repro.go, so it can use the fake clock you wrote there (do not declare it twice). Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: a wrong audit line on purpose",
+        "session.go: the audit line says how the session really ended",
+        "session_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/json-zero-values",
+          "text": "8. JSON's omitempty and unexported fields"
+        },
+        {
+          "href": "/learn/go-traps/defer-in-loop",
+          "text": "10. defer in a loop"
+        }
+      ],
+      "metaDescription": "defer evaluates its arguments at once: chapter 9 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/defer-arguments",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "defer-in-loop",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "defer in a loop",
+      "eyebrow": "Go traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>It is correct Go: the compiler, <code>go vet</code> and <code>go test</code> say nothing, and every file is closed in the end. The limit is the operating system's: a process may hold so many open files, often 1,024. A quiet night, or a test with a handful of files, stays under it. In the lab the limit is far higher:</p>\n<pre><code>$ ulimit -n\n1048576</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: every file open at once, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Build a fake opener that hands out meter files from memory: a struct with a method Open(name string) (io.ReadCloser, error) that adds one to a count of open files and keeps the most open at one moment, and returns a file whose Close takes one away (a struct holding a strings.Reader and the opener). Call ImportAll(opener.Open, names) from importer.go for 50 good files (each line a whole number of watt-hours), and return the most files that were open at once.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original importer.go it must return 50 (every file still open at the same time), and beside a fixed importer.go it must return 1. So it must really import 50 good files through the counting opener. No real files, no real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "importer.go: one meter file open at a time",
+          "interview": false,
+          "body": [
+            "Fix ImportAll(open Opener, names []string) (int, error) in importer.go so each file is closed as soon as it has been read, on every way out, and never more than one is open at a time. With all files good it returns the number of readings in all of them and a nil error. At a line that is not a reading it returns the readings so far and the error &lt;file&gt; line &lt;n&gt;: bad reading \"&lt;line&gt;\", and does not open the files after it. When a file cannot be opened it returns the error file &lt;i&gt; of &lt;n&gt;: &lt;the opener's error&gt;, wrapped so errors.Is finds the opener's error.",
+            "Every file ImportAll opened must be closed before it returns. Keep Opener, the error messages and ImportAll's name and types as they are. The check uses its own fake opener, which counts the files open at once and every Close, with a bad line in the middle of a file: a fix that closes a file only when it was read to the end leaves that one open."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "importer_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, importer_test.go, that would have caught this bug before the nightly import. The check runs your file three times, each in a fresh build: beside the original importer.go, where at least one test must fail; beside the fixed importer.go, where every test must pass; and beside a wrong fix that closes a file only when it was read to the end, where at least one test must fail.",
+            "So import several good files through a fake opener and check never more than one was open at a time, and import files with a bad line in the middle of one and check every file opened was closed. The test file is in the same package as repro.go, so it can use the fake opener you wrote there (do not declare it twice). Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: every file open at once, on purpose",
+        "importer.go: one meter file open at a time",
+        "importer_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/defer-arguments",
+          "text": "9. defer evaluates its arguments at once"
+        },
+        {
+          "href": "/learn/go-traps/goroutine-leak",
+          "text": "11. A goroutine stuck on a channel"
+        }
+      ],
+      "metaDescription": "defer in a loop: chapter 10 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/defer-in-loop",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "goroutine-leak",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "A goroutine stuck on a channel",
+      "eyebrow": "Go traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: leave goroutines behind on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Make a lookup that blocks until you release it (a func() string that receives from a channel you made, then returns), note runtime.NumGoroutine(), and call StatusWithin(lookup, time.Millisecond) from status.go 10 times, so every call times out. Then release the lookups (close the channel), give the goroutines up to 200 ms to finish (stop as soon as the count is back), and return how many more goroutines there are than before the calls.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original status.go it must return 10 (one goroutine stuck for every timeout), and beside a fixed status.go it must return 0. So it must really make 10 calls time out and then release the lookups. No input, and no waiting beyond those 200 ms: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "status.go: no goroutine left behind after a timeout",
+          "interview": false,
+          "body": [
+            "Fix StatusWithin(lookup func() string, wait time.Duration) (string, error) in status.go so the goroutine it starts always finishes once lookup has returned, whether the caller got the answer or had already given up. When lookup answers within wait, it returns the answer and a nil error; when it does not, it returns \"\" after exactly wait, with an error wrapping ErrNoAnswer whose message is central system: no answer within &lt;wait&gt; (for 2s: central system: no answer within 2s).",
+            "Keep ErrNoAnswer, the message, the wait and StatusWithin's name and types as they are. The check runs StatusWithin inside a synctest bubble with a fake clock, lets its slow lookups answer after the timeout, and fails if any goroutine is still blocked when the bubble ends. Waiting longer is not a fix: the caller must still get its error after exactly wait."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "status_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, status_test.go, that would have caught this leak before the evening peak. The check runs your file twice, each in a fresh build: beside the original status.go, where at least one test must fail, and beside the fixed status.go, where every test must pass.",
+            "So, inside synctest.Test, call StatusWithin with a lookup that blocks until you release it (make the channel inside the bubble), check the error wraps ErrNoAnswer, then release the lookup and let the bubble end: a goroutine still blocked makes synctest fail the test with blocked goroutines remain. Test a fast lookup too. With synctest's fake clock no test waits for real; each must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: leave goroutines behind on purpose",
+        "status.go: no goroutine left behind after a timeout",
+        "status_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/defer-in-loop",
+          "text": "10. defer in a loop"
+        },
+        {
+          "href": "/learn/go-traps/waitgroup-add",
+          "text": "12. WaitGroup.Add inside the goroutine"
+        }
+      ],
+      "metaDescription": "A goroutine stuck on a channel: chapter 11 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/goroutine-leak",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "waitgroup-add",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "WaitGroup.Add inside the goroutine",
+      "eyebrow": "Go traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p>The code compiles and <code>go test</code> builds it without a word. <code>go vet</code> knows this trap:</p>\n<pre><code>$ go vet .\nmain.go:15:10: WaitGroup.Add called from inside new goroutine</code></pre>\n<p>But <code>go test</code> runs only a few of vet's checks before testing, and this one is not among them. The usual fix is to count before starting: <code>wg.Add(1)</code> on the line before <code>go</code>, or, since Go 1.25, <code>wg.Go(f)</code>, which does the <code>Add</code>, the <code>go</code> and the <code>Done</code> for you. With <code>wg.Go</code>:</p>\n<pre><code>240\n240\n240\n240</code></pre>\n<p>A sleep or <code>runtime.Gosched()</code> before <code>Wait</code> only gives the goroutines a head start. The total is right more often, not always.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: a day that adds up to nothing, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Set GOMAXPROCS to 1 with runtime.GOMAXPROCS (and put the old value back before you return), call DayTotal(sessions, cost) from totals.go for a few sessions with a cost function that prices each one above 0 paise, and return what DayTotal returned.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original totals.go it must return 0 (the day added up before any session was), and beside a fixed totals.go it must return the day's full total, more than 0. So it must really call DayTotal with sessions that cost something. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "totals.go: the evening total counts every session",
+          "interview": false,
+          "body": [
+            "Fix DayTotal(sessions []Session, cost func(Session) int) int in totals.go. It must return the sum of cost(s) for every session, calling cost exactly once a session, and only once every session has been priced and added, however many CPUs the program has; for no sessions it returns 0. Keep the pricing side by side (one goroutine a session), Session, and EveningReport with its line day total &lt;day&gt;: &lt;n&gt; sessions, &lt;paise&gt; paise.",
+            "The check uses its own 200 sessions and its own cost function, and runs DayTotal three times with GOMAXPROCS set to 1 and three times with every CPU, counting the calls to cost. A sleep or a yield before waiting is not a fix (it only makes the short total rarer), and the check fails both."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "totals_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, totals_test.go, that would have caught this bug before Tuesday's release. The check runs your file twice, each in a fresh build: beside the original totals.go, where at least one test must fail; and beside the fixed totals.go, where every test must pass.",
+            "So call DayTotal for a few sessions whose total you know, with GOMAXPROCS set to 1 for the test (put it back with defer), and fail when the sum is wrong: with every CPU the bug shows up only some of the time. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: a day that adds up to nothing, on purpose",
+        "totals.go: the evening total counts every session",
+        "totals_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/goroutine-leak",
+          "text": "11. A goroutine stuck on a channel"
+        },
+        {
+          "href": "/learn/go-traps/concurrent-map",
+          "text": "13. A map written by many goroutines"
+        }
+      ],
+      "metaDescription": "WaitGroup.Add inside the goroutine: chapter 12 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/waitgroup-add",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "concurrent-map",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "A map written by many goroutines",
+      "eyebrow": "Go traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: heartbeats from twenty chargers at once",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Make a LastSeen with NewLastSeen() from lastseen.go, start 20 goroutines at once, each calling Record for its own charger, C1001 to C1020, with any time, wait for all of them, and return how many of those 20 chargers Get finds.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder with the race detector on: beside the original lastseen.go the race detector must report a data race (or the runtime must crash with concurrent map writes), and beside a fixed lastseen.go there must be no race and it must return 20. So the goroutines must really record at the same time: start them all before you wait for any. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "lastseen.go: heartbeats from every charger at once",
+          "interview": false,
+          "body": [
+            "Fix LastSeen in lastseen.go so any number of goroutines can use it at once. Record(charger string, at time.Time) notes the heartbeat, and an older one never replaces a newer one; Get(charger string) (time.Time, bool) returns the latest time and true, or the zero time and false for a charger that never sent one; NewLastSeen() *LastSeen returns an empty LastSeen ready to use. Keep these names and signatures and the out-of-order rule.",
+            "The check runs under the race detector with its own chargers and times: it calls Record and Get from many goroutines at the same time, then checks every charger's latest time. A lock around the writes only still lets a Get read the map while a Record changes it, and the race detector reports that too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "lastseen_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, lastseen_test.go, that would have caught this bug before Monday's release. The check runs your file three times, each in a fresh build with the race detector on: beside the original lastseen.go, where at least one test must fail; beside the fixed lastseen.go, where every test must pass; and beside a wrong fix that locks Record only, where at least one test must fail.",
+            "So in one test, start goroutines that call Record and others that call Get, all before you wait for any, then check the times Get gives. Under the race detector a test fails by itself when two goroutines use the map without the lock. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: heartbeats from twenty chargers at once",
+        "lastseen.go: heartbeats from every charger at once",
+        "lastseen_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/waitgroup-add",
+          "text": "12. WaitGroup.Add inside the goroutine"
+        },
+        {
+          "href": "/learn/go-traps/copied-mutex",
+          "text": "14. A mutex copied by a value receiver"
+        }
+      ],
+      "metaDescription": "A map written by many goroutines: chapter 13 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/concurrent-map",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "copied-mutex",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "A mutex copied by a value receiver",
+      "eyebrow": "Go traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>go vet</code> knows this trap, but <code>go test</code> does not run that check, so a test of <code>Add</code> passes:</p>\n<pre><code>$ go vet .\nmain.go:13:9: Add passes lock by value: bijligo/chapters/try-w3-e14m.Counter contains sync.Mutex\n$ go test\nPASS\nok  \tbijligo/chapters/try-w3-e14m\t0.001s</code></pre>\n<p>The fix is pointer receivers, <code>func (c *Counter) Add</code>, on <strong>every</strong> method of a type that holds a lock, so all calls share one mutex. With that one change <code>go vet</code> is quiet and the count is 1000 every run.</p>\n<p>Copying a mutex has a second trap. A copy taken while it is locked is locked too, and nobody will ever unlock it (output trimmed):</p>\n<pre><code>var mu sync.Mutex\nmu.Lock()\nsnapshot := mu\nsnapshot.Lock()</code></pre>\n<pre><code>$ go run .\nfatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [sync.Mutex.Lock]:</code></pre>\n<p>So a half fix, one method with a pointer receiver and another still copying, can hang as well as race. A test of concurrent code should not wait for ever: wait for the goroutines in a <code>select</code> with <code>time.After</code>, and fail after a second.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: twenty top-ups at once, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns an int. Make wallets with NewWallets() from wallets.go, start 20 goroutines at once, each calling TopUp(\"D11006\", 50000), wait for all of them, and return Balance(\"D11006\").",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder with the race detector on: beside the original wallets.go the race detector must report a data race (or the runtime must crash with a concurrent map error), and beside a fixed wallets.go there must be no race and it must return 1000000. So the goroutines must really top up at the same time: start them all before you wait for any. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wallets.go: every top-up lands in the wallet",
+          "interview": false,
+          "body": [
+            "Fix Wallets in wallets.go so any number of goroutines can top up and read at once. TopUp(driver string, paise int) int adds paise to the driver's wallet, prints topup &lt;driver&gt;: +&lt;paise&gt; paise, balance &lt;n&gt; and returns the new balance; Balance(driver string) int returns the balance in paise, 0 for a driver with no wallet yet; NewWallets() *Wallets returns empty wallets ready to use. Keep these names and signatures, the struct's fields and TopUp's line.",
+            "The check runs under the race detector with its own drivers and amounts: it calls TopUp and Balance from many goroutines at the same time, then checks every balance adds up. Fixing TopUp alone still lets a Balance read the map while a top-up writes it, and the race detector reports that too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "wallets_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, wallets_test.go, that would have caught this bug before last Thursday's release. The check runs your file three times, each in a fresh build with the race detector on: beside the original wallets.go, where at least one test must fail; beside the fixed wallets.go, where every test must pass; and beside a wrong fix that mends TopUp only, where at least one test must fail.",
+            "So in one test, start goroutines that call TopUp and others that call Balance, all before you wait for any, then check the balance adds up. Under the race detector a test fails by itself when two goroutines use the map without holding the same lock. A copy of a locked mutex stays locked, so code halfway through a fix can hang: wait with a select and time.After and fail after a second. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: twenty top-ups at once, on purpose",
+        "wallets.go: every top-up lands in the wallet",
+        "wallets_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/concurrent-map",
+          "text": "13. A map written by many goroutines"
+        },
+        {
+          "href": "/learn/go-traps/close-twice",
+          "text": "15. Closing a channel twice"
+        }
+      ],
+      "metaDescription": "A mutex copied by a value receiver: chapter 14 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/copied-mutex",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "close-twice",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "Closing a channel twice",
+      "eyebrow": "Go traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: stop a feed twice, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Make a feed with NewFeed(charger) from feed.go (any charger), call Stop on it twice, the way the disconnect path and shutdown both do, and return what happened: the panic's message if Stop panicked (recover it in a deferred function and turn it into text with fmt.Sprint), or \"stopped\" if both calls returned.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original feed.go it must return \"close of closed channel\", and beside a fixed feed.go it must return \"stopped\". So it must really call Stop twice and catch the panic itself. No real waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "feed.go: a feed stops once, however often it is told to",
+          "interview": false,
+          "body": [
+            "Fix Stop in feed.go so any number of calls, one after another or at the same moment, are safe. The first Stop prints feed &lt;charger&gt;: stopped and closes Done; every later Stop does nothing (no panic, no second line); before any Stop, Done is open. Keep NewFeed(charger string) *Feed, Done() &lt;-chan struct{}, the line Stop prints, and the names and signatures.",
+            "The check runs under the race detector: it calls Stop twice in a row, then from 20 goroutines at once on fresh feeds, recovers any panic, and counts the stopped lines. A flag checked before the close with no lock passes one Stop after another and fails there; recovering from the panic hides it but still prints the line twice."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "feed_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, feed_test.go, that would have caught this bug before the release. The check runs your file three times, each in a fresh build with the race detector on: beside the original feed.go, where at least one test must fail; beside the fixed feed.go, where every test must pass; and beside a wrong fix with a closed flag and no lock, where at least one test must fail.",
+            "So call Stop from two or more goroutines at the same time, all started before you wait for any, then check Done is closed. A Stop one after another catches the original but not the flag: only goroutines at once let the race detector see it. A panic in any goroutine fails the test. Each test must finish within a second or two (the whole file is stopped after 8 seconds)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: stop a feed twice, on purpose",
+        "feed.go: a feed stops once, however often it is told to",
+        "feed_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/copied-mutex",
+          "text": "14. A mutex copied by a value receiver"
+        },
+        {
+          "href": "/learn/go-traps/http-no-deadline",
+          "text": "16. An HTTP call with no deadline"
+        }
+      ],
+      "metaDescription": "Closing a channel twice: chapter 15 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/close-twice",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "http-no-deadline",
+      "partNumber": 2,
+      "partTitle": "Defer",
+      "title": "An HTTP call with no deadline",
+      "eyebrow": "Go traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Defer",
+        "3 tasks",
+        "Go",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.go: a tariff service that never answers, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.go, which returns a string. Start an httptest.Server whose handler waits on a channel until reproduce lets it go, call FetchTariff(ctx, server.URL, kind) from tariff.go in a goroutine with a ctx whose deadline is 50 ms (context.WithTimeout), and wait for it at most 1 second with a select and time.After. Return \"still waiting\" if it has not returned by then, or the text of the error it returned (fmt.Sprint of the error). Let the handler go before the server's Close: Close waits for every request still being handled.",
+            "The check runs your reproduce() twice, each time in a fresh build of the case's folder: beside the original tariff.go it must return \"still waiting\", and beside a fixed tariff.go it must return an error's text that contains context deadline exceeded. So it must really call FetchTariff against a server that does not answer. No other waiting and no input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tariff.go: a hung tariff service cannot hold a Start for ever",
+          "interview": false,
+          "body": [
+            "Fix FetchTariff(ctx context.Context, base, kind string) (int, error) in tariff.go so it respects ctx. A good answer gives the price in paise a kWh and a nil error; when ctx's deadline passes before the server answers, it returns soon after with an error that errors.Is reports as context.DeadlineExceeded; with a ctx that is already cancelled it returns at once with an error that errors.Is reports as context.Canceled; a status other than 200 is an error. Keep the URL (base + \"/tariffs/\" + kind), the JSON field paise_per_kwh, the error texts, and StartCharging with its three lines.",
+            "The check uses its own httptest servers: one that answers, one that answers 500, and one that holds every request until the check lets it go, with an 80 ms deadline; every call must return within a second. A client Timeout alone is not a fix: the check's deadlines are far shorter than any sensible Timeout, and it cancels ctx too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tariff_test.go: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a Go test file, tariff_test.go, that would have caught this bug before tonight's outage. The check runs your file three times, each in a fresh build: beside the original tariff.go, where at least one test must fail; beside the fixed tariff.go, where every test must pass; and beside a wrong fix that only gives the client a 10 second Timeout, where at least one test must fail.",
+            "So start an httptest.Server whose handler waits until the test lets it go, call FetchTariff in a goroutine with a ctx deadline of 50 ms, and fail when it has not returned within a second (a select with time.After) or returned an error that is not the deadline's. The test must give up on its own, and let the handler go before the server's Close: the whole file is stopped after 8 seconds. A second test with a server that answers, so a FetchTariff that always fails does not pass, is a good idea."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.go: a tariff service that never answers, on purpose",
+        "tariff.go: a hung tariff service cannot hold a Start for ever",
+        "tariff_test.go: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/go-traps/close-twice",
+          "text": "15. Closing a channel twice"
+        }
+      ],
+      "metaDescription": "An HTTP call with no deadline: chapter 16 of Go traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/go-traps/http-no-deadline",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:20:05.550Z"
+}

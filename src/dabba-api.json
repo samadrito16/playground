@@ -1,0 +1,929 @@
+{
+  "title": "Ordering backend project",
+  "description": "A real ordering backend in Python: FastAPI, SQLAlchemy, Alembic, Postgres, hand-written auth, slot holds with transactions and a payment webhook.",
+  "story": "DabbaDrop delivers tiffins across Mumbai. You build its ordering API, one module a chapter, and take the whole codebase home.",
+  "summary": "12 chapters and 36 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "A real ordering backend in Python: FastAPI, SQLAlchemy, Alembic, Postgres, hand-written auth, slot holds with transactions and a payment webhook. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Model data with SQLAlchemy and migrate it with Alembic",
+    "Build auth with bcrypt, JWT cookies and role dependencies",
+    "Hold delivery slots safely with transactions, take payments by webhook, and test it all"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The data",
+      "chapters": [
+        "the-data-model",
+        "migrations-and-seed"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Accounts",
+      "chapters": [
+        "signup-and-login",
+        "sessions-and-roles"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Running the kitchens",
+      "chapters": [
+        "admin-kitchens-and-menus",
+        "admin-delivery-slots"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Taking orders",
+      "chapters": [
+        "browsing-menus-and-slots",
+        "slot-holds",
+        "orders-and-payments"
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Ready for production",
+      "chapters": [
+        "validation-and-errors",
+        "writing-tests",
+        "hardening-and-take-home"
+      ]
+    }
+  ],
+  "id": "dabba-api",
+  "source": "https://labs.chaicode.com/learn/dabba-api",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "the-data-model",
+      "partNumber": 1,
+      "partTitle": "The data",
+      "title": "The data model",
+      "eyebrow": "Ordering backend project · Chapter 1 of 12",
+      "lead": "By the end of this chapter you can describe DabbaDrop's whole ordering system as Postgres tables written in Python with SQLAlchemy: columns with their types and rules, foreign keys between tables, unique and check constraints, enums, JSONB and timestamps with a time zone, and you can say why a rule like \"one payment per event\" belongs in the database. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can describe DabbaDrop's whole ordering system as Postgres tables written in Python with SQLAlchemy: columns with their types and rules, foreign keys between tables, unique and check constraints, enums, JSONB and timestamps with a time zone, and you can say why a rule like \"one payment per event\" belongs in the database. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>DabbaDrop cooks home-style lunch in three Mumbai kitchens and its riders carry the dabbas to offices and homes. Orders still arrive on WhatsApp and go into a shared sheet. The sheet has no idea how many dabbas a rider can carry. On Monday 19 October it took 52 orders for the 12:30 Goregaon slot, whose two riders carry 40. Twelve lunches reached people after 2:15 pm, cold, and <strong>Rafiq</strong>, who keeps the accounts, refunded all twelve.</p>\n<p><strong>Farah</strong>, the founder, wants DabbaDrop's own ordering API before launch week (Monday 2 November): members order a dabba for a half-hour delivery slot, and the API, not a person reading a sheet, decides what is allowed. <strong>Kunal</strong>, DabbaDrop's senior developer, builds it with you, one chapter at a time. Every chapter starts from his finished code of the chapter before, so you always work in a project that runs.</p>\n<p>A backend starts with its data. Before any route can take an order, Postgres has to know what a kitchen, a dish, a slot and an order are, and which rules may never break. The sheet had no rules: nothing stopped a second row for the same payment, a dish at 0 rupees or a slot for 0 dabbas. In this chapter you write the rules down, as tables.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>This is chapter 1, so everything is new. The whole project is in your chapter's folder; the files marked as yours are the only ones you edit.</p>\n<pre><code>pyproject.toml              the packages and their versions\napp/__main__.py             python -m app: the server on port 8000, with reload\napp/main.py                 create_app(): the FastAPI app (one route so far)\napp/config.py               every setting the app reads\napp/db/base.py              Base: every table class inherits from it\napp/db/session.py           the engine (the pool of connections) and get_db\napp/db/models/__init__.py   every table class, imported from one place\napp/db/models/users.py      the people who log in (finished, a model to copy)\napp/db/models/kitchens.py   yours: Kitchen, Dish (Task 1)\napp/db/models/delivery.py   yours: Zone, Slot, Subscription (Task 2)\napp/db/models/orders.py     yours: SlotHold, Order, OrderItem, Payment (Task 3)\napp/modules/health/         GET /health: is the app up, can it reach Postgres\nscripts/schema_sql.py       prints the SQL your tables make</code></pre>\n<p>Start the app from the terminal. It runs uvicorn on port 8000 and restarts it when a file in <code>app/</code> changes:</p>\n<pre><code>$ python -m app\nINFO:     Will watch for changes in these directories: ['/workspace/chapters/w-lead-01/app']\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nINFO:     Started reloader process [10265] using WatchFiles\nINFO:     Started server process [10268]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.</code></pre>\n<p>Send the saved request \"Is the app up?\". It answers 200 with <code>{\"ok\":true,\"database\":\"up\",\"counts\":null}</code>: Postgres is there, and <code>counts</code> is null because no table exists yet (chapter 2 creates them). \"Dishes (not built yet)\" answers 404, <code>{\"detail\":\"Not Found\"}</code>: browsing the menu is chapter 7.</p>\n<h3>A table is a Python class</h3><p>Here is the finished <code>users</code> table, from <code>users.py</code>:</p>\n<pre><code>Role = Enum(\"member\", \"admin\", name=\"role\")\n\n\nclass User(Base):\n    __tablename__ = \"users\"\n\n    id: Mapped[int] = mapped_column(primary_key=True)\n    email: Mapped[str] = mapped_column(String, unique=True)\n    name: Mapped[str] = mapped_column(String)\n    password_hash: Mapped[str] = mapped_column(String)\n    role: Mapped[str] = mapped_column(Role, server_default=\"member\")\n    created_at: Mapped[datetime] = mapped_column(\n        DateTime(timezone=True), server_default=func.now()\n    )</code></pre>\n<p>The class inherits from <code>Base</code> (<code>app/db/base.py</code>, SQLAlchemy's <code>DeclarativeBase</code>), and <code>__tablename__</code> is the table's name in Postgres. Each attribute is a column: the <strong>annotation</strong> (<code>Mapped[str]</code>) is what your Python code gets back, and <strong><code>mapped_column</code></strong> says what Postgres stores. The attribute's name is the column's name, snake_case in both.</p>\n<p>The annotation does more than help your editor. <code>Mapped[str]</code> makes the column <code>NOT NULL</code>; <code>Mapped[str | None]</code> would let it be empty. You will use that in Task 3.</p>\n<p>Nothing here talks to Postgres. It is a description that two tools read: SQLAlchemy, to write queries with the right columns and types, and the code that creates tables (in this chapter <code>Base.metadata.create_all</code>, from chapter 2 Alembic). You can see the SQL it makes now:</p>\n<pre><code>$ python -m scripts.schema_sql\nCREATE TYPE role AS ENUM ('member', 'admin');\n\nCREATE TABLE zones (\n\tid SERIAL NOT NULL, \n\tPRIMARY KEY (id)\n);\n...\nCREATE TABLE users (\n\tid SERIAL NOT NULL, \n\temail VARCHAR NOT NULL, \n\tname VARCHAR NOT NULL, \n\tpassword_hash VARCHAR NOT NULL, \n\trole role DEFAULT 'member' NOT NULL, \n\tcreated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (email)\n);</code></pre>\n<p>Your starter classes have only their <code>id</code>, so they make tables of one column. Every rule you add becomes part of a table: <code>unique=True</code> is a <code>UNIQUE</code> constraint, <code>server_default=func.now()</code> is <code>DEFAULT now()</code>, and an integer primary key is <code>SERIAL</code>, a number Postgres counts up for every new row. Run it again after each task and read what your tables make.</p>\n<h3>Columns and their rules</h3><p>The rules are what make the data trustworthy, because Postgres checks them on every insert and update, from every program, forever. To see them work, here is a small table that is not one of yours: the chutneys a kitchen could sell beside a dabba.</p>\n<pre><code>ChutneyKind = Enum(\"sweet\", \"spicy\", name=\"chutney_kind\")\n\n\nclass Chutney(Base):\n    __tablename__ = \"chutneys\"\n    __table_args__ = (CheckConstraint(\"price &gt; 0\", name=\"chutneys_price_positive\"),)\n\n    id: Mapped[int] = mapped_column(primary_key=True)\n    name: Mapped[str] = mapped_column(String, unique=True)\n    kind: Mapped[str] = mapped_column(ChutneyKind)\n    price: Mapped[int] = mapped_column(Integer)\n    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())</code></pre>\n<ul><li><strong><code>String</code></strong> is text (<code>VARCHAR</code> with no length, the same as <code>TEXT</code> in Postgres). <strong><code>Integer</code></strong>: DabbaDrop keeps money as whole rupees in an integer, never a float: ₹140 is <code>140</code>.</li><li><strong>An enum</strong> is a list of allowed words. <code>Enum(..., name=\"chutney_kind\")</code> creates a Postgres type, and a column of that type accepts nothing else.</li><li><strong><code>DateTime(timezone=True)</code></strong> is Postgres's <code>timestamptz</code>: a moment in time. 12:30 pm in Mumbai and 7:00 am in London are the same moment, and it stays right whatever time zone a server runs in.</li><li><strong><code>server_default</code></strong> is a default Postgres fills in when an insert leaves the column out. Its cousin <code>default=</code> is filled in by SQLAlchemy in Python, so a row inserted by psql or another program would not get it: the tasks want <code>server_default</code>.</li></ul>\n<p>The SQL it makes:</p>\n<pre><code>CREATE TYPE chutney_kind AS ENUM ('sweet', 'spicy');\n\nCREATE TABLE chutneys (\n\tid SERIAL NOT NULL, \n\tname VARCHAR NOT NULL, \n\tkind chutney_kind NOT NULL, \n\tprice INTEGER NOT NULL, \n\tadded_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tPRIMARY KEY (id), \n\tCONSTRAINT chutneys_price_positive CHECK (price &gt; 0), \n\tUNIQUE (name)\n);</code></pre>\n<p>Created in a database, the rules answer like this in psql:</p>\n<pre><code>INSERT 0 1\nERROR:  duplicate key value violates unique constraint \"users_email_key\"\nDETAIL:  Key (email)=(tara.shetty@example.com) already exists.\nINSERT 0 2\nERROR:  new row for relation \"chutneys\" violates check constraint \"chutneys_price_positive\"\nDETAIL:  Failing row contains (3, Free chutney, sweet, 0, 2026-10-24 09:21:00.598662+05:30).\nERROR:  invalid input value for enum chutney_kind: \"garlicky\"</code></pre>\n<p>Tara went in, then a green chutney at ₹20 and an imli chutney at ₹25; a second Tara, a free chutney and a kind that is not in the list were refused, each with the name of the rule it broke. Postgres named the unique email <code>users_email_key</code> itself; name your own rules, because the error names them and later chapters read the name.</p>\n<h3>Foreign keys between tables</h3><p>A chutney order belongs to a member and is for one chutney:</p>\n<pre><code>class ChutneyOrder(Base):\n    __tablename__ = \"chutney_orders\"\n    __table_args__ = (UniqueConstraint(\"user_id\", \"chutney_id\", name=\"chutney_orders_user_chutney\"),)\n\n    id: Mapped[int] = mapped_column(primary_key=True)\n    user_id: Mapped[int] = mapped_column(ForeignKey(\"users.id\", ondelete=\"CASCADE\"))\n    chutney_id: Mapped[int] = mapped_column(ForeignKey(\"chutneys.id\"))\n    extras: Mapped[dict[str, Any]] = mapped_column(JSONB)</code></pre>\n<p><strong><code>ForeignKey(\"users.id\")</code></strong> makes <code>user_id</code> point at a row of <code>users</code>: it must be the <code>id</code> of a row that exists. It is written as text, the table and the column, so a class can point at a table defined in another file. The column's type comes from the column it points at (an integer). A reference also refuses a row that points at nothing:</p>\n<pre><code>ERROR:  insert or update on table \"chutney_orders\" violates foreign key constraint \"chutney_orders_chutney_id_fkey\"\nDETAIL:  Key (chutney_id)=(9) is not present in table \"chutneys\".</code></pre>\n<p>What happens when the row a foreign key points at is deleted is your choice, and it is a business decision:</p>\n<ul><li><strong>The default, no action</strong>: the delete is refused while anything still points at the row. Deleting the green chutney while an order uses it:</li></ul>\n<p>``<code> ERROR:  update or delete on table \"chutneys\" violates foreign key constraint \"chutney_orders_chutney_id_fkey\" on table \"chutney_orders\" DETAIL:  Key (id)=(1) is still referenced from table \"chutney_orders\". </code>``</p>\n<ul><li><strong><code>ondelete=\"CASCADE\"</code></strong>: deleting the row deletes the rows that point at it. Deleting Tara (<code>DELETE 1</code>) took her chutney order with her; the count of orders afterwards was 0.</li></ul>\n<p>Ask of each foreign key: if the parent goes, should its children go too, or should Postgres refuse? A dish without its kitchen means nothing; an order without its slot is money Rafiq must still account for.</p>\n<p><strong>JSONB</strong> stores a whole JSON value in one column, and Postgres gives back the same object: psql showed <code>{\"extra_spicy\": true}</code>, and Python gets a <code>dict</code>. A payment provider's message is one such object.</p>\n<h3>Rules about several columns</h3><p>Tara may order green chutney, and she may order imli, but the kitchen wants one line per chutney per member. Neither column is unique on its own: many orders have Tara's <code>user_id</code>, many have the green chutney's <code>chutney_id</code>. The <strong>pair</strong> may not repeat. A rule about several columns is not on any one column: it goes in <code>__table_args__</code>, a tuple of rules for the whole table, here <code>UniqueConstraint(\"user_id\", \"chutney_id\", name=\"chutney_orders_user_chutney\")</code>:</p>\n<pre><code>ERROR:  duplicate key value violates unique constraint \"chutney_orders_user_chutney\"\nDETAIL:  Key (user_id, chutney_id)=(1, 1) already exists.</code></pre>\n<p>A <strong>check constraint</strong> goes in the same tuple: a condition every row must meet, written as a little SQL with the table's own columns (<code>CheckConstraint(\"price &gt; 0\", name=...)</code>).</p>\n<h3>Let Postgres say no</h3><p>Here is the shared sheet's mistake, small enough to run. A payment provider sends DabbaDrop a message for every payment, with an event id, and sometimes sends the same message twice. Two copies arrive together. Each one looks for the event first, then stores it. On a busy lunchtime the steps can run in this order: both looks, then both inserts. This script ran exactly that order on two connections, once on a table with no unique rule and once on a table with one:</p>\n<pre><code>events_loose: first check new, second check new\n  first insert: stored\n  second insert: stored\n  rows: 2\nevents_strict: first check new, second check new\n  first insert: stored\n  second insert: error: duplicate key value violates unique constraint \"events_strict_event_id_key\"\n  rows: 1</code></pre>\n<p>Both looks said new, because when each one ran, the other insert had not happened yet. Looking first cannot fix that: between your look and your insert there is always a moment where someone else can insert. The unique constraint is checked by Postgres <strong>inside the insert itself</strong>, with every other insert in view, so the second one is refused, whoever sent it and however fast. Your API will still look first when it wants a friendly message, but the database rule is what makes the second copy impossible. Chapter 9 builds the payment webhook on exactly this.</p>\n<p>One rule cannot be a constraint: \"at most 40 dabbas in the 12:30 slot\" is about many rows at once. Chapter 8 keeps it with a lock instead.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, kitchens.py</strong>: kitchens and their dishes. The trap: a dish's name is unique within its kitchen, the pair, not the name alone.</li><li><strong>Task 2, delivery.py</strong>: zones, slots and subscriptions, with checks that a slot carries more than 0 dabbas and ends after it starts, and a date for a subscription's first and last day.</li><li><strong>Task 3, orders.py</strong>: slot holds, orders, order items and payments, and an order's <code>confirmed_at</code> that may be empty. Kunal will ask: why put rules like \"one payment per event id\" in the database as a unique constraint, when the API could look for the event before it inserts?</li></ul>\n<p>The starter classes have only their <code>id</code>, so the project runs from the start. After each task, run <code>python -m scripts.schema_sql</code> and read the SQL. Then press Check: it compares your classes with the task, column by column, creates them in a fresh database of its own, and tries to break your rules. A first message looks like this:</p>\n<pre><code>kitchens has no column name: the task wants name (text)</code></pre>\n<p>and a rule Python fills in instead of Postgres looks like this:</p>\n<pre><code>dishes.available has no server_default (default= is filled in by Python, not by Postgres); the task wants Postgres to default it to true</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "kitchens.py: kitchens and their dishes",
+          "interview": false,
+          "body": [
+            "Write two SQLAlchemy table classes in app/db/models/kitchens.py. Every column is not null unless it says otherwise.",
+            "Kitchen (the table kitchens): id, the integer primary key; name, text and unique; area, text; created_at, timestamptz that Postgres defaults to now().",
+            "Dish (the table dishes): id; kitchen_id, an integer that references kitchens.id with ondelete CASCADE; name, text; category, the given DishCategory enum; price, an integer; available, a boolean that Postgres defaults to true; and in __table_args__ a unique constraint called dishes_kitchen_name on (kitchen_id, name) and a check constraint called dishes_price_positive, price &gt; 0.",
+            "The Check compares each class with this list, then creates your tables in a fresh database and wants Postgres to refuse a second Dal Tadka on one kitchen's menu (while another kitchen may list it), a dish of 0 rupees, a second kitchen with the same name and a dish of a kitchen that does not exist, to fill in available as true, and to delete a kitchen's dishes with it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "delivery.py: zones, slots and subscriptions",
+          "interview": false,
+          "body": [
+            "Write three classes in app/db/models/delivery.py. Every column is not null unless it says otherwise.",
+            "Zone (the table zones): id, the integer primary key; name, text and unique; kitchen_id, an integer that references kitchens.id.",
+            "Slot (the table slots): id; zone_id, an integer that references zones.id; starts_at and ends_at, both timestamptz; capacity, an integer; status, the given SlotStatus enum that Postgres defaults to open; and in __table_args__ a unique constraint called slots_zone_starts on (zone_id, starts_at) and two check constraints: slots_capacity_positive (capacity &gt; 0) and slots_ends_after_starts (ends_at &gt; starts_at).",
+            "Subscription (the table subscriptions): id; user_id, an integer that references users.id with ondelete CASCADE; plan, text; starts_on and ends_on, both dates; created_at, timestamptz defaulting to now(); and a check constraint called subscriptions_dates, ends_on &gt;= starts_on. The references to kitchens.id and zones.id keep the default on delete.",
+            "The Check compares the classes with this list, then wants Postgres to refuse a second zone called Goregaon, a slot for 0 dabbas, a slot that ends before it starts, a second Goregaon slot at the same start, deleting a kitchen a zone still uses and a subscription that ends before it starts; a new slot to be open with a starts_at that keeps its time zone; and a member's subscription to go when the member does."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: orders.py, holds, orders and payments",
+          "interview": true,
+          "body": [
+            "Write four classes in app/db/models/orders.py. Every column is not null unless it says otherwise.",
+            "SlotHold (the table slot_holds): id; slot_id referencing slots.id, ondelete CASCADE; user_id referencing users.id, ondelete CASCADE; expires_at, timestamptz; created_at, timestamptz defaulting to now(); and a unique constraint called slot_holds_slot_user on (slot_id, user_id).",
+            "Order (the table orders): id; user_id referencing users.id; slot_id referencing slots.id; status, the given OrderStatus enum that Postgres defaults to pending; amount and delivery_fee, integers; created_at, defaulting to now(); confirmed_at, timestamptz that may be null.",
+            "OrderItem (the table order_items): id; order_id referencing orders.id, ondelete CASCADE; dish_id referencing dishes.id; quantity and price, integers; a unique constraint called order_items_order_dish on (order_id, dish_id) and a check constraint called order_items_quantity_positive, quantity &gt; 0.",
+            "Payment (the table payments): id; order_id referencing orders.id; event_id, text and unique; provider_payment_id, text; amount, integer; status, the given PaymentStatus enum; payload, JSONB; created_at, defaulting to now(). References with no ondelete keep the default.",
+            "The Check compares the classes with this list, then wants Postgres to refuse a second hold by one member on one slot, an item of quantity 0, one dish twice in an order and one payment event stored twice, a new order to be pending with an empty confirmed_at, the payload to come back as the JSON object stored, a dish in an order not to be deleted, and an order's items to go with it.",
+            "Kunal will ask: why put rules like \"one payment per event id\" in the database as a unique constraint, when the API could look for the event before it inserts?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "SQLAlchemy table classes: a table is a Python class with Mapped columns; mapped_column says what Postgres stores.",
+        "Column rules: not null from the type hint, unique, defaults Postgres fills in (server_default), and the types DabbaDrop needs (integer, text, boolean, date, timestamptz, JSONB, enums).",
+        "Foreign keys: a column that points at another table's row, and what ondelete=\"CASCADE\" does.",
+        "Rules about several columns: named unique and check constraints in __table_args__.",
+        "Why the database guards the rules: two requests that both look before they insert."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/migrations-and-seed",
+          "text": "2. Migrations and seed"
+        }
+      ],
+      "metaDescription": "Learn to describe DabbaDrop's whole ordering system as Postgres tables written in Python with SQLAlchemy: columns with their types and rules, foreign keys…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/dabba-api/the-data-model",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "migrations-and-seed",
+      "partNumber": 1,
+      "partTitle": "The data",
+      "title": "Migrations and seed",
+      "eyebrow": "Ordering backend project · Chapter 2 of 12",
+      "lead": "By the end of this chapter you can turn chapter 1's models into a migration that Alembic applies to any database exactly once, fill a database with DabbaDrop's kitchens, zones and launch-week slots in one transaction that you can run again and again, and say why a production database is changed by migration files, never by the app guessing at startup. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn chapter 1's models into a migration that Alembic applies to any database exactly once, fill a database with DabbaDrop's kitchens, zones and launch-week slots in one transaction that you can run again and again, and say why a production database is changed by migration files, never by the app guessing at startup. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Chapter 1's tables are Python classes. Postgres has not seen them: start chapter 1's app on an empty database and \"Is the database seeded?\" answers <code>{\"ok\":true,\"database\":\"up\",\"counts\":null}</code>. DabbaDrop needs those tables in at least four databases: Kunal's laptop, yours, the throwaway databases the Checks make, and the production database that will take launch week's orders. Each one must end up with exactly the same tables, and when the schema changes in December (a phone number for members, say), each one must change the same way, without losing the orders already in it.</p>\n<p>Typing <code>CREATE TABLE</code> into psql on each machine does not do that: someone forgets one, someone runs it twice, and nobody can say which database has which change. And an empty database is no use to Bhavna, who wants to try the admin routes with Andheri Kitchen's real 12 dishes, or to anyone testing the 12:30 Goregaon slot that overflowed on 19 October. DabbaDrop needs its data written down once, in code, and loaded the same way every time: 3 people, 3 kitchens, 30 dishes, 6 zones and the 90 lunch slots of Monday 2 to Friday 6 November.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>New since chapter 1 (your three files are marked):</p>\n<pre><code>alembic.ini                        Alembic's settings: where the migrations live\nalembic/env.py                     connects, and compares with Base.metadata\nalembic/versions/0001_dabba_schema.py   generated: the 10 tables\napp/lib/time.py                    MUMBAI, mumbai_day, clock\napp/db/seed_data.py                people, kitchens and dishes, zones, windows, Advait's order\napp/db/setup.py                    migrate, then seed if nobody is in the database\napp/__main__.py                    changed: python -m app runs setup() first\napp/lib/delivery_windows.py        yours: a day's slots (Task 1)\napp/db/migrate.py                  yours: apply the migrations (Task 2)\napp/db/seed.py                     yours: fill the tables (Task 3)</code></pre>\n<p>Chapter 1's three model files are now given: Kunal's finished tables, the same ones you wrote.</p>\n<h3>From models to a migration: Alembic</h3><p>Alembic is SQLAlchemy's migration tool. <code>alembic/env.py</code> imports every model so that <code>Base.metadata</code> knows all ten tables, then connects to <code>DATABASE_URL</code>. Kunal ran <code>alembic revision --autogenerate</code> once on an empty database: Alembic compared <code>Base.metadata</code> with what it found (nothing) and wrote <code>0001_dabba_schema.py</code>, a file with an <code>upgrade()</code> of <code>op.create_table(...)</code> calls, one per table, with the same columns, uniques and checks you wrote in chapter 1, and a <code>downgrade()</code> that drops them. <code>alembic history</code> lists the chain:</p>\n<pre><code>$ alembic history\n&lt;base&gt; -&gt; 0001 (head), dabba schema</code></pre>\n<p>Each file names its own <code>revision</code> and the <code>down_revision</code> before it, so the files form a list in order. <code>head</code> is the newest.</p>\n<h5>A change is a new file</h5>\n<p>On a throwaway copy of the project, with its database already at 0001, we gave <code>User</code> one more column, <code>phone: Mapped[str | None] = mapped_column(String)</code>, and asked Alembic again:</p>\n<pre><code>$ alembic revision --autogenerate -m \"add phone\"\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.autogenerate.compare.tables] Detected added column 'users.phone'\nGenerating /workspace/chapters/w-wa-02x/alembic/versions/3cf4d749b60e_add_phone.py ...  done</code></pre>\n<p>The new file says <code>down_revision = '0001'</code>, and its <code>upgrade()</code> is one line: <code>op.add_column('users', sa.Column('phone', sa.String(), nullable=True))</code>. Not a new <code>CREATE TABLE users</code>: the <strong>difference</strong>. To read the SQL it will send, ask for it instead of running it:</p>\n<pre><code>$ alembic upgrade 0001:head --sql\nBEGIN;\n\n-- Running upgrade 0001 -&gt; 3cf4d749b60e\n\nALTER TABLE users ADD COLUMN phone VARCHAR;\n\nUPDATE alembic_version SET version_num='3cf4d749b60e' WHERE alembic_version.version_num = '0001';\n\nCOMMIT;</code></pre>\n<p>A database that already holds a thousand members keeps them and gains an empty <code>phone</code> column. That is the whole idea of a migration: the history of the schema as a list of small, ordered steps, kept in git with the code that needs them. Autogenerate is a draft, so you read it before you commit it: it cannot tell a renamed column from one dropped and one added.</p>\n<h3>Applying migrations, each once</h3><p>How does Alembic know what a database has had? It keeps a one-row table, <code>alembic_version</code>, holding the newest revision applied. Upgrading reads it, walks the chain from there to <code>head</code>, runs each <code>upgrade()</code> and moves the row on, all inside one transaction (that is the \"transactional DDL\" line: Postgres can undo a <code>CREATE TABLE</code>). After Task 2, on a fresh database:</p>\n<pre><code>$ python -m app.db.setup\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -&gt; 0001, dabba schema\nMigrations: 1 applied\nSeeded: 3 users, 3 kitchens, 30 dishes, 6 zones, 90 slots, 1 subscriptions, 1 orders\n$ python -m app.db.setup\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nMigrations: up to date</code></pre>\n<pre><code>$ psql -c \"select * from alembic_version\"\n version_num\n-------------\n 0001\n(1 row)</code></pre>\n<p>The second run found 0001 there and applied nothing. <code>\\dt</code> lists the ten tables and <code>alembic_version</code>, all owned by <code>app</code>.</p>\n<h5>Counting what you applied</h5>\n<p><code>command.upgrade(cfg, \"head\")</code> does the work but returns nothing, and <code>setup.py</code> wants to print how many it applied. So you ask before you upgrade. <code>MigrationContext.configure(conn).get_current_revision()</code> reads <code>alembic_version</code> on a connection (None when the table is not there), and <code>ScriptDirectory.from_config(cfg)</code> reads the files, so it can list the revisions between <code>head</code> and the current one. On the throwaway copy, which has two files:</p>\n<pre><code>w_wa_z current: None\n  to apply: ['3cf4d749b60e', '0001']\nw_wa current: 0001\n  to apply: ['3cf4d749b60e']</code></pre>\n<p>Newest first, and only what is missing.</p>\n<h5>An engine you dispose</h5>\n<p><code>run_migrations</code> runs from <code>setup.py</code> before every <code>python -m app</code>, and from the Check, so it must clean up after itself. <code>create_engine(url)</code> does not connect yet: it makes a <strong>pool</strong>. The first <code>engine.connect()</code> opens a real connection to Postgres, and closing it in the <code>with</code> block only hands it back to the pool, which keeps it open for next time. Here is a pool after one connect, with a second engine watching <code>pg_stat_activity</code>:</p>\n<pre><code>Pool size: 5  Connections in pool: 1 Current Overflow: -4 Current Checked out connections: 0\nother connections open: 1\nafter dispose: 0</code></pre>\n<p><code>engine.dispose()</code> closes them. Put it in a <code>finally</code>, so a migration that fails closes them too. The Check counts the database's connections after your function; leave one behind and it says:</p>\n<pre><code>after run_migrations 1 connection(s) to the database are still open; the task wants the engine disposed when it is done</code></pre>\n<p>Until Task 2 is written, <code>python -m app</code> stops at the starter:</p>\n<pre><code>$ python -m app\n...\n    raise NotImplementedError(\"Task 2: run_migrations is not written yet\")\nNotImplementedError: Task 2: run_migrations is not written yet</code></pre>\n<h3>Mumbai moments</h3><p>The seed's slots come from windows of Mumbai time, <code>\"12:00-12:30\"</code>, on each day of launch week. The given <code>parse_window</code> turns a window into two <code>time</code> objects and refuses anything else:</p>\n<pre><code>print(parse_window(\"19:00-19:30\"))\nparse_window(\"dinner\")</code></pre>\n<pre><code>(datetime.time(19, 0), datetime.time(19, 30))\nTraceback (most recent call last):\n...\nValueError: 'dinner' is not a window like 12:00-12:30</code></pre>\n<p>A <code>date</code> and a <code>time</code> become one <code>datetime</code> with <code>datetime.combine</code>. Leave out the time zone and you get a <strong>naive</strong> datetime: 19:00, but 19:00 where? Python cannot compare it with a real moment, and Postgres would read it in whatever zone its connection happens to use. A Friday dinner time, both ways:</p>\n<pre><code>friday = date(2026, 11, 6)\nnaive = datetime.combine(friday, time(19, 0))\naware = datetime.combine(friday, time(19, 0), tzinfo=MUMBAI)\nprint(naive.isoformat(), \"|\", aware.isoformat())\nprint(aware.astimezone(UTC).isoformat())\nprint(naive &lt; aware)</code></pre>\n<pre><code>2026-11-06T19:00:00 | 2026-11-06T19:00:00+05:30\n2026-11-06T13:30:00+00:00\nTraceback (most recent call last):\n...\nTypeError: can't compare offset-naive and offset-aware datetimes</code></pre>\n<p>The second one is <strong>aware</strong>: <code>combine</code> takes <code>tzinfo=MUMBAI</code> as a keyword, and the moment is 13:30 UTC everywhere. <code>timestamptz</code> stores that instant. The Check compares in UTC, and for a naive answer it says:</p>\n<pre><code>slots_for_day returned 2026-11-02T12:00:00, a datetime with no time zone; the task wants Mumbai's (MUMBAI, +05:30)</code></pre>\n<p>Two windows <strong>overlap</strong> when each one starts before the other one ends: 12:00 to 12:45 and 12:30 to 13:00 do (12:00 is before 13:00, and 12:30 is before 12:45); 12:00 to 12:30 and 12:30 to 13:00 only touch (12:30 is not before 12:30). A day planned with overlapping windows would give the riders two slots for the same half hour, so the function refuses it before the seed writes anything.</p>\n<h3>A seed you can run again</h3><p><code>seed_data.py</code> holds DabbaDrop's data as plain Python: three people (Bhavna the admin, Tara and Advait, with bcrypt hashes of their lab passwords), three kitchens each with its <code>\"dishes\"</code>, six zones with the kitchen that cooks for them and their <code>\"capacity\"</code>, <code>WEEK_STARTS</code>, <code>WEEK_DAYS</code> and <code>WINDOWS</code>, Advait's subscription and his one paid order. The database gives the ids, in the order rows arrive, which is why the data's order matters: Tara is user 2, and slot 17 is Goregaon (zone 2) on Monday, the second window.</p>\n<p>A seed must give <strong>the same rows every time</strong>: empty everything, fill it again. Postgres's <code>TRUNCATE</code> empties tables in one statement; <code>CASCADE</code> lets it empty tables that others point at; <code>RESTART IDENTITY</code> sets each table's id counter back to 1. The counters live outside the rows, so without it the second run's kitchens are 4 to 6, while the data's zones still say kitchen 1. The Check found exactly that in a seed that left <code>RESTART IDENTITY</code> out:</p>\n<pre><code>seed(db) a second time raised an error: Postgres said: insert or update on table \"zones\" violates foreign key constraint \"zones_kitchen_id_fkey\"</code></pre>\n<p>After a seed with Task 3 written, the ids are always these:</p>\n<pre><code> id |   zone   |         starts_at         |          ends_at          | capacity\n----+----------+---------------------------+---------------------------+----------\n 16 | Goregaon | 2026-11-02 12:00:00+05:30 | 2026-11-02 12:30:00+05:30 |       40\n 17 | Goregaon | 2026-11-02 12:30:00+05:30 | 2026-11-02 13:00:00+05:30 |       40\n 18 | Goregaon | 2026-11-02 13:00:00+05:30 | 2026-11-02 13:30:00+05:30 |       40\n(3 rows)</code></pre>\n<p>psql shows <code>+05:30</code> because the lab's server runs on Mumbai time.</p>\n<h3>Transactions in a session</h3><p>A seed is hundreds of statements. If the 200th fails, the database should not be half seeded. A <strong>transaction</strong> makes many statements one: either all of them happen, or none.</p>\n<p>A SQLAlchemy <code>Session</code> is the unit of work. <code>db.add(obj)</code> only remembers the object; nothing is sent. The first statement the session sends opens a transaction (<code>BEGIN (implicit)</code> in the log). <code>db.flush()</code> sends what was added so far as <code>INSERT ... RETURNING id</code>, inside that transaction, and puts the new id on the object. <code>db.commit()</code> flushes and ends it with <code>COMMIT</code>; <code>db.rollback()</code> ends it with <code>ROLLBACK</code>, and Postgres undoes every statement since <code>BEGIN</code>. With the engine's log turned on, on a made-up zone:</p>\n<pre><code>after add: None\n...\nBEGIN (implicit)\nINSERT INTO zones (name, kitchen_id) VALUES (%(name)s::VARCHAR, %(kitchen_id)s::INTEGER) RETURNING zones.id\n[generated in 0.00008s] {'name': 'Powai', 'kitchen_id': 1}\nafter flush: 11\nROLLBACK</code></pre>\n<p>Id 11, though there are six zones: earlier tries had taken 7 to 10. A counter never goes back on rollback, which is one more reason the seed restarts identity.</p>\n<p>So when do you commit? Two zones added together, the second with a name that is taken, once with a commit after each and once with one commit at the end:</p>\n<pre><code>(psycopg.errors.UniqueViolation) duplicate key value violates unique constraint \"zones_name_key\"\ncommit after each: Powai rows: 1\n(psycopg.errors.UniqueViolation) duplicate key value violates unique constraint \"zones_name_key\"\none transaction: Powai rows: 0</code></pre>\n<p>The error reaches Python as SQLAlchemy's <code>IntegrityError</code>, with psycopg's <code>UniqueViolation</code> inside it. With a commit after each, Powai stayed behind, half of a job. With one commit at the end, the rollback undid it. The seed has the same trap: commit after the first kitchen and a later failure leaves the database truncated and nearly empty. The Check slips a broken order into the data to see:</p>\n<pre><code>a seed that failed half way left {\"users\": 3, \"slots\": 0}; the task wants everything undone, the old rows back: one transaction, rolled back</code></pre>\n<h3>python -m app, from now on</h3><p><code>python -m app</code> runs <code>setup()</code> first: your <code>run_migrations</code>, then your <code>seed</code> when the database has no people, then uvicorn. The next starts print <code>Migrations: up to date</code> and leave your data alone. \"Is the database seeded?\" now answers:</p>\n<pre><code>{\"ok\":true,\"database\":\"up\",\"counts\":{\"users\":3,\"kitchens\":3,\"dishes\":30,\"zones\":6,\"slots\":90,\"orders\":1}}</code></pre>\n<p>\"Log in (not built yet)\" still answers 404, <code>{\"detail\":\"Not Found\"}</code>: that is chapter 3.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, delivery_windows.py</strong>: each window as a pair of aware Mumbai datetimes, in the order given, refusing overlaps. The trap: <code>combine</code> without <code>tzinfo</code>.</li><li><strong>Task 2, migrate.py</strong>: the current revision, the pending list, then <code>command.upgrade</code>, and the engine disposed in <code>finally</code>. Kunal will ask: why do teams commit migration files and run them on deploy, instead of letting the app call Base.metadata.create_all() when it starts?</li><li><strong>Task 3, seed.py</strong>: one transaction on the session you are given: truncate with restart identity, then people, kitchens and dishes, zones and slots, the subscription, Advait's order. The trap: flush for ids, commit once.</li></ul>\n<p>Try each with <code>python -m app.db.setup</code> (for a fresh database, stop the app, then <code>dropdb dabba &amp;&amp; createdb -O app dabba</code>), look with <code>psql</code>, start the app with <code>python -m app</code> and send \"Is the database seeded?\", then press Check. It makes an empty database of its own, migrates it with your function, seeds it twice and looks at Tara and slot 17.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "delivery_windows.py: a day's delivery slots",
+          "interview": false,
+          "body": [
+            "Write slots_for_day(day, windows) in app/lib/delivery_windows.py. windows are strings like \"12:00-12:30\"; for each one, in the order given, return the pair (starts_at, ends_at) as datetimes on that day in Mumbai time (tzinfo=MUMBAI, offset +05:30), all in a list. slots_for_day(date(2026, 11, 2), [\"12:00-12:30\"]) is [(2026-11-02 12:00+05:30, 2026-11-02 12:30+05:30)].",
+            "Use the given parse_window for each window: it raises ValueError for text that is not a window and for a window that ends before it starts. Two windows that overlap (or the same window twice) are a ValueError too; windows that only touch, 12:00-12:30 and 12:30-13:00, are fine. No windows gives [].",
+            "The Check calls it with two windows, with windows out of order, with overlapping ones, with \"noon\" and with \"13:00-12:30\", and compares the moments in UTC: 12:00 in Mumbai is 06:30 UTC."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: migrate.py, apply the migrations",
+          "interview": true,
+          "body": [
+            "Write run_migrations(url=None) in app/db/migrate.py. It brings the database at url (settings.database_url when url is None) up to the newest Alembic migration and returns how many migrations it applied, as an int: 1 on an empty database (there is one migration, 0001), 0 when the database is up to date.",
+            "Use the given alembic_config(url) for Alembic's Config and command.upgrade(cfg, \"head\") to apply. To count, before upgrading, read the database's current revision with MigrationContext on a connection of an engine you create (None when the database is empty), and list the revisions still to apply with ScriptDirectory.from_config(cfg).iterate_revisions(\"head\", current). Dispose of the engine when you are done, even when something fails.",
+            "The Check calls it on an empty database and wants every table, alembic_version holding 0001, the number 1 and no connection left open; then twice more, with the url and with none, wanting 0 each time and still no connection open.",
+            "Kunal will ask: why do teams commit migration files and run them on deploy, instead of letting the app call Base.metadata.create_all() when it starts?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "seed.py: fill the database with DabbaDrop's data",
+          "interview": false,
+          "body": [
+            "Write seed(db) in app/db/seed.py. In one transaction: TRUNCATE every table in the given TABLES with RESTART IDENTITY CASCADE; add a User for each of data.PEOPLE; each Kitchen of data.KITCHENS and then a Dish for each of its \"dishes\" (with the kitchen's id); each Zone of data.ZONES and then its slots: for each of data.WEEK_DAYS days from data.WEEK_STARTS, a Slot for every (starts_at, ends_at) of slots_for_day(day, data.WINDOWS), with the zone's \"capacity\"; a Subscription for each of data.SUBSCRIPTIONS; each Order of data.ORDERS (without its \"items\" and \"payment\" keys), then an OrderItem for each item and its Payment. Commit once at the end; if anything fails, roll back and raise.",
+            "Return the counts {\"users\": 3, \"kitchens\": 3, \"dishes\": 30, \"zones\": 6, \"slots\": 90, \"subscriptions\": 1, \"orders\": 1}.",
+            "The Check seeds a migrated database and wants the counts, the rows seen from another connection, Tara with id 2 and slot 17 as Goregaon, Mon 2 Nov, 12:30 Mumbai time; seeds again and wants the same ids; then puts a broken order in the data and wants seed to raise and leave the old rows as they were. Then GET /health must count 90 slots."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Alembic's autogenerate: compares your models with a database and writes the Python that gets from one to the other.",
+        "Migrations: numbered files, applied in order, each once; Postgres remembers the newest in alembic_version.",
+        "Alembic from code: command.upgrade, the current revision, the revisions still to apply, and an engine you dispose.",
+        "Aware datetimes: a Mumbai moment that Postgres stores as the right instant.",
+        "A seed: DabbaDrop's data, loaded from Python, the same rows and ids every run.",
+        "Transactions in a SQLAlchemy session: add, flush, commit once, roll back on any error."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/the-data-model",
+          "text": "1. The data model"
+        },
+        {
+          "href": "/learn/dabba-api/signup-and-login",
+          "text": "3. Signup and login"
+        }
+      ],
+      "metaDescription": "Learn to turn chapter 1's models into a migration that Alembic applies to any database exactly once, fill a database with DabbaDrop's kitchens, zones and…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/dabba-api/migrations-and-seed",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "signup-and-login",
+      "partNumber": 2,
+      "partTitle": "Accounts",
+      "title": "Signup and login",
+      "eyebrow": "Ordering backend project · Chapter 3 of 12",
+      "lead": "By the end of this chapter you can store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's \"already exists\" into a clear 409, and log people in without telling a stranger which emails have accounts. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's \"already exists\" into a clear 409, and log people in without telling a stranger which emails have accounts. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Accounts",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every dabba belongs to someone. Launch week's orders, slot holds and Rafiq's refunds all need a member behind them, and the admin routes of chapter 5 must know that the person opening a kitchen is Bhavna. So DabbaDrop needs accounts: a member signs up with an email and a password, and logs in with them later.</p>\n<p>The data is ready: <code>users.email</code> is unique, <code>password_hash</code> is waiting, and the seed made three people. What is missing is the code. The routes exist (<code>POST /auth/signup</code>, <code>POST /auth/login</code>), but the service they call is empty, so every request that reaches it answers 500. \"Sign up Ravi\" sent with curl (the status in brackets):</p>\n<pre><code>$ curl -s -w \" [%{http_code}]\\n\" -X POST localhost:8000/auth/signup -H \"content-type: application/json\" -d '{\"email\":\"ravi.kulkarni@example.com\",\"name\":\"Ravi Kulkarni\",\"password\":\"ravi-member-2026\"}'\n{\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our side\"}} [500]</code></pre>\n<p>and the server log, in the terminal, says why:</p>\n<pre><code>INFO:     127.0.0.1:36048 - \"POST /auth/signup HTTP/1.1\" 500 Internal Server Error\nERROR:    Exception in ASGI application\nTraceback (most recent call last):\n...\nNotImplementedError: Task 2: signup is not written yet</code></pre>\n<p>Nearly right is not enough here. A table of plain passwords is the worst thing a breach can leak, because people reuse passwords: Tara's DabbaDrop password may well be her email password too. And a login that says \"no account with that email\" tells anyone which of their colleagues order from DabbaDrop.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "passwords.py: hash and check a password",
+          "interview": false,
+          "body": [
+            "Write two functions in app/modules/auth/passwords.py with the bcrypt package. hash_password(password) returns a bcrypt hash of the password with a new random salt and cost COST (10), as a str: it starts $2b$10$ and is 60 characters long, and two hashes of one password differ. verify_password(password, password_hash) returns True when the password is the one the hash was made from, and False otherwise.",
+            "The Check hashes a password twice, checks the right and a wrong password against the hashes, and checks Tara's password against her seeded hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "service.py: sign up a member",
+          "interview": false,
+          "body": [
+            "Write signup(db, data) in app/modules/auth/service.py. data is a SignupIn (email, name, password). Make a User with the email trimmed and in lower case, the name trimmed, password_hash from hash_password(data.password) and the role \"member\"; add it and commit; return public_user(user) (given), a dict {id, email, name, role} without the hash.",
+            "When the email already has an account, the commit fails with an IntegrityError on the unique constraint users_email_key: roll back and raise conflict(\"email_taken\", ...), a 409, and the table keeps one row for that email. Read the error with the given is_unique_violation(err, \"users_email_key\").",
+            "The Check signs up Ravi as \"Ravi.Kulkarni@Example.COM\", reads his row, signs up the same email in other letters (409 email_taken), then sends POST /auth/signup for Meera (201 with { user }) and with Tara's email (409, code email_taken)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: service.py, log in",
+          "interview": true,
+          "body": [
+            "Write login(db, data) in app/modules/auth/service.py. data is a LoginIn (email, password). Find the user whose email is data.email in lower case; when the password checks out with verify_password, return public_user(user). Otherwise raise unauthorized(\"Wrong email or password\") (401): the same error for an unknown email and for a wrong password. For an unknown email, call verify_password(data.password, DUMMY_HASH) once before raising, so the answer takes as long as for a wrong password.",
+            "The Check logs in as Tara (also with her email in capitals), tries a wrong password and an unknown email and wants both 401s to say \"Wrong email or password\", counts the calls to verify_password for the unknown email (one, on DUMMY_HASH), then sends POST /auth/login as Advait (200 with { user }) and with a wrong password (401).",
+            "Kunal will ask: why one message for a wrong email and a wrong password, and why check a password nobody has against a dummy hash?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Hashing: why a password is stored as a hash, and what makes bcrypt right for it (a salt and a cost).",
+        "The bcrypt package: making a hash and checking a password against one, in bytes.",
+        "One account per email: the unique constraint does the work; your code turns its error into a 409.",
+        "AppError and FastAPI's exception handlers: the errors the API means to send, in one shape.",
+        "A login that gives nothing away: one answer for every wrong attempt, and the same time to say it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/migrations-and-seed",
+          "text": "2. Migrations and seed"
+        },
+        {
+          "href": "/learn/dabba-api/sessions-and-roles",
+          "text": "4. Sessions and roles"
+        }
+      ],
+      "metaDescription": "Learn to store passwords the way real backends do (a salted bcrypt hash, never the password), sign members up with one account per email, turn Postgres's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/signup-and-login",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "sessions-and-roles",
+      "partNumber": 2,
+      "partTitle": "Accounts",
+      "title": "Sessions and roles",
+      "eyebrow": "Ordering backend project · Chapter 4 of 12",
+      "lead": "By the end of this chapter you can keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with FastAPI dependencies that know who is asking, let only admins through where admins belong, and say why the cookie, not the browser's localStorage, holds the token. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with FastAPI dependencies that know who is asking, let only admins through where admins belong, and say why the cookie, not the browser's localStorage, holds the token. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Accounts",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 3's login checks Tara's password and answers 200 with her name. Then it forgets her. HTTP has no memory: the next request, \"hold a place in slot 17 for me\", arrives with nothing that says who sent it. Look at what the login answers today:</p>\n<pre><code>HTTP/1.1 200 OK\ndate: Sat, 24 Oct 2026 03:40:29 GMT\ncontent-length: 88\ncontent-type: application/json\n\n{\"user\":{\"id\":2,\"email\":\"tara.shetty@example.com\",\"name\":\"Tara Shetty\",\"role\":\"member\"}}</code></pre>\n<p>No <code>set-cookie</code>, so the browser has nothing to send back. The request pane has the same problem: its personas, \"Bhavna (admin)\" and \"Tara (member)\", log in once and reuse the cookie the login set. With no cookie, sending as a persona stops with \"Logging in as Tara (member) answered 200: does your login route work yet?\".</p>\n<p>Bhavna needs more than a name, too. From chapter 5 she opens kitchens, changes menus and plans slots through <code>/admin</code> routes, and a member must not: Farah does not want any member closing the 12:30 Goregaon slot in launch week because a route forgot to ask who they are. So every request must carry proof of who sent it, the proof must be impossible to fake, and some routes must check the role inside it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "jwt.py: sign and check a token",
+          "interview": false,
+          "body": [
+            "Write two functions in app/lib/jwt.py with PyJWT (imported as jwt). sign_token(sub, role) returns a JWT signed with HS256 and settings.jwt_secret whose payload has \"sub\", the user's id as a string (\"2\"), \"role\", \"iat\", now in whole seconds (int(time.time())), and \"exp\", TOKEN_DAYS (7) days later, so exp minus iat is 604800.",
+            "verify_token(token) returns TokenClaims(sub, role) for a token this API signed, with sub an int again (2), and None for anything else, without ever raising: a payload changed by hand, another secret, an expired token, alg none, a token with no exp, a sub that is not a number, a role that is not member or admin, or text that is not a token.",
+            "The Check reads your token's header and payload, verifies it with settings.jwt_secret, and tries verify_token on each of those bad tokens."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "auth.py: current_user and require_role",
+          "interview": false,
+          "body": [
+            "Write two FastAPI dependencies in app/core/auth.py. current_user(request) reads the cookie SESSION_COOKIE (dabba_session) from request.cookies and checks it with verify_token. With no cookie it raises unauthorized(\"Log in first\"); with a cookie that does not verify, unauthorized(\"Your session has expired: log in again\"). Both are 401 with the code unauthorized. For a valid token it makes CurrentUser(id=claims.sub, role=claims.role), puts it on request.state.user and returns it.",
+            "require_role(*roles) returns a dependency that itself depends on current_user (Depends(current_user)), raises forbidden(...) (403, code forbidden, any message) when the user's role is not one of roles, and returns the user when it is.",
+            "The Check runs them on a tiny app of its own with the project's error handlers (no cookie, a bad cookie, Tara's and Bhavna's tokens, require_role(\"admin\") and require_role(\"member\", \"admin\")), then sends GET /auth/me to the real app signed out and with a token signed by another secret: both 401."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: router.py, the session cookie",
+          "interview": true,
+          "body": [
+            "In app/modules/auth/router.py, fill in COOKIE, the cookie's settings: \"path\" \"/\", \"httponly\" True, \"samesite\" \"lax\", \"secure\" settings.production. Write set_session(response, user): response.set_cookie(SESSION_COOKIE, sign_token(user[\"id\"], user[\"role\"]), max_age=TOKEN_DAYS days in seconds (604800), **COOKIE). signup (201 { \"user\" }) and login (200 { \"user\" }) call it before they answer.",
+            "logout clears the cookie with response.delete_cookie(SESSION_COOKIE, **COOKIE) and answers 204 with no body. me depends on current_user, reads the person again with service.find_user and answers 200 { \"user\" }; when find_user finds no one, it raises unauthorized(\"Your account no longer exists\").",
+            "The Check logs in as Tara and reads the Set-Cookie line (HttpOnly, SameSite=lax, Path=/, Max-Age=604800, no Secure in the lab, a token for Tara), sends GET /auth/me with that cookie, logs out (204, the cookie cleared with Path=/) and wants GET /auth/me to be 401 afterwards. Bhavna's /auth/me says admin, a signup sets the cookie too, and a deleted account's cookie gets that 401.",
+            "Kunal will ask: why does DabbaDrop keep the token in an httpOnly cookie instead of sending it in the JSON for the app to keep in localStorage?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "JWTs: a signed token that says who you are; its three parts; what the signature protects and what it does not hide.",
+        "PyJWT: jwt.encode with a secret and an expiry, jwt.decode that trusts nothing else, and its errors.",
+        "Cookies: set-cookie and its settings, HttpOnly, SameSite, Secure, Max-Age, Path, and deleting one.",
+        "Dependencies that guard a route: current_user finds the person, require_role checks the role.",
+        "401 and 403: who are you, and you may not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/signup-and-login",
+          "text": "3. Signup and login"
+        },
+        {
+          "href": "/learn/dabba-api/admin-kitchens-and-menus",
+          "text": "5. Admin: kitchens and menus"
+        }
+      ],
+      "metaDescription": "Learn to keep a person logged in across requests with a signed token (a JWT) in an httpOnly cookie, protect routes with FastAPI dependencies that know who is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/sessions-and-roles",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "admin-kitchens-and-menus",
+      "partNumber": 3,
+      "partTitle": "Running the kitchens",
+      "title": "Admin: kitchens and menus",
+      "eyebrow": "Ordering backend project · Chapter 5 of 12",
+      "lead": "By the end of this chapter you can write the services behind DabbaDrop's admin routes: open a kitchen with its whole menu in one transaction, add, change and delete dishes with a SQLAlchemy session, turn Postgres's refusals into 404 and 409 answers, and put a whole router behind a login and an admin role. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the services behind DabbaDrop's admin routes: open a kitchen with its whole menu in one transaction, add, change and delete dishes with a SQLAlchemy session, turn Postgres's refusals into 404 and 409 answers, and put a whole router behind a login and an admin role. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Running the kitchens",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Bhavna</strong> runs DabbaDrop's kitchens. Every week something changes: Dadar Kitchen's Mutton Biryani is off because the supplier let them down, Andheri Kitchen's Paneer Butter Masala goes up by ₹10, a new dish joins a menu. Today she sends Kunal a WhatsApp message and he edits the shared sheet. For launch week a fourth kitchen opens in Powai, with its whole menu at once.</p>\n<p>When Kunal added Thane Kitchen in September, his script stopped after the third of eight dishes: the kitchen was there with half a menu, and for an afternoon members in Thane could order only rice and dal. A kitchen must appear <strong>with its whole menu or not at all</strong>.</p>\n<p>The API so far has accounts and roles (chapters 3 and 4) but nothing for an admin to do. This chapter adds the admin routes, and only Bhavna's account may use them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "kitchens/service.py: a kitchen with its menu, all or nothing",
+          "interview": false,
+          "body": [
+            "Write create_kitchen(db, data) in app/modules/kitchens/service.py. data is a KitchenIn (name, area, dishes: a list of DishIn with name, category, price, available). In one transaction: add a Kitchen with the name and area trimmed and flush it so it has its id; add a Dish for every one of data.dishes, name trimmed, with the kitchen's id; commit once; return {\"id\", \"name\", \"area\", \"dishes\": how many dishes}.",
+            "If the flush or the commit fails with an IntegrityError (a taken kitchen name is refused at the flush, a dish listed twice at the commit), roll back, then raise conflict(\"kitchen_exists\", ...) for a unique violation on kitchens_name_key, conflict(\"dish_exists\", ...) for one on dishes_kitchen_name (a dish listed twice), and anything else on unchanged. Nothing may be left behind: not the kitchen, not a dish.",
+            "The Check creates Powai Kitchen with 3 dishes (id 4, its dishes in order, available), then a second Powai Kitchen (409 kitchen_exists) and Bandra Kitchen with Poha listed twice (409 dish_exists, and no Bandra Kitchen and none of its dishes in the database)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "menus/service.py: add, change and delete a dish",
+          "interview": false,
+          "body": [
+            "Write three functions in app/modules/menus/service.py. add_dish(db, kitchen_id, data) adds a Dish from a DishIn (name trimmed) to that kitchen and returns dish_out(dish) (given); no such kitchen is not_found(...) (404); a name the kitchen already lists fails the commit on dishes_kitchen_name: roll back and raise conflict(\"dish_exists\", ...).",
+            "update_dish(db, dish_id, changes) sets only the fields the request sent (changes.model_dump(exclude_unset=True)), commits and returns dish_out(dish); no such dish is a 404; a new name the kitchen already lists is a 409 dish_exists.",
+            "delete_dish(db, dish_id) deletes the dish and returns None; no such dish is a 404; a dish in an order makes the commit fail with a foreign key violation (order_items references it): roll back and raise conflict(\"dish_has_orders\", ...).",
+            "The Check adds Pav Bhaji to Andheri Kitchen, tries kitchen 99 and a second Pav Bhaji, changes dish 2's price and then its availability (the other fields kept), tries dish 999 and renaming dish 2 to Chole, deletes Pav Bhaji, and tries deleting Dal Tadka (dish 1, in Advait's order: 409, and it stays) and dish 999."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: admin/router.py, admins only",
+          "interview": true,
+          "body": [
+            "Write the admin router in app/modules/admin/router.py: an APIRouter with prefix \"/admin\" and the dependency require_role(\"admin\") for all its routes (dependencies=[...] on the router), and five routes, each with get_db's session: GET /admin/kitchens answers {\"kitchens\": list_kitchens(db)}; POST /admin/kitchens (a KitchenIn) 201 {\"kitchen\": create_kitchen(db, body)}; POST /admin/kitchens/{kitchen_id}/dishes (a DishIn) 201 {\"dish\": add_dish(...)}; PATCH /admin/dishes/{dish_id} (a DishPatch) {\"dish\": update_dish(...)}; DELETE /admin/dishes/{dish_id} 204 with no body.",
+            "The Check sends them signed out (401), as Tara (403, and her POST creates nothing) and as Bhavna: the list, a new kitchen, a dish for it, a new price, the delete (204, no body), deleting Dal Tadka (409) and changing dish 999 (404).",
+            "Kunal will ask: Tara's request to /admin/kitchens is refused with 403, not 401. What is the difference, and why does the role check sit on the router rather than in each service?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Router, schema, service: where each part of a route lives in this project.",
+        "A transaction over many rows: one session, flush for ids, one commit, and where each refusal surfaces.",
+        "Finding, changing and deleting with the session: db.get, setting only the fields sent, db.delete.",
+        "From a database error to an answer: a unique violation becomes a 409, a foreign key violation too, \"no such row\" a 404.",
+        "Guarding a router: dependencies=[...] on the APIRouter, once for every route."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/sessions-and-roles",
+          "text": "4. Sessions and roles"
+        },
+        {
+          "href": "/learn/dabba-api/admin-delivery-slots",
+          "text": "6. Admin: delivery slots"
+        }
+      ],
+      "metaDescription": "Learn to write the services behind DabbaDrop's admin routes: open a kitchen with its whole menu in one transaction, add, change and delete dishes with a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/admin-kitchens-and-menus",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "admin-delivery-slots",
+      "partNumber": 3,
+      "partTitle": "Running the kitchens",
+      "title": "Admin: delivery slots",
+      "eyebrow": "Ordering backend project · Chapter 6 of 12",
+      "lead": "By the end of this chapter you can let Bhavna plan delivery slots safely: check a slot's times and capacity and name everything wrong with it at once, find a clash with the one condition that catches every overlap, see why a unique constraint cannot, and close a slot with several changes in one transaction. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let Bhavna plan delivery slots safely: check a slot's times and capacity and name everything wrong with it at once, find a clash with the one condition that catches every overlap, see why a unique constraint cannot, and close a slot with several changes in one transaction. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Running the kitchens",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>A delivery slot is what DabbaDrop sells: half an hour in which the riders of one zone carry at most so many dabbas. Bhavna plans them, and in the sheet she plans them by hand. Two things went wrong in October. A Goregaon slot from 12:45 to 1:15 pm was typed on top of the 12:30 and 1:00 pm slots, so the same two riders were promised to three slots at once. And a row for Thane said 300 dabbas instead of 30, so the sheet kept taking orders for a slot that one scooter serves.</p>\n<p>The seed has 90 slots for launch week, made by chapter 2's setup. From now on Bhavna adds and closes slots through the API, and the rules the sheet never had are yours to write: a slot is a sensible half hour or so, on one Mumbai day, for a sensible number of dabbas; it never overlaps another open slot of its zone; and a slot that members have paid for is not closed with one click.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "rules.py: everything wrong with a slot",
+          "interview": false,
+          "body": [
+            "Write slot_problems(starts_at, ends_at, capacity) in app/modules/slots/rules.py. It returns a list of these messages, exactly, in this order; an empty list means the slot is fine.",
+            "If either time has no tzinfo, return only [\"starts_at and ends_at need their offset, like +05:30\"]. Otherwise: \"ends_at must be after starts_at\" when ends_at is not after starts_at, or else \"a slot lasts at most 60 minutes\" when it is longer than LONGEST_MINUTES (60, exactly 60 is fine); \"starts_at must be on a quarter hour (:00, :15, :30 or :45)\" when its minute is not a multiple of 15 or it has seconds, and the same message for ends_at with \"ends_at\"; \"a slot starts and ends on the same day in Mumbai\" when mumbai_day (given) of the two differs; \"capacity must be from 1 to 200\" when capacity is outside 1 to MAX_CAPACITY (200).",
+            "The Check calls it on good slots, on each problem alone, on four problems at once, on 23:45 to 00:15 Mumbai time, on 05:15 to 05:45 Mumbai time given in UTC (fine), and on times with no offset."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: service.py, a slot in a free half hour",
+          "interview": true,
+          "body": [
+            "Write create_slot(db, data) in app/modules/slots/service.py. data is a SlotIn (zone_id, starts_at, ends_at, capacity). In this order: no such zone is not_found(...) (404); when slot_problems finds any, raise unprocessable(\"bad_slot\", problems[0], problems) (422, the first problem as the message, all of them as details); an open slot of the same zone that overlaps is conflict(\"slot_overlap\", ...) (409): two slots overlap when each starts before the other ends, so one that ends at 13:00 and one that starts at 13:00 do not, and closed slots do not count. Then add the Slot, commit, and return slot_out(slot) (given). A closed slot at the very same start still breaks the unique slots_zone_starts at the commit: roll back and raise conflict(\"slot_overlap\", ...).",
+            "The Check makes Goregaon's 13:30 to 14:00 (slot 91, open), tries zone 999, a 90-minute slot for 0 dabbas (422 with both problems), 12:45 to 13:15 and 11:45 to 12:15 (409 each), makes 14:00 to 14:30 right after it and a Malad slot at 12:30, closes slot 18 and makes 13:15 to 13:30 over it, and tries 13:00, slot 18's own start (409).",
+            "Kunal will ask: why is \"each starts before the other ends\" enough to find every overlap, and why can't a unique constraint catch an overlap the way it catches a twin?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "service.py: close a slot",
+          "interview": false,
+          "body": [
+            "Write close_slot(db, slot_id) in app/modules/slots/service.py. No such slot is a 404. A slot with a confirmed order cannot close: raise conflict(\"slot_has_orders\", ...) (409) and change nothing. Otherwise set its status to \"closed\", delete its slot_holds, set its pending orders to \"cancelled\", commit, and return slot_out(slot). Closing a closed slot again answers the same.",
+            "The Check gives slot 20 a hold and a pending order, closes it twice, tries slot 999 and slot 31 (Advait has paid: 409, still open), then sends POST /admin/slots as Bhavna (201, then an overlap 409, then times with no offset 422), POST /admin/slots/31/close (409) and /admin/slots/21/close (200), and /admin/slots/22/close as Tara (403)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Moments from a request: aware and naive datetimes, why Python refuses to compare them, and why .date() of a UTC moment can be yesterday in Mumbai.",
+        "Every problem at once: a list of problems, and a 422 whose details carries all of them.",
+        "Overlap as a query: chapter 2's rule, \"each starts before the other ends\", as a where.",
+        "What a unique constraint can and cannot see: equal keys, not overlapping ranges.",
+        "Statements for many rows: SQLAlchemy's update() and delete() run through the session, in the same transaction as the object changes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/admin-kitchens-and-menus",
+          "text": "5. Admin: kitchens and menus"
+        },
+        {
+          "href": "/learn/dabba-api/browsing-menus-and-slots",
+          "text": "7. Browsing menus and slots"
+        }
+      ],
+      "metaDescription": "Learn to let Bhavna plan delivery slots safely: check a slot's times and capacity and name everything wrong with it at once, find a clash with the one…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/admin-delivery-slots",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "browsing-menus-and-slots",
+      "partNumber": 4,
+      "partTitle": "Taking orders",
+      "title": "Browsing menus and slots",
+      "eyebrow": "Ordering backend project · Chapter 7 of 12",
+      "lead": "By the end of this chapter you can write the public side of DabbaDrop's API: return one page of results with the total, filter a list with conditions built from a request, search names word by word with ILIKE, order a page so that no row is lost between pages, and count the places left in each slot with a subquery per row. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the public side of DabbaDrop's API: return one page of results with the total, filter a list with conditions built from a request, search names word by word with ILIKE, order a page so that no row is lost between pages, and count the places left in each slot with a subquery per row. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Taking orders",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Members order on their phones. Before they can, they need two lists. The menu: 29 dishes members can order today across three kitchens, and Farah wants a hundred by the new year, shown 10 at a time with a category filter (veg, Jain, non-veg) and a search box. And the slots: a member in Goregaon picks Monday and sees 12:00, 12:30 and 1:00 pm, each with the <strong>places left</strong>. On 19 October the sheet said nothing of the kind, and 52 people ordered for a 12:30 slot with 40 places.</p>\n<p>Everything so far was for Bhavna. These routes are for everyone, signed in or not: <code>GET /dishes</code>, <code>GET /zones</code> and <code>GET /zones/{zone_id}/slots</code>. The router is given; the queries behind it are yours.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pagination.py: pages of results",
+          "interview": false,
+          "body": [
+            "Write two functions in app/lib/pagination.py. page_of(page=1, limit=10) returns the given Page(page, limit, offset): limit cut to MAX_LIMIT (50), offset the rows of the pages before (page_of(3, 20) is Page(page=3, limit=20, offset=40)). A page below 1 raises bad_request(\"page starts at 1\"), a limit below 1 bad_request(\"limit must be at least 1\"), both 400.",
+            "page_result(items, total, page) returns {\"items\": items, \"page\": page.page, \"limit\": page.limit, \"total\": total, \"pages\": the number of pages of page.limit rows that hold total rows, rounded up, 0 when total is 0}.",
+            "The Check calls page_of with no arguments, (3, 20), (2, 500), (1, 50) and four bad pairs, page_result with totals of 31, 30, 0 and 1, then sends GET /dishes?page=0 (400) and GET /dishes?limit=500 (limit 50)."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: browse/service.py, find dishes",
+          "interview": true,
+          "body": [
+            "Write list_dishes(db, page, kitchen_id=None, category=None, q=None) in app/modules/browse/service.py. It finds the available dishes and, when given, only that kitchen's, only that category, and only those whose name has every word of q in it, in any case (\"DAL tadka\" finds both Dal Tadka, not Jain Dal; extra spaces in q do not matter; % and _ in q are plain characters, so q=\"%\" finds no dish). Sort by name, then id; take page.limit rows from page.offset. Each item is {\"id\", \"kitchen_id\", \"kitchen\" (the kitchen's name), \"name\", \"category\", \"price\"}. Return page_result(items, total, page), where total counts every match, not only this page.",
+            "The Check compares page 1 and page 3 with the 29 available dishes (Mutton Biryani is not), then filters by category jain, by q \"dal\", \"DAL tadka\" and \"  tadka  dal \", by kitchen 3 with q \"dal\", by kitchen 2 with category non-veg, and by q \"pizza\" (none); then sends GET /dishes?category=jain.",
+            "Kunal will ask: why does the page need its own count query, and why sort by id after name?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "browse/service.py: the places left in a zone's slots",
+          "interview": false,
+          "body": [
+            "Write list_slots(db, zone_id, day) in app/modules/browse/service.py. No such zone is not_found(...) (404). Find the zone's slots that start on that day in Mumbai (from 00:00 Mumbai time that day to 00:00 the next), sorted by starts_at, each as {\"id\", \"starts_at\", \"ends_at\", \"capacity\", \"status\", \"places_left\"}. places_left is capacity minus the slot's live holds (expires_at after now) minus its pending or confirmed orders; a closed slot has 0. Return {\"zone\": {\"id\", \"name\"}, \"day\": day.isoformat(), \"slots\": [...]}.",
+            "The Check gives slot 17 a live hold, an expired hold, a pending and a cancelled order, closes slot 18 and adds a slot at 00:00 on 3 Nov, then wants Goregaon's 2 Nov to be slots 16, 17, 18 with [40, 38, 0] places left, 3 Nov to start with the midnight slot, Malad's 12:00 to have 39 (Advait's paid order), zone 99 to be a 404, and GET /zones/2/slots?day=2026-11-02 to answer 200."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Pagination: limit and offset in SQL, the total that \"page 2 of 3\" needs, and pages rounded up.",
+        "Query parameters in FastAPI: typed function parameters, and the 400 when a value is not a number.",
+        "Optional filters: a list of conditions, and a where that takes them all.",
+        "ILIKE, word by word: a case-insensitive match for each word typed.",
+        "A full order: why a page sorted by a name that two dishes share loses rows.",
+        "A count per row: a correlated scalar subquery, and Mumbai's day as two moments."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/admin-delivery-slots",
+          "text": "6. Admin: delivery slots"
+        },
+        {
+          "href": "/learn/dabba-api/slot-holds",
+          "text": "8. Slot holds"
+        }
+      ],
+      "metaDescription": "Learn to write the public side of DabbaDrop's API: return one page of results with the total, filter a list with conditions built from a request, search…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/browsing-menus-and-slots",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "slot-holds",
+      "partNumber": 4,
+      "partTitle": "Taking orders",
+      "title": "Slot holds",
+      "eyebrow": "Ordering backend project · Chapter 8 of 12",
+      "lead": "By the end of this chapter you can keep a place in a delivery slot for a member inside one transaction; watch two transactions race for the last place and overfill the slot; and stop it with a row lock, SELECT ... FOR UPDATE, so the second transaction waits, counts again and gets a clean 409 slot_full. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a place in a delivery slot for a member inside one transaction; watch two transactions race for the last place and overfill the slot; and stop it with a row lock, SELECT ... FOR UPDATE, so the second transaction waits, counts again and gets a clean 409 slot_full. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Taking orders",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>This is the chapter DabbaDrop's backend exists for. On Monday 19 October the sheet took 52 orders for the 12:30 Goregaon slot, whose two riders carry 40 dabbas. Twelve lunches reached people after 2:15 pm, cold, and Rafiq refunded all twelve. For launch week Farah has one rule: a slot never takes more dabbas than its riders can carry.</p>\n<p>Ordering works like a cinema seat. A member taps the 12:30 slot, and a place is <strong>held</strong> for them for 10 minutes while they choose dishes and pay; nobody else can take it. Chapter 7 already counts live holds in the places left. What is missing is the code that makes a hold, and it has three ways to go wrong:</p>\n<ul><li>It counts holds that <strong>expired</strong> long ago and says full when it is not.</li><li>Tara taps twice and holds <strong>two</strong> places.</li><li>Tara and Advait tap the last place in the same second, both see one place left, and both get it: <strong>41 dabbas for 40 places</strong>.</li></ul>\n<p>At a cinema, a unique index on (show, seat) stops two people holding seat E7: the second insert of the same key fails. A dabba has no seat number: the rule is \"at most 40 rows\", and no unique constraint can count. The unique <code>slot_holds_slot_user</code> on (slot_id, user_id) only stops one member holding the same slot twice.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "holds/service.py: keep a place in a slot",
+          "interview": false,
+          "body": [
+            "Write hold_slot(db, user_id, slot_id) in app/modules/holds/service.py. It keeps a place in a delivery slot for this member for settings.hold_minutes (10) minutes, in one transaction, in this order: no such slot is not_found(...) (404); a slot whose status is not open is conflict(\"slot_closed\", ...) (409); then delete this slot's holds that are this member's own (a new hold replaces the old one) or that have expired (expires_at at or before now); then count what is taken, the slot's holds left plus its orders whose status is pending or confirmed, and raise conflict(\"slot_full\", ...) (409) when that is at least the capacity; then add a SlotHold with expires_at = datetime.now(MUMBAI) plus 10 minutes, and commit. On any error, roll back and raise it on.",
+            "Return {\"slot_id\", \"expires_at\" (the datetime you stored), \"places_left\": capacity minus taken minus 1}.",
+            "The Check holds slot 17 for Tara (39 left), holds it again (still one hold, 39 left), tries slot 999 and the closed slot 18, fills slot 19 (2 places) with a hold and a pending order (409 slot_full, and no hold for Tara), cancels the order (now Tara gets the last place, 0 left), holds slot 20 whose only hold expired (the expired one is gone), then sends POST /holds as Tara (201 with { hold })."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: holds/service.py, the last place, once",
+          "interview": true,
+          "body": [
+            "When two members hold the last place of a slot at the same moment, both can count one place left and both insert: no unique constraint can say \"at most 40 rows\". Make hold_slot lock the slot's row before it counts: select it with .with_for_update() (SELECT ... FOR UPDATE). A second transaction that locks the same row waits until the first commits or rolls back, then counts again and sees the first one's hold, so it raises conflict(\"slot_full\", ...).",
+            "The Check makes slot 22 one place and opens a transaction of its own that locks slot 22's row and inserts Advait's hold, keeping it open while your hold_slot runs for Tara; then it commits. Your call must wait and then raise the AppError 409 slot_full, and slot 22 must have one hold, Advait's. Then Tara and Advait hold slot 23 (one place) at the same moment: exactly one gets it, the other gets the 409. Then POST /holds as Bhavna for a slot Tara holds the only place of must answer 409 with the code slot_full.",
+            "Kunal will ask: Tara's call waited at the select until Advait's transaction ended. What was it waiting for, and why did it say slot_full afterwards instead of taking the place?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "holds/service.py: let go of my place",
+          "interview": false,
+          "body": [
+            "Write release_holds(db, user_id, slot_id) in app/modules/holds/service.py. It deletes this member's hold on that slot, and nobody else's, commits, and returns how many holds it deleted as an int (1, or 0 when there was none).",
+            "The Check gives Tara holds on slots 25 and 26 and Advait one on slot 25: release_holds(db, 2, 25) must return 1 and leave Advait's hold and Tara's hold on slot 26; a second call returns 0. Then DELETE /holds/26 as Tara must answer 200 with {\"released\": 1}."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A hold: a row that keeps a place for one member until expires_at.",
+        "One transaction, rolled back on any error: the session's transaction, and why except: rollback; raise.",
+        "What a transaction sees: Postgres's read committed, and why a count cannot see a hold that is not committed.",
+        "The race, for real: two transactions overfilling a one-place slot, step by step.",
+        "Row locks: SELECT ... FOR UPDATE with SQLAlchemy's .with_for_update(), who waits, and when the lock is released.",
+        "returning: getting back the rows a delete or an update changed."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/browsing-menus-and-slots",
+          "text": "7. Browsing menus and slots"
+        },
+        {
+          "href": "/learn/dabba-api/orders-and-payments",
+          "text": "9. Orders and the payment webhook"
+        }
+      ],
+      "metaDescription": "Learn to keep a place in a delivery slot for a member inside one transaction; watch two transactions race for the last place and overfill the slot; and stop…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/slot-holds",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "orders-and-payments",
+      "partNumber": 4,
+      "partTitle": "Taking orders",
+      "title": "Orders and the payment webhook",
+      "eyebrow": "Ordering backend project · Chapter 9 of 12",
+      "lead": "By the end of this chapter you can turn a member's held place into a pending order at the menu's prices, check that a webhook really comes from the payment provider (an HMAC signature over the exact bytes, compared in constant time), and act on a payment exactly once, however many times the provider sends it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a member's held place into a pending order at the menu's prices, check that a webhook really comes from the payment provider (an HMAC signature over the exact bytes, compared in constant time), and act on a payment exactly once, however many times the provider sends it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Taking orders",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tara holds a place in the 12:30 Goregaon slot. Now she orders two Dal Tadka and four Roti: ₹340 of food and ₹30 for delivery, ₹370 in all. Advait orders the same for the same slot and pays ₹340, because his November subscription makes delivery free. DabbaDrop does not take card numbers itself. The app sends Tara to the payment provider's page; she pays there; and a few seconds later the provider's server calls DabbaDrop's server to say so. That call is a <strong>webhook</strong>: <code>POST /webhooks/payments</code>, from the provider, with no cookie and no logged-in member.</p>\n<p>Two things go wrong with webhooks everywhere, and Rafiq has seen both on the sheet:</p>\n<ul><li><strong>Anyone can call the URL.</strong> A script that posts <code>{\"type\": \"payment.captured\", \"data\": {\"order_id\": 2, ...}}</code> would get a free lunch if DabbaDrop believed it.</li><li><strong>Providers send the same event more than once.</strong> When a delivery times out on their side, they send it again; sometimes two copies arrive together. Count a payment twice and Rafiq's books are wrong; act on it twice and the kitchen is told twice. Farah wants every order paid right.</li></ul>\n<p>The code so far keeps a place for ten minutes and nothing more: a hold has no dishes, no price and no payment.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "orders/service.py: turn a hold into an order",
+          "interview": false,
+          "body": [
+            "Write create_order(db, user_id, data) in app/modules/orders/service.py. data is an OrderIn (slot_id, items: a list of {dish_id, quantity}, each dish once). In one transaction: find the member's live hold on the slot (expires_at after now), locked with .with_for_update() so a double tap cannot turn one hold into two orders, or raise conflict(\"no_hold\", ...) (409); find the slot and its zone's kitchen_id; find the dishes asked for that are that kitchen's and available, and raise unprocessable(\"bad_dishes\", ...) (422) when any is missing; amount is each dish's price times its quantity, summed; delivery_fee is 0 when the member has a Subscription with starts_on &lt;= the slot's day in Mumbai (mumbai_day) &lt;= ends_on, else settings.delivery_fee (30). Add the Order (status pending) and flush, add an OrderItem per item with the dish's price, delete the hold, commit. On any error, roll back and raise it on.",
+            "Return order_out(order, items) (given) with items in the order asked, each {\"dish_id\", \"name\", \"quantity\", \"price\"}.",
+            "The Check orders without a hold (409), then 2 Dal Tadka and 4 Roti for Tara on slot 17 (340 and 30 delivery, total 370, the hold gone), Chole for Advait on Mon 2 Nov (delivery 0: he subscribes) and on 30 Nov (30: his plan ends on 27 Nov), tries an expired hold (409), Dadar Kitchen's Misal Pav for Goregaon and a dish that is not available (422 each, and Tara's hold stays), then sends POST /holds and POST /orders as Tara (201) and GET /orders/me (200)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "signature.py: is this webhook really from the provider?",
+          "interview": false,
+          "body": [
+            "Write two functions in app/modules/payments/signature.py. sign_body(body, secret) returns \"sha256=\" followed by the hex of the HMAC-SHA256 of the body's exact bytes, with the secret (as bytes) as the key. verify_signature(body, header, secret) returns True when header is exactly sign_body(body, secret), compared with hmac.compare_digest, and False for anything else, never raising: a header that is None, empty or does not start with \"sha256=\".",
+            "The Check compares your signature with its own, checks that verify_signature uses hmac.compare_digest, tries another secret, a body changed after it was signed, no header, the hex without sha256= and an empty header, then sends POST /webhooks/payments with no signature (401, code bad_signature)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: payments/service.py, act on a payment once",
+          "interview": true,
+          "body": [
+            "Write handle_payment_event(db, event) in app/modules/payments/service.py. event is a PaymentEvent (id, type \"payment.captured\" or \"payment.failed\", data: order_id, payment_id, amount). Lock the order (db.get(Order, id, with_for_update=True)); no such order is not_found(...) (404). A capture whose amount is not the order's total (amount + delivery_fee) is unprocessable(\"wrong_amount\", ...) (422), with nothing stored. Store the event in payments with insert(Payment).values(order_id, event_id, provider_payment_id, amount, status \"captured\" or \"failed\", payload event.model_dump()).on_conflict_do_nothing(index_elements=[\"event_id\"]).returning(Payment.id); when no row comes back, the event was stored before: roll back and return {\"duplicate\": True, \"order_id\", \"status\": the order's status}. Otherwise a capture sets the order confirmed with confirmed_at now in Mumbai, a failure sets a pending order cancelled; commit and return {\"duplicate\": False, \"order_id\", \"status\": the new status}. On any error, roll back and raise it on.",
+            "The Check tries order 999 (404) and a capture of 300 for a 310 order (422, nothing stored), captures it (confirmed, one payments row), sends the same event again (duplicate true, still one row), fails another order (cancelled), delivers one event twice at once with another transaction holding the first copy open (the second must come back duplicate true, never an error), then sends a signed POST /webhooks/payments twice (200, then duplicate true).",
+            "Kunal will ask: the provider sent the same event twice because our first answer timed out. What would happen without the unique event_id, and why is 200 the right answer for the second delivery?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "An order from a hold: one transaction that checks the menu, prices the dishes, stores the order and its items, and deletes the hold.",
+        "Webhooks: how a payment provider tells your server about a payment.",
+        "HMAC signatures: proof that a body came from someone who knows the secret, and why the bytes must be exact.",
+        "Constant-time comparison with hmac.compare_digest.",
+        "Idempotency: one event, one effect, from a unique event id and insert ... on conflict do nothing.",
+        "Locking the order while an event changes it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/slot-holds",
+          "text": "8. Slot holds"
+        },
+        {
+          "href": "/learn/dabba-api/validation-and-errors",
+          "text": "10. Validation and errors"
+        }
+      ],
+      "metaDescription": "Learn to turn a member's held place into a pending order at the menu's prices, check that a webhook really comes from the payment provider (an HMAC signature…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/orders-and-payments",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "validation-and-errors",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Validation and errors",
+      "eyebrow": "Ordering backend project · Chapter 10 of 12",
+      "lead": "By the end of this chapter you can report every problem in a request at once, send every error the API makes in one shape (with the right status for bad JSON, a broken database rule, a path that does not exist or a bug), keep a 500's real message in the server log instead of the client's screen, and write a strict Pydantic model that refuses a time without its offset or a capacity sent as text. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can report every problem in a request at once, send every error the API makes in one shape (with the right status for bad JSON, a broken database rule, a path that does not exist or a bug), keep a 500's real message in the server log instead of the client's screen, and write a strict Pydantic model that refuses a time without its offset or a capacity sent as text. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>DabbaDrop's app team is wiring the sign-up screen to <code>POST /auth/signup</code>. The design shows a red line under every field that is wrong. Today the API reports one problem at a time, so a new member fixes the email, presses Sign up, and only then learns the password is too short. The app also needs <strong>one error shape</strong>: it reads <code>error.code</code> and shows <code>error.message</code>, and any answer in another shape breaks the screen.</p>\n<p>Bhavna found worse while planning launch week. Here is what chapter 9's code does with what she, or a script with a bug, might send:</p>\n<pre><code>$ signup, three bad fields\n{\"error\":{\"code\":\"bad_request\",\"message\":\"body.email: value is not a valid email address: An email address must have an @-sign.\"}} [400]\n$ login, bad JSON\n{\"error\":{\"code\":\"bad_request\",\"message\":\"body.10: JSON decode error\"}} [400]\n$ slot capacity \"40\"\n{\"slot\":{\"id\":91,\"zone_id\":2,\"starts_at\":\"2026-11-03T13:30:00+05:30\",\"ends_at\":\"2026-11-03T14:00:00+05:30\",\"capacity\":40,\"status\":\"open\"}} [201]\n$ slot with \"notes\": \"extra rider\"\n{\"slot\":{\"id\":92,\"zone_id\":2,\"starts_at\":\"2026-11-03T15:00:00+05:30\",\"ends_at\":\"2026-11-03T15:30:00+05:30\",\"capacity\":40,\"status\":\"open\"}} [201]\n$ dishes category chinese\n{\"error\":{\"code\":\"bad_request\",\"message\":\"query.category: Input should be 'veg', 'jain' or 'non-veg'\"}} [400]\n$ delete health\n{\"error\":{\"code\":\"http_error\",\"message\":\"The request ended with 405\"}} [405]</code></pre>\n<p>Three problems, one reported, written for a developer and not for a screen. A capacity of <code>\"40\"</code>, text, was quietly turned into a number. A <code>notes</code> field Bhavna thought was saved was quietly thrown away. A slot with no offset (<code>\"2026-11-03 13:30\"</code>) did not get in, but only because chapter 6's rules caught it inside the service, after the request was read. None of this is a bug in a service: the input should have been refused at the door, every problem at once, in one shape.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "validation.py: every problem at once",
+          "interview": false,
+          "body": [
+            "Write validation_details(errors) in app/core/validation.py. errors is FastAPI's list of problems (exc.errors() of a RequestValidationError), each a dict with \"loc\", a tuple such as (\"body\", \"items\", 0, \"quantity\"), and \"msg\". Return one dict per error, in order: {\"in\": loc[0], \"path\": the rest of loc joined with \".\" with every part as text (\"items.0.quantity\"; \"\" when there is no rest), \"message\": msg without the VALUE_ERROR prefix (\"Value error, \") that Pydantic puts before an error our own validators raise}.",
+            "The Check turns five errors into details (a missing email, a quantity in a list, a validator's message, a query parameter, a missing body), then runs it on a tiny app of its own: a signup with three bad fields must give the three problems in body email, name and password."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: errors.py, one error shape",
+          "interview": true,
+          "body": [
+            "Write two functions in app/core/errors.py; error_body (given) builds {\"error\": {\"code\", \"message\"}} with \"details\" when given. to_error_response(exc) returns (status, body) for any error a request can end with: an AppError gives its status, code, message and details; a RequestValidationError gives 400 bad_json \"The request body is not valid JSON\" when any of its errors has the type json_invalid, else 422 validation_failed \"The request is not valid\" with details from validation_details (Task 1); an IntegrityError gives 409 conflict \"That already exists\" for a unique violation and 409 conflict \"Something it refers to does not exist, or still uses it\" for a foreign key violation (read pg_code); anything else gives 500 internal \"Something went wrong on our side\", never the error's own message.",
+            "route_error(method, path, status) is for a request no route matched: 404 not_found \"There is no GET /nowhere\", 405 method_not_allowed \"/health does not take DELETE\", and for any other status http_error \"The request ended with &lt;status&gt;\". install_error_handlers (given) sends every error through the two.",
+            "The Check calls to_error_response on two AppErrors, two RequestValidationErrors, a unique and a foreign key IntegrityError from real inserts and a RuntimeError, calls route_error for a 404 and a 405, then sends a bad signup (422 with three details), a body that is not JSON (400), GET /nowhere (404), DELETE /health (405) and GET /dishes?limit=abc (422, in the query).",
+            "Kunal will ask: why does a 500 say only \"Something went wrong on our side\", and where does the real error go?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "slots/schemas.py: a strict slot",
+          "interview": false,
+          "body": [
+            "Make SlotIn in app/modules/slots/schemas.py strict: model_config = ConfigDict(extra=\"forbid\") so a field it does not know is refused; zone_id a StrictInt more than 0; starts_at and ends_at AwareDatetime, so a time without its offset is refused; capacity a StrictInt from 1 to 200.",
+            "The Check validates a good slot, then wants each of these refused, with the problem on the right field: starts_at or ends_at with no offset, capacity \"40\", 40.5, 0 and 201, zone_id \"2\" and 0, and an extra field notes. Then a route of its own taking SlotIn must answer 422 for starts_at \"2026-11-02 13:30\"."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "FastAPI's validation errors: every problem, each with its loc and msg.",
+        "Details for a client: where (in, path) and what (message), for every problem.",
+        "Exception handlers: how an error raised anywhere reaches one function that answers it.",
+        "One error shape for our errors, bad JSON, Postgres's rules, paths that do not exist, and our bugs.",
+        "Never leaking a 500: the traceback goes to the log, a fixed sentence to the client.",
+        "Strict models: StrictInt, AwareDatetime, ranges, and extra=\"forbid\"."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/orders-and-payments",
+          "text": "9. Orders and the payment webhook"
+        },
+        {
+          "href": "/learn/dabba-api/writing-tests",
+          "text": "11. Writing tests"
+        }
+      ],
+      "metaDescription": "Learn to report every problem in a request at once, send every error the API makes in one shape (with the right status for bad JSON, a broken database rule…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/validation-and-errors",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "writing-tests",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Writing tests",
+      "eyebrow": "Ordering backend project · Chapter 11 of 12",
+      "lead": "By the end of this chapter you can write pytest tests that call DabbaDrop's whole API through FastAPI's TestClient, use the fixtures that give every run a database of its own, test a race between two members and a signed webhook, and tell a test that protects the code from one that only passes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write pytest tests that call DabbaDrop's whole API through FastAPI's TestClient, use the fixtures that give every run a database of its own, test a race between two members and a signed webhook, and tell a test that protects the code from one that only passes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>DabbaDrop's backend now does everything launch week needs: accounts, admin routes, browsing, holds, orders and payments. It will keep changing: Bhavna wants a dinner slot, Rafiq wants refunds through the API, Farah wants a second payment provider. Every change can break something that works today, and the three things that must never break are the ones that cost money or trust:</p>\n<ul><li><strong>login</strong>: a wrong password must never get a session;</li><li><strong>holds</strong>: two members must never take the last place of a slot;</li><li><strong>payments</strong>: an unsigned webhook must never confirm an order, and the same event delivered twice must confirm it once.</li></ul>\n<p>Until now the Check has tested your code. A Check is not there when Kunal changes <code>hold_slot</code> on a Friday evening. Tests in the repository are: they run on every change, in under a second, on every developer's machine, and they say what broke before twelve cold lunches do. In this chapter you write them.</p>\n<p>The catch is that a test can pass and protect nothing. A test with no assertion passes. A test that checks the status but not the cookie passes on a login that hands out a cookie any script on the page can read. So this chapter's Check grades your tests the hard way: it runs them on our code, where they must pass, and on broken copies of our code, where they must fail.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_auth.py: test the login",
+          "interview": false,
+          "body": [
+            "In tests/test_auth.py, write tests (functions named test_...) for POST /auth/login with Tara (the people fixture's \"tara\"). With her email and password: assert the status is 200, and that the set-cookie header starts with dabba_session= and contains HttpOnly in any case. With her email and a wrong password: assert the status is 401 and that there is no set-cookie header.",
+            "Use the fixtures tests/conftest.py gives by naming them as parameters (client, people). Run pytest in the terminal.",
+            "The Check runs your file on our code, where every test must pass, and on two broken copies of the project, where at least one test must fail: one whose login takes any password, and one whose session cookie is not HttpOnly."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_holds.py: test the race for the last place",
+          "interview": false,
+          "body": [
+            "In tests/test_holds.py, write a test where Tara and Advait hold the last place of a slot at the same moment: make slot seeded[\"slot\"] (17) one place with the sql fixture (update slots set capacity = 1), log both in with login_as, send both POST /holds ({\"slot_id\": 17}) together in two threads and wait for both answers, then assert that the two statuses, sorted, are [201, 409], that the 409's json()[\"error\"][\"code\"] is \"slot_full\", and that slot_holds has exactly one row for the slot.",
+            "The Check runs your file on our code, where it must pass, and on two broken copies of hold_slot, where it must fail: one that never says the slot is full (both get 201), and one that answers the second member with a 500."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: test_payments.py, test the webhook",
+          "interview": true,
+          "body": [
+            "In tests/test_payments.py, the given order fixture holds slot 17 for Tara and orders two Dal Tadka (a pending order, a dict with \"id\" and \"total\"), and captured(event_id, order) makes a payment.captured event for it. Write two tests. First: post captured(\"evt_unsigned\", order) to /webhooks/payments with client.post(..., json=...), with no signature; assert the status is 401, and that the order's status in the orders table (the sql fixture) is still pending. Second: send captured(\"evt_1\", order) with the webhook fixture, which signs it; assert 200, duplicate False and status confirmed; send the same event again; assert 200 and duplicate True.",
+            "The Check runs your file on our code, where it must pass, and on two broken copies, where it must fail: a signature check that lets every body in, and a payment handler that acts on the same event a second time.",
+            "Kunal will ask: a test passes on your code. How do you know it would fail if the code were wrong?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "pytest: test functions, plain assert, and what a failure tells you.",
+        "Fixtures: how a test asks for what it needs by naming it as a parameter.",
+        "TestClient: calling the app with no server and no port; the status, the headers and the JSON.",
+        "A database per run: why tests never share rows, and what tests/conftest.py does.",
+        "Testing a race: two requests at once from two threads, and an assertion that does not care who wins.",
+        "Testing a webhook: a signed body, an unsigned one, and the same event twice.",
+        "Mutation testing: breaking the code on purpose to see whether a test notices."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/validation-and-errors",
+          "text": "10. Validation and errors"
+        },
+        {
+          "href": "/learn/dabba-api/hardening-and-take-home",
+          "text": "12. Hardening and the take-home"
+        }
+      ],
+      "metaDescription": "Learn to write pytest tests that call DabbaDrop's whole API through FastAPI's TestClient, use the fixtures that give every run a database of its own, test a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/writing-tests",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "hardening-and-take-home",
+      "partNumber": 5,
+      "partTitle": "Ready for production",
+      "title": "Hardening and the take-home",
+      "eyebrow": "Ordering backend project · Chapter 12 of 12",
+      "lead": "By the end of this chapter you can write what every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a JSON API sends, and one log line per request with an id a support message can quote. Then you take the whole codebase home, ready to push to GitHub. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write what every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a JSON API sends, and one log line per request with an id a support message can quote. Then you take the whole codebase home, ready to push to GitHub. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for production",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Launch week starts on Monday 2 November, and DabbaDrop's API goes public: the app calls it from every member's phone, and anyone on the internet can call it too. Three things are missing, and Kunal has a story for each.</p>\n<p><strong>Guessing passwords.</strong> Login checks a bcrypt hash, about 73 ms a try on the lab's machine. Nothing stops a script from trying Advait's email with a list of common passwords, all day. Here are six wrong tries in a row on chapter 11's code:</p>\n<pre><code>401\n401\n401\n401\n401\n401</code></pre>\n<p>Every one is answered, and the seventh would be too.</p>\n<p><strong>Headers.</strong> Chapter 11's <code>/health</code> answers with no security headers at all:</p>\n<pre><code>HTTP/1.1 200 OK\ndate: Sat, 24 Oct 2026 03:44:33 GMT\ncontent-length: 105\ncontent-type: application/json</code></pre>\n<p>A browser is left to guess what it may do with the answer: sniff its type, show it inside another site's frame, send the full address of the page that called it to the next site.</p>\n<p><strong>Logs.</strong> When Rafiq forwards a member's message (\"I paid and got an error at 12:14\"), nobody can find that request: uvicorn prints one access line per request with no id, no timing and no user. And when someone adds logging in a hurry, the first version logs the query string, with its tokens, or the body, with its passwords.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: rate_limit.py, a limit on login tries",
+          "interview": true,
+          "body": [
+            "In app/middleware/rate_limit.py, write RateLimiter.hit(key): it counts one hit for key and returns None when the hit may go through, or, once the key has used its limit hits, the whole seconds until the key's window ends, rounded up and at least 1. The window is fixed: the key's first hit starts it at self.clock(), and once window seconds have passed since then, the key starts again from zero. Keep (window start, count) for each key in self.hits, and never read the time except through self.clock.",
+            "Write limit_by_client(name): it returns a dependency check(request) that takes the RateLimiter at getattr(request.app.state, name), counts a hit for client_key(request) (given), and raises too_many_requests(wait) (429, with the header Retry-After) when hit returns a wait. Until it is written, POST /auth/login answers 500.",
+            "The Check drives a RateLimiter(5, 60) with a clock of its own: five hits go through, the sixth says 60, another key is not affected, 30.2 seconds in it says 30, half a second before the end it says 1, at 60 seconds a new window starts and counts to 5 again. Then five wrong logins answer 401, the sixth try answers 429 too_many_requests with Retry-After from 1 to 60 even with the right password, and a new app counts its own tries.",
+            "Kunal will ask: the limit lives in this process's memory. What happens with two servers, and what would you use instead?"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "security_headers.py: the headers every answer carries",
+          "interview": false,
+          "body": [
+            "In app/middleware/security_headers.py, make the middleware that security_headers(production) returns set these headers on every response: X-Content-Type-Options nosniff, X-Frame-Options DENY, Content-Security-Policy \"default-src 'none'; frame-ancestors 'none'\" (except on the paths in DOCS_PATHS), Referrer-Policy no-referrer, Cross-Origin-Resource-Policy same-origin, and, only when production is True, Strict-Transport-Security \"max-age=31536000; includeSubDomains\".",
+            "The Check reads the headers of GET /health, a 404 and a 401 from the real app (development: no HSTS) and of /docs (no CSP, but nosniff), then of a tiny app of its own with security_headers(production=True), which must also send HSTS."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "request_log.py: one log line per request",
+          "interview": false,
+          "body": [
+            "In app/middleware/request_log.py, make the middleware that request_log(write, clock) returns write one line of JSON per request with write(...), with exactly the keys id, method, path, status, ms and user_id. id is the request's X-Request-Id header when REQUEST_ID fully matches it (1 to 64 letters, digits, - or _), else uuid.uuid4().hex, and the response carries it back as X-Request-Id. path is request.url.path, never the query string. status is the response's status, or 500 when the route raised. ms is (clock() after minus clock() before) times 1000, rounded to 1 decimal place. user_id is request.state.user.id when a route's current_user set it, else None, read after the request has run. Write the line even when the request raised (try and finally), and never a body or a cookie.",
+            "The Check runs it on a tiny app of its own with a clock that moves 0.25 seconds: GET /menu?q=secret-word with X-Request-Id req-123 must write {\"id\": \"req-123\", \"method\": \"GET\", \"path\": \"/menu\", \"status\": 200, \"ms\": 250.0, \"user_id\": null} and answer with that id; a bad id and no id each get a new, different one; a login body's password and a session cookie's token never appear; Tara's request has user_id 2; a 401 and a route that raised are logged as 401 and 500."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Factories: a function that takes options and returns a dependency or a middleware, with state that lives as long as the app.",
+        "Rate limiting: fixed windows, 429 Too Many Requests and Retry-After, and an injected clock that makes it testable.",
+        "FastAPI middleware: call_next, the order they run in, and changing every response in one place.",
+        "Security headers: what each one tells the browser, and why Strict-Transport-Security is for production only.",
+        "Request logs: a request id, timing, try and finally, and what never goes in a log.",
+        "The take-home: DabbaDrop's reference codebase, run on your own machine."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-api/writing-tests",
+          "text": "11. Writing tests"
+        }
+      ],
+      "metaDescription": "Learn to write what every API needs before it faces the internet: a limit on login tries that answers 429 with Retry-After, the security headers a JSON API…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-api/hardening-and-take-home",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:36.640Z"
+}

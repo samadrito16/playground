@@ -1,0 +1,1045 @@
+{
+  "title": "Concurrency and races",
+  "description": "Fifteen race conditions from production, from the token refresh race and double charges to cache stampedes, duplicate webhooks and expired locks.",
+  "story": "Tapri's backend grew busy, and Kabir keeps handing you incidents that only happen when two things run at once. Each is a race interviews love to ask about.",
+  "summary": "15 chapters and 45 tasks in JavaScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Fifteen race conditions from production, from the token refresh race and double charges to cache stampedes, duplicate webhooks and expired locks. 15 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Make a race happen every time, on purpose",
+    "Fix it with the right tool: single flight, idempotency, atomic updates, leases",
+    "Explain the race clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Two requests at once",
+      "chapters": [
+        "token-refresh",
+        "double-charge",
+        "lost-update",
+        "check-then-act",
+        "cache-stampede",
+        "out-of-order",
+        "partial-writes"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Time",
+      "chapters": [
+        "debounce",
+        "interval-overlap",
+        "retry-storm",
+        "duplicate-webhook",
+        "job-taken-twice",
+        "fencing-token",
+        "event-order",
+        "read-your-writes"
+      ]
+    }
+  ],
+  "id": "races",
+  "source": "https://labs.chaicode.com/learn/races",
+  "chapterCount": 15,
+  "taskCount": 45,
+  "chapters": [
+    {
+      "slug": "token-refresh",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "The token refresh race",
+      "eyebrow": "Concurrency and races · Chapter 1 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a token refresh race from its symptoms, make it happen on purpose by starting requests together, fix it with one shared refresh, and pin it down with a test that fails on the race and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>TAP-811: Customers logged out every morning.</strong> Assigned to you by Kabir. Priority: high. Since: Monday's release.</p>\n<p>Anjali, in the support channel at 9:20 am: \"Forty-one messages since Monday, all the same: people open the app in the morning and land on the login screen. Priya in Koramangala logged in three times this week. Nobody changed their password. If they open it again later in the day, it is fine.\"</p>\n<p>The app's session log for Priya at 8:02 am, with the auth server's lines beside it:</p>\n<pre><code>08:02:14.310  auth     refresh-7Kq used, new pair issued\n08:02:14.312  auth     refresh-7Kq used again: reuse detected, session revoked\n08:02:14.315  session  session: refresh failed, logging out (refresh token reused, session revoked)\n08:02:14.316  session  session: refresh failed, logging out (refresh token reused, session revoked)</code></pre>\n<p>Kabir: \"Monday's release did two things. The home screen now loads the menu, your points and your recent orders at the same time. And the auth server started rotating refresh tokens: each one works once. Access tokens live 15 minutes, so the first open of the morning always starts with an expired one. Look at the times on those lines. Reproduce it, fix it, and make sure it never comes back. You are in <code>session.js</code>.\"</p>\n<h3>A pass that works once</h3><p>Rotation makes a refresh token a one-time pass: swap it and you get a new pair, and the old one is spent. If a spent one is ever used again, the server assumes it was stolen and revokes the whole session. That is the right thing for a server to do, and it is what logged Priya out.</p>\n<p>Here is the same idea with a gate that takes a one-time pass, and two riders who share one pass:</p>\n<pre><code>let pass = 'P1';\nconst gate = {\n  async enter(code) {\n    await new Promise((r) =&gt; setImmediate(r)); // the network\n    if (code !== pass) throw new Error(`pass ${code} already used`);\n    pass = `P${Number(code.slice(1)) + 1}`;\n    return pass;\n  },\n};\n\nlet myPass = 'P1';\nasync function goIn(who) {\n  console.log(`${who} shows ${myPass}`);\n  myPass = await gate.enter(myPass);\n  console.log(`${who} is in, next pass ${myPass}`);\n}\n\nconst results = await Promise.allSettled([goIn('Imran'), goIn('Sunita')]);\nconsole.log(results.map((r) =&gt; r.status));</code></pre>\n<pre><code>Imran shows P1\nSunita shows P1\nImran is in, next pass P2\n[ 'fulfilled', 'rejected' ]</code></pre>\n<h3>Between one await and the next</h3><p>Nothing here runs at the same instant: Node runs one thing at a time. The race is in the gap. Each <code>await</code> hands control back, and while Imran waits for the gate, Sunita reads <code>myPass</code>, which nobody has updated yet. Both are <strong>between one await and the next</strong>, holding the same old value.</p>\n<p>Run the two one after the other and the bug disappears:</p>\n<pre><code>Imran shows P1\nImran is in, next pass P2\nSunita shows P2\nSunita is in, next pass P3</code></pre>\n<p>That is why it never showed up on a laptop: one request at a time, or a token that never expired while you tested. It needs two things to line up: an expired token and requests that start together.</p>\n<h3>Making it happen on purpose</h3><p>To reproduce a race, you <strong>start the calls together</strong> (call them all, then wait with <code>Promise.allSettled</code>, which waits for every one whether it works or fails) against a <strong>stand-in</strong> that behaves like the real server. <code>auth-server.js</code> is one: it rotates, it detects reuse, and it answers on a later turn of the event loop, like a network.</p>\n<p>The check goes further: it <strong>holds an answer back</strong> to look inside the gap. <code>Promise.withResolvers()</code> gives a promise and the function that settles it; <code>setImmediate</code> lets everything waiting run:</p>\n<pre><code>const answer = Promise.withResolvers();\nconst kitchen = { ready: () =&gt; answer.promise };\nlet served = 0;\n\nasync function serve() {\n  await kitchen.ready();\n  served += 1;\n}\n\nconst both = Promise.all([serve(), serve()]);\nawait new Promise((r) =&gt; setImmediate(r));\nconsole.log('kitchen still cooking, served:', served);\nanswer.resolve();\nawait both;\nconsole.log('kitchen answered, served:', served);</code></pre>\n<pre><code>kitchen still cooking, served: 0\nkitchen answered, served: 2</code></pre>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> in vitest (<code>it</code> names a test, <code>expect</code> checks a value) makes the race happen before every release: expire the token, start several requests together, then check <strong>both sides</strong>: the server was asked to refresh exactly once, and every request still got its answer. A test that only counts refreshes passes code that skips the refresh and lets the other requests fail; a test that only checks answers misses the extra refreshes.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, log a customer out on purpose with <code>auth-server.js</code>, and run it with <code>node repro.js</code> in the case's folder. In <code>session.js</code>, make every request that needs a refresh share the one already on its way. In <code>session.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix. Then answer Kabir's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: log a customer out on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a stand-in server with createAuthServer() from auth-server.js, and a session with createSession(server) from session.js (the server holds the auth, api and tokens createSession needs). Call server.expireAccess(), then start three requests at the same time with session.request (any paths, say '/menu', '/points' and '/orders'), wait until all three have settled, whether they worked or not, and resolve to session.status.",
+            "The check runs your reproduce() twice: beside the original session.js it must resolve to 'logged-out' (the race logged the customer out), and beside a fixed session.js it must resolve to 'signed-in'. Requests made one after another never race, so start all three before waiting for any. No real waiting: the stand-in answers on the next turn of the event loop, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "session.js: one refresh, shared by every request",
+          "interview": false,
+          "body": [
+            "Fix createSession({ auth, api, tokens }) in session.js. When requests get a 401 while a refresh is already on its way, they must not start their own: they wait for that same refresh and then retry with the new access token. So three 401s at once make exactly one call to auth.refresh, and all three requests resolve to their body. When the new access token expires later, the next 401 starts a new refresh with the new refresh token: a finished refresh is never shared with the next expiry.",
+            "When the shared refresh fails, status becomes 'logged-out' and every request waiting for it logs session: refresh failed, logging out (&lt;the error's message&gt;) and rejects with an Error 'please log in again'. Keep that log line, the error messages and status as they are. The check uses its own stand-in, holds the refresh's answer back while it counts the refreshes, and lets the token expire three times."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "session.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, session.test.js, that would have caught this race before the release. The check runs your file three times: beside the original session.js, where at least one test must fail; beside the fixed session.js, where every test must pass; and beside a wrong fix where requests that find a refresh running skip it and retry at once with the old token, where at least one test must fail.",
+            "So use the stand-in from auth-server.js, expire the access token, start several requests at once, and check both sides: server.refreshCalls() holds one refresh token, every request resolved to its body, and session.status is 'signed-in'. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: log a customer out on purpose",
+        "session.js: one refresh, shared by every request",
+        "session.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/double-charge",
+          "text": "2. Double submit, double charge"
+        }
+      ],
+      "metaDescription": "The token refresh race: chapter 1 of Concurrency and races, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/races/token-refresh",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "double-charge",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "Double submit, double charge",
+      "eyebrow": "Concurrency and races · Chapter 2 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell why an idempotency check that looks only at finished work still lets duplicates through, make the double charge happen on purpose, fix it by remembering the key before the work starts, and guard it with a test that checks both sides.</p>\n<h3>The ticket</h3><p><strong>TAP-815: Charged twice for one order.</strong> Assigned to you by Kabir. Priority: high. Since: the rains started.</p>\n<p>Meera, in the founders' channel at 7:55 pm: \"A customer in Whitefield paid ₹130 twice for order 5120, two masala chai and two cutting chai. She says the Pay button did nothing, so she tapped it again. We refunded her, but this is the third one this week, all on bad network days. Don't we have something that stops this?\"</p>\n<p>The payments log for order 5120:</p>\n<pre><code>19:41:07.902  payments  order 5120: ₹130 SUCCESS (pay_8812)\n19:41:07.951  payments  order 5120: ₹130 SUCCESS (pay_8813)</code></pre>\n<p>Kabir: \"We do. The app sends an idempotency key with every attempt to pay, and the API checks it: same key, same receipt, no new charge. And both of those requests carried the same key, I checked. Look at the gap between the two lines, then at when the key gets remembered. Reproduce it, fix it, and make sure it never comes back. You are in <code>payments.js</code>.\"</p>\n<h3>What an idempotency key promises</h3><p>An <strong>idempotency key</strong> is a random id the app makes once per attempt to pay and sends with every retry of that attempt. The server promises: whatever happens to the network, one key means at most one charge, and every request with that key gets the same answer. A new attempt, after a decline, gets a new key, and may be charged.</p>\n<p>So the key names the attempt, not the order. That difference matters in the fix.</p>\n<h3>Remembered too late</h3><p>Here is the same kind of check on a kitchen printer that must print each ticket once. It remembers a ticket after printing it:</p>\n<pre><code>let prints = 0;\nconst printer = {\n  async print(id) {\n    await new Promise((r) =&gt; setImmediate(r)); // the printer is slow\n    prints += 1;\n    return `${id} on paper`;\n  },\n};\n\nconst printed = new Set();\nasync function printKot(id) {\n  if (printed.has(id)) return 'already printed';\n  await printer.print(id);\n  printed.add(id);\n  return 'printed';\n}\n\nconsole.log(await Promise.all([printKot('KOT-9'), printKot('KOT-9')]), 'prints:', prints);\nconsole.log(await printKot('KOT-9'), 'prints:', prints);</code></pre>\n<pre><code>[ 'printed', 'printed' ] prints: 2\nalready printed prints: 2</code></pre>\n<p>The check works for a duplicate that arrives <strong>after</strong> the work is done, and fails for one that arrives <strong>during</strong> it. Both calls looked at the set before either had added to it: the gap between the <code>await</code> and the <code>add</code> is the race. On good network the second tap comes seconds later and finds the key; on a slow network the first request is still waiting for the bank when the second one lands.</p>\n<h3>Making it happen on purpose</h3><p>Start two calls with the same input together, before awaiting either, against a fake gateway that counts its charges. To look inside the gap, as the check does, make the fake return a promise you settle yourself with <code>Promise.withResolvers()</code>: while it is unsettled, every request that came in is waiting, and you can count how many charges started.</p>\n<h3>A guard that checks both sides</h3><p>One test sends two requests with one key together and expects one charge and the same receipt for both. That fails on the bug. But a fix that remembers the <strong>order</strong> instead of the key passes it, and is wrong: after a declined attempt, every new attempt for that order gets the old declined receipt. So a second test declines one attempt and expects a new key for the same order to be charged. In vitest, <code>vi.fn()</code> makes a fake that counts its calls, and <code>mockResolvedValueOnce</code> sets its answer for one call at a time.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, charge a customer twice on purpose with a counting fake gateway, and run it with <code>node repro.js</code> in the case's folder. In <code>payments.js</code>, remember the key from the moment its charge starts. In <code>payments.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that remembers the order. Then answer Kabir's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: charge a customer twice on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build a fake gateway, an object whose charge(orderId, amount) counts its calls and resolves to { paymentId, status: 'SUCCESS' } (any payment id). Make payments with createPayments({ gateway }) from payments.js, then send two pay requests with the same { orderId, amount, key } at the same time, as two taps on Pay do. Wait for both, and resolve to how many times the gateway charged.",
+            "The check runs your reproduce() twice: beside the original payments.js it must resolve to 2 (one key, two charges), and beside a fixed payments.js it must resolve to 1. Requests made one after another never race, so start both before waiting for either. No real waiting: the fake answers straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payments.js: one key, one charge",
+          "interview": false,
+          "body": [
+            "Fix createPayments({ gateway }) in payments.js so a key is remembered from the moment its charge starts, not when it finishes. Requests with the same key that arrive while the gateway is still busy make no new charge: they wait for the first one and resolve to the same receipt { orderId, amount, paymentId, status }. The same key later gets the same receipt, with no new charge. A new key is a new attempt and is charged, even for the same order (after a DECLINED attempt, say).",
+            "When the charge rejects (the gateway cannot be reached), every request waiting for it rejects with that error, and the key is forgotten, so the same key can try again. Keep the receipt's shape and both log lines as they are. The check uses its own orders and keys, holds the gateway's answers back and counts the charges."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "payments.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, payments.test.js, that would have caught the double charge. The check runs your file three times: beside the original payments.js, where at least one test must fail; beside the fixed payments.js, where every test must pass; and beside a wrong fix that remembers the order instead of the key, where at least one test must fail.",
+            "So test both sides with fake gateways: two pays with the same key at the same time make one charge and get the same receipt; and after an attempt the gateway answers DECLINED, a new attempt for the same order with a new key is charged again. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: charge a customer twice on purpose",
+        "payments.js: one key, one charge",
+        "payments.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/token-refresh",
+          "text": "1. The token refresh race"
+        },
+        {
+          "href": "/learn/races/lost-update",
+          "text": "3. The lost update"
+        }
+      ],
+      "metaDescription": "Double submit, double charge: chapter 2 of Concurrency and races, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/races/double-charge",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "lost-update",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "The lost update",
+      "eyebrow": "Concurrency and races · Chapter 3 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: lose a credit on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a wallets table with createWalletDb from wallet-db.js, with ₹100 in one wallet (any id, say { priya: 100 }). Send two credits to that wallet at the same time with credit(db, id, amount) from wallet.js: 50 (the cashback) and 20 (the refund). Wait for both, and resolve to the wallet's balance in the table, db.balance(id).",
+            "The check runs your reproduce() twice: beside the original wallet.js it must resolve to 120 (the ₹50 of cashback lost), and beside a fixed wallet.js it must resolve to 170. Credits made one after another never race, so start both before waiting for either. No real waiting: the stand-in answers on the next turn of the event loop, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wallet.js: every credit lands",
+          "interview": false,
+          "body": [
+            "Fix credit(db, userId, amount) in wallet.js so that no credit is lost when others land at the same time. Use compare-and-set: read the wallet with db.get (it gives { balance, version }), work out the new balance, and write it with db.setIf(userId, next, version), which writes only if the version is still the one you read and resolves to true or false. When it resolves to false, another write got in first: read again and try again, at most 5 tries in all, and then reject with an Error 'wallet &lt;id&gt;: too many conflicts'. Never use db.set.",
+            "credit resolves to the balance it wrote and logs wallet &lt;id&gt;: &lt;+amount or -amount&gt;, balance ₹&lt;balance&gt; once, when its write lands; keep that line as it is. A debit is a negative amount, the same way. The check uses its own table and wallets, sends two and then five credits at once, and gives you a table where every setIf loses."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "wallet.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, wallet.test.js, that would have caught the lost update. The check runs your file three times: beside the original wallet.js, where at least one test must fail; beside the fixed wallet.js, where every test must pass; and beside a wrong fix that uses compare-and-set but gives up after one conflict, where at least one test must fail.",
+            "So use the stand-in from wallet-db.js, send two or more credits to one wallet at the same time, and expect the final balance to hold every one of them. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: lose a credit on purpose",
+        "wallet.js: every credit lands",
+        "wallet.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/double-charge",
+          "text": "2. Double submit, double charge"
+        },
+        {
+          "href": "/learn/races/check-then-act",
+          "text": "4. Check-then-act across two servers"
+        }
+      ],
+      "metaDescription": "The lost update: chapter 3 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/lost-update",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "check-then-act",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "Check-then-act across two servers",
+      "eyebrow": "Concurrency and races · Chapter 4 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A promise-chain lock makes one server's bookings wait for each other. Here is one, on rider slots, with a stand-in database:</p>\n<pre><code>// One booking at a time, inside this server.\nfunction createServer(name) {\n  let queue = Promise.resolve();\n  return {\n    book(slot) {\n      const turn = queue.then(async () =&gt; {\n        const free = await db.free(slot);\n        if (free &lt; 1) return `${name}: full`;\n        await db.save(slot, free - 1);\n        return `${name}: booked`;\n      });\n      queue = turn;\n      return turn;\n    },\n  };\n}\n\nconst one = createServer('server 1');\nconsole.log(await Promise.all([one.book('6pm'), one.book('6pm')]));\nslots.set('6pm', 1);\nconst two = createServer('server 2');\nconsole.log(await Promise.all([one.book('6pm'), two.book('6pm')]));</code></pre>\n<pre><code>[ 'server 1: booked', 'server 1: full' ]\n[ 'server 1: booked', 'server 2: booked' ]</code></pre>\n<p>Inside server 1 the lock works: the second booking waited, saw the slot taken and said full. Across two servers, both booked the one slot. Each server has its own <code>queue</code>. The lock works inside one process and means nothing to the other one. The only thing both servers share is the database, so that is where the check and the act must happen together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: sell the last box twice on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make one stock table with createStockDb from stock-db.js, with 1 box left (any sku, say { 'diwali-box': 1 }). Make two shops with createShop({ db }) from shop.js, one per API server, both on that one table. Let each shop buy 1 box at the same time, wait for both, and resolve to how many of the two buys resolved to 'sold'.",
+            "The check runs your reproduce() twice: beside the original shop.js it must resolve to 2 (one box, two sales), and beside a fixed shop.js it must resolve to 1. Buys made one after another never race, so start both before waiting for either. No real waiting: the stand-in answers on the next turn of the event loop, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "shop.js: never sell what is not there",
+          "interview": false,
+          "body": [
+            "Fix createShop({ db }) in shop.js so that buy(sku, qty) checks the stock and takes it in one step in the database, with db.takeIf(sku, qty), which takes qty only if at least qty is left and resolves to true, or takes nothing and resolves to false. When it took the stock, buy logs &lt;sku&gt;: sold &lt;qty&gt; and resolves to 'sold'; when not, it logs &lt;sku&gt;: sold out and resolves to 'sold out'. Keep both log lines as they are.",
+            "However many shops (servers) buy at once on one table, exactly the stock is sold and it never goes below zero. Buying 2 with 1 left is sold out and takes nothing. The check uses its own table and items, and races two shops, then ten shops for three items."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "shop.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, shop.test.js, that would have caught the oversold boxes. The check runs your file three times: beside the original shop.js, where at least one test must fail; beside the fixed shop.js, where every test must pass; and beside a wrong fix with a lock in JavaScript inside each shop, where at least one test must fail.",
+            "So make one stock table from stock-db.js with 1 item left and two shops on it, buy one on each at the same time, and expect exactly one 'sold' and one 'sold out', and 0 left. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: sell the last box twice on purpose",
+        "shop.js: never sell what is not there",
+        "shop.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/lost-update",
+          "text": "3. The lost update"
+        },
+        {
+          "href": "/learn/races/cache-stampede",
+          "text": "5. Cache stampede"
+        }
+      ],
+      "metaDescription": "Check-then-act across two servers: chapter 4 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/check-then-act",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "cache-stampede",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "Cache stampede",
+      "eyebrow": "Concurrency and races · Chapter 5 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: start a stampede on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a fake loadMenu, an async function that counts its calls and resolves to a menu (any value), and a pretend clock: a variable t starting at 0 and a now function that returns it. Make a cache with createMenuCache({ loadMenu, now, ttlMs: 60_000 }) from menu-cache.js. Get the menu once and wait for it. Then move t past the TTL (say to 61_000), start 20 gets at the same time, wait for all of them, and resolve to how many times loadMenu ran in all.",
+            "The check runs your reproduce() twice: beside the original menu-cache.js it must resolve to 21 (one load at the start, then one per request), and beside a fixed menu-cache.js it must resolve to 2. Gets made one after another never race, so start all 20 before waiting for any. No real waiting: time moves only when you change t, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "menu-cache.js: one reload, and nobody waits for it",
+          "interview": false,
+          "body": [
+            "Fix createMenuCache({ loadMenu, now, ttlMs }) in menu-cache.js with single flight and stale-while-revalidate. With no menu yet, every get waits for one shared loadMenu call and resolves to its menu. With a fresh menu (younger than ttlMs by now()), get serves it with no load. With an expired menu, get resolves to the old menu at once while exactly one reload runs behind it, however many gets arrive; once that reload has landed, get serves the new menu, which counts as fresh from the time it landed.",
+            "When a reload fails, get keeps serving the old menu, and the next get after the failure starts a new reload. Keep the log line menu cache: loading the menu from the database, once per load, when it starts. The check uses its own clock and menus, holds the database's answers back, and looks at what every get resolved to before releasing them."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "menu-cache.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, menu-cache.test.js, that would have caught the stampede. The check runs your file three times: beside the original menu-cache.js, where at least one test must fail; beside the fixed menu-cache.js, where every test must pass; and beside a wrong fix that never reloads once it has a menu, where at least one test must fail.",
+            "So use a fake loadMenu and a pretend clock: load the menu once, move time past the TTL, start many gets at once and expect exactly one more load; then let that reload land and expect get to give the new menu. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: start a stampede on purpose",
+        "menu-cache.js: one reload, and nobody waits for it",
+        "menu-cache.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/check-then-act",
+          "text": "4. Check-then-act across two servers"
+        },
+        {
+          "href": "/learn/races/out-of-order",
+          "text": "6. Out-of-order responses"
+        }
+      ],
+      "metaDescription": "Cache stampede: chapter 5 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/cache-stampede",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "out-of-order",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "Out-of-order responses",
+      "eyebrow": "Concurrency and races · Chapter 6 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Two requests in flight are two separate trips. One may hit a slow server, a retry or a busy network, and the other may not. With a ping every 15 seconds, the first answer was nearly always back before the next question, so nothing overlapped. Every 3 seconds, with answers taking up to 4, two questions are in flight at once all evening.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: show an old ETA on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build a fake maps service whose eta(location) does not answer at once: each call returns a promise you keep (Promise.withResolvers() gives a promise and its resolve), so you decide when each answer comes back. Make a tracker with createEtaTracker({ maps }) from eta.js and send two pings for one order (for example order 4410, first far away, then close by) before answering either. Answer the second ping with 5, then the first ping with 12, wait for both pings, and resolve to tracker.eta for that order.",
+            "The check runs your reproduce() twice: beside the original eta.js it must resolve to 12 (the old answer shown), and beside a fixed eta.js it must resolve to 5. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "eta.js: only the newest ping's answer counts",
+          "interview": false,
+          "body": [
+            "Fix createEtaTracker({ maps }) in eta.js. onPing(orderId, location) asks maps.eta(location); when the answer arrives, it is shown (eta(orderId) gives it, and the line order &lt;id&gt;: eta &lt;minutes&gt; min is logged) only if no newer ping was asked for the same order in the meantime. An answer to an older ping that arrives after a newer ping was asked is dropped: not shown and not logged.",
+            "Each order keeps its own newest ping: a ping for one order never drops another order's answer. A newer ETA that is larger than the one shown (the rider hit traffic) is shown: newest wins, not smallest. Keep the log line and eta as they are. The check holds the maps answers back and releases them in every order, for more than one order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "eta.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, eta.test.js, that would have caught this race. The check runs your file three times: beside the original eta.js, where at least one test must fail; beside the fixed eta.js, where every test must pass; and beside a wrong fix that keeps the smaller ETA, where at least one test must fail.",
+            "So use a maps fake whose answers you hold back, and test both directions: an older ping answered after a newer one must not change the ETA, and a newer ping whose ETA is larger than the one shown must be shown. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: show an old ETA on purpose",
+        "eta.js: only the newest ping's answer counts",
+        "eta.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/cache-stampede",
+          "text": "5. Cache stampede"
+        },
+        {
+          "href": "/learn/races/partial-writes",
+          "text": "7. Promise.all and partial writes"
+        }
+      ],
+      "metaDescription": "Out-of-order responses: chapter 6 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/out-of-order",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "partial-writes",
+      "partNumber": 1,
+      "partTitle": "Two requests at once",
+      "title": "Promise.all and partial writes",
+      "eyebrow": "Concurrency and races · Chapter 7 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Two requests at once",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: leave a failed order half done on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Build three fake services that keep one Set of what is still standing: kitchen.send adds 'kitchen' at once and kitchen.cancel deletes it; points.add rejects at once with an Error (say 'points service down') and points.remove deletes 'points'; riders.book waits for a promise you keep (Promise.withResolvers()), then adds 'rider', and riders.release deletes it. Start placeGroupOrder(order, { kitchen, points, riders }) from group-order.js with an order (any id) and catch its rejection, without waiting for it yet. Let everything waiting run, then let the rider booking finish, then wait for the order, let everything run again, and resolve to how many things are still standing.",
+            "The check runs your reproduce() twice: beside the original group-order.js it must resolve to 2 (a kitchen ticket and a rider left for a failed order), and beside a fixed group-order.js it must resolve to 0. A fixed placeGroupOrder waits for the rider before it rejects, so release the rider before you wait for the order. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "group-order.js: all or nothing",
+          "interview": false,
+          "body": [
+            "Fix placeGroupOrder(order, { kitchen, points, riders }) in group-order.js. It still starts the three steps together (kitchen.send, points.add, riders.book, each with the order). When all three work, it logs order &lt;id&gt;: placed, resolves to 'placed' and undoes nothing.",
+            "When any step fails, it waits until every step has settled, including steps that finish after the failure, then undoes each step that worked, once, with the order (kitchen.cancel, points.remove, riders.release), never the steps that failed, then logs order &lt;id&gt;: failed, &lt;reason&gt; and rejects with an Error 'order &lt;id&gt; failed: &lt;reason&gt;'. &lt;reason&gt; is the message of the first step that failed, in the order kitchen, points, riders. Keep the two log lines. The check holds steps back and settles them by hand, with its own orders."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "group-order.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, group-order.test.js, that would have caught this bug. The check runs your file three times: beside the original group-order.js, where at least one test must fail; beside the fixed group-order.js, where every test must pass; and beside a wrong fix that undoes only the steps that had finished when Promise.all gave up, where at least one test must fail.",
+            "So make one step fail at once and hold another back so it finishes after the failure, then expect the order to reject, every step that worked (the late one too) to be undone once, and the failed step not to be undone. Fakes made with vi.fn remember their calls. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: leave a failed order half done on purpose",
+        "group-order.js: all or nothing",
+        "group-order.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/out-of-order",
+          "text": "6. Out-of-order responses"
+        },
+        {
+          "href": "/learn/races/debounce",
+          "text": "8. The debounce that dropped the last edit"
+        }
+      ],
+      "metaDescription": "Promise.all and partial writes: chapter 7 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/partial-writes",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "debounce",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The debounce that dropped the last edit",
+      "eyebrow": "Concurrency and races · Chapter 8 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: lose the last edit on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a pretend clock with createClock() from fake-clock.js and a reindex function that only records the name it is called with, in a list. Debounce it with debounce(reindex, 500, clock) from debounce.js. Call the debounced function with 'Ginger c', move the clock on 200 ms (await clock.tick(200)), call it with 'Ginger cha', move on 200 ms, call it with 'Ginger chai', then move on 2000 ms. Resolve to the list of names reindex was called with.",
+            "The check runs your reproduce() twice: beside the original debounce.js it must resolve to ['Ginger c'] (the search got the first edit), and beside a fixed debounce.js it must resolve to ['Ginger chai']. No real waiting: the pretend clock moves at once, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "debounce.js: run once, with the last call, after the burst",
+          "interview": false,
+          "body": [
+            "Fix debounce(fn, ms, clock) in debounce.js. The function it returns may be called many times; a burst of calls makes one run of fn, ms after the last call of the burst, with the last call's arguments and this. Every call restarts the wait. So with ms = 400 and calls at 0, 300 and 600 ms, nothing runs before 1000 ms, and at 1000 ms fn runs once with the 600 ms call's arguments. A second burst after a quiet spell runs fn again, once, with its own last call.",
+            "Keep the export, its three arguments and the real clock as the default; use only the clock's setTimeout and clearTimeout. The check moves its own pretend clock and looks at the exact moment fn runs, so a fix that keeps the last arguments but runs ms after the first call is wrong too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "debounce.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, debounce.test.js, that would have caught this bug. The check runs your file three times: beside the original debounce.js, where at least one test must fail; beside the fixed debounce.js, where every test must pass; and beside a wrong fix that keeps the last call's arguments but runs ms after the first call, in the middle of the burst, where at least one test must fail.",
+            "So drive a burst of calls with the pretend clock from fake-clock.js and check both what and when: fn has not run yet a little before ms after the last call, and then it runs once, with the last call's arguments. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: lose the last edit on purpose",
+        "debounce.js: run once, with the last call, after the burst",
+        "debounce.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/partial-writes",
+          "text": "7. Promise.all and partial writes"
+        },
+        {
+          "href": "/learn/races/interval-overlap",
+          "text": "9. The job that outlasted its interval"
+        }
+      ],
+      "metaDescription": "The debounce that dropped the last edit: chapter 8 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/debounce",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "interval-overlap",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The job that outlasted its interval",
+      "eyebrow": "Concurrency and races · Chapter 9 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A two-second run never reaches a one-minute interval, so the runs never overlapped. The bug was there from the first day, waiting for a slow bank. Races that need something to be slow are found in production on the worst evening, unless a test makes it slow on purpose.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: overlap the payout runs on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a pretend clock with createClock() from fake-clock.js, and a runOnce that stands in for a run on a slow bank day: it adds one to a count of runs in progress, keeps the most there ever were at once, and then waits for a promise that never settles. Start the job with startPayouts(runOnce, { every: 60_000, clock }) from payout-job.js, move the clock on 3 minutes (await clock.tick(180_000)), stop the job with the function startPayouts returned, and resolve to the most runs there were at once.",
+            "The check runs your reproduce() twice: beside the original payout-job.js it must resolve to 3 (three runs paying at the same time), and beside a fixed payout-job.js it must resolve to 1. No real waiting: the pretend clock moves at once, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payout-job.js: never two runs at once",
+          "interview": false,
+          "body": [
+            "Fix startPayouts(runOnce, { every, clock }) in payout-job.js so runs never overlap. The first run starts every ms after the start. Each next run starts every ms after the last run finished, whether it worked or failed, and never while a run is still going. A run that works logs payouts: run finished, &lt;paid&gt; riders paid; a run that fails logs payouts: run failed, &lt;message&gt;, and the job carries on. stop() stops the job: no new run starts after it, even when a run that was in flight finishes later, and a job stopped before its first run never runs.",
+            "Keep the two log lines, the arguments and the real clock as the default; use only the clock's functions for timers. The check holds runs back on its own pretend clock, makes one fail, and stops the job with a run in flight."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "payout-job.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, payout-job.test.js, that would have caught this bug. The check runs your file three times: beside the original payout-job.js, where at least one test must fail; beside the fixed payout-job.js, where every test must pass; and beside a wrong fix whose running flag stays set after a failed run (so the job never runs again), where at least one test must fail.",
+            "So use the pretend clock from fake-clock.js and test both sides: with a run held back, moving the clock several intervals starts no second run; and after a run fails, the next run still starts every ms later. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: overlap the payout runs on purpose",
+        "payout-job.js: never two runs at once",
+        "payout-job.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/debounce",
+          "text": "8. The debounce that dropped the last edit"
+        },
+        {
+          "href": "/learn/races/retry-storm",
+          "text": "10. The retry storm"
+        }
+      ],
+      "metaDescription": "The job that outlasted its interval: chapter 9 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/interval-overlap",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "retry-storm",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The retry storm",
+      "eyebrow": "Concurrency and races · Chapter 10 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: hammer a provider that is down, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js, on a pretend clock. Keep a pretend time, now, starting at 0. Make a fake sleep(ms) that only moves now on by ms, and a fake send() that throws an Error while now is under 1000 (the SMS provider is down for its first second), counting those calls, and resolves to 'sent' once now is 1000 or more. Call callWithRetry(send, { sleep, random }) from retry.js with a random that always answers 1, catch the rejection if there is one, and resolve to how many calls reached the provider while it was down.",
+            "The check runs your reproduce() twice: beside the original retry.js it must resolve to 6 (six calls at time 0, then it gives up), and beside a fixed retry.js it must resolve to 4 (calls at 0, 100, 300 and 700 ms, then 'sent' at 1500). No real waiting: your sleep resolves at once, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "retry.js: back off, with jitter",
+          "interview": false,
+          "body": [
+            "Fix callWithRetry(fn, { tries, base, cap, sleep, random }) in retry.js. After a call fails, if more tries are left, wait with await sleep(ms) before calling again, where ms for retry n (n is 0 before the second call, 1 before the third, and so on) is Math.floor(random() * Math.min(cap, base * 2 ** n)): exponential backoff with full jitter. When a call works, resolve to its value and call no more. When all tries calls failed, reject with the last error, with no wait after the last call. A call that never fails is called once, with no wait.",
+            "Keep the log line retry: call &lt;k&gt; of &lt;tries&gt; failed (&lt;message&gt;), the defaults (tries 6, base 100, cap 5000, a real sleep and Math.random) and the export as they are. The check hands you its own sleep and random, writes down every wait, checks the cap, and holds a sleep back to see that the next call waits for it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "retry.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, retry.test.js, that would have caught the storm before the release. The check runs your file three times: beside the original retry.js, where at least one test must fail; beside the fixed retry.js, where every test must pass; and beside a wrong fix that backs off but ignores random (no jitter), where at least one test must fail.",
+            "So call callWithRetry with an fn that keeps failing, a fake sleep that writes down every wait and a random that answers a number other than 1, and expect the exact waits (for base 100 and random 0.5: 50, 100, 200, 400 and 800), and that it rejects with the last error. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: hammer a provider that is down, on purpose",
+        "retry.js: back off, with jitter",
+        "retry.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/interval-overlap",
+          "text": "9. The job that outlasted its interval"
+        },
+        {
+          "href": "/learn/races/duplicate-webhook",
+          "text": "11. The webhook that came twice"
+        }
+      ],
+      "metaDescription": "The retry storm: chapter 10 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/retry-storm",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "duplicate-webhook",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The webhook that came twice",
+      "eyebrow": "Concurrency and races · Chapter 11 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: send two kitchen tickets on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a table of handled events with createEventStore() from event-store.js, and a fake kitchen, an object whose send(orderId) counts the tickets it prints. Make a handler with createWebhookHandler({ events, kitchen }) from webhooks.js. Deliver one event, say { id: 'evt_9001', type: 'payment.succeeded', orderId: 5120 }, twice at the same time, wait for both, and resolve to how many tickets the kitchen printed.",
+            "The check runs your reproduce() twice: beside the original webhooks.js it must resolve to 2 (one paid order, cooked twice), and beside a fixed webhooks.js it must resolve to 1. Copies delivered one after another never race, so start both before waiting for either. No real waiting: the stand-in answers on the next turn of the event loop, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "webhooks.js: one kitchen ticket per event, however often it comes",
+          "interview": false,
+          "body": [
+            "Fix handle(event) in createWebhookHandler({ events, kitchen }) in webhooks.js. The first copy of an event sends kitchen.send(event.orderId), logs webhook &lt;id&gt;: order &lt;orderId&gt; sent to the kitchen and resolves to 'done'. Every other copy, whether it arrives at the same moment or later, sends nothing, logs webhook &lt;id&gt;: duplicate, skipped and resolves to 'duplicate'. Different events are each handled once.",
+            "When kitchen.send rejects, handle rejects with the same error, and the event must not stay marked as handled, so that the provider's next delivery of it sends the ticket. Keep the two log lines and the export as they are. The check uses its own table with the same methods as event-store.js, sends three copies together while it holds the kitchen back, and makes the kitchen fail once."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "webhooks.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, webhooks.test.js, that would have caught the double tickets. The check runs your file three times: beside the original webhooks.js, where at least one test must fail; beside the fixed webhooks.js, where every test must pass; and beside a wrong fix that claims the event but keeps the claim when the kitchen fails, where at least one test must fail.",
+            "So test both sides with createEventStore() and a fake kitchen made with vi.fn: one event delivered twice at once prints one ticket; and when the kitchen rejects on the first delivery, handle rejects, and a second delivery of the same event resolves to 'done' and prints the ticket. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: send two kitchen tickets on purpose",
+        "webhooks.js: one kitchen ticket per event, however often it comes",
+        "webhooks.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/retry-storm",
+          "text": "10. The retry storm"
+        },
+        {
+          "href": "/learn/races/job-taken-twice",
+          "text": "12. A job two workers took"
+        }
+      ],
+      "metaDescription": "The webhook that came twice: chapter 11 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/duplicate-webhook",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "job-taken-twice",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A job two workers took",
+      "eyebrow": "Concurrency and races · Chapter 12 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: pay one refund twice on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a jobs table with createQueue from job-queue.js holding one refund job, say { id: 'job-1', kind: 'refund', orderId: 4410 }, and a handle(job) that counts the refunds it pays. Start two workers at the same time, workOnce('worker-a', { queue, handle, now }) and workOnce('worker-b', { queue, handle, now }) from worker.js, with a now() that always answers 0, wait for both, and resolve to how many refunds were paid.",
+            "The check runs your reproduce() twice: beside the original worker.js it must resolve to 2 (one refund, paid twice), and beside a fixed worker.js it must resolve to 1. Workers started one after another never race, so start both before waiting for either. No real waiting: the stand-in answers on the next turn of the event loop, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "worker.js: one worker per job, and no job held forever",
+          "interview": false,
+          "body": [
+            "Fix workOnce(name, { queue, handle, now, leaseMs }) in worker.js. Take a job in one step with queue.claim(name, now(), leaseMs), so that two workers polling at the same moment can never get the same job: five workers at once with two jobs handle each job exactly once, and the other three resolve to null. A worker that took a job and crashed (its handle never finishes) holds the job only until its lease ends: before now() reaches the time it was taken plus leaseMs, another worker gets null; from then on, another worker takes the job and handles it.",
+            "Otherwise it works as today: log &lt;name&gt;: took &lt;id&gt; (&lt;kind&gt;), handle the job, complete it, log &lt;name&gt;: finished &lt;id&gt;, and resolve to the job's id; with nothing to do, resolve to null. Keep the log lines, the default lease of 30 seconds and the export as they are. The check uses its own jobs table with the same methods as job-queue.js, its own now(), a lease of 5000 ms and the default."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "worker.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, worker.test.js, that would have caught the double refunds. The check runs your file three times: beside the original worker.js, where at least one test must fail; beside the fixed worker.js, where every test must pass; and beside a wrong fix that takes the job in one step but holds it for ever, where at least one test must fail.",
+            "So test both sides with createQueue: two workers at once on one job handle it once; and when a worker takes the job and crashes (a handle that never settles), another worker gets null before the lease ends (30 seconds by default) and gets the job once it has ended, with a now() you move by hand. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: pay one refund twice on purpose",
+        "worker.js: one worker per job, and no job held forever",
+        "worker.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/duplicate-webhook",
+          "text": "11. The webhook that came twice"
+        },
+        {
+          "href": "/learn/races/fencing-token",
+          "text": "13. The lock that expired mid-work"
+        }
+      ],
+      "metaDescription": "A job two workers took: chapter 12 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/job-taken-twice",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "fencing-token",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "The lock that expired mid-work",
+      "eyebrow": "Concurrency and races · Chapter 13 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: bring Monday's prices back on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a pretend clock (a variable t and a function now that returns it), a lock service with createLocks(now) and a store with createStore(), both from lock-and-store.js. Then: call store.hold() to stall the next write; start syncPrices('monday', { locks, store }) and keep its promise; wait for the held write's sent promise; move t on by more than 30,000 ms; run syncPrices('tuesday', { locks, store }) to the end; call the held write's release(); wait for the first sync to settle (it may reject, so catch it); and resolve to store.get('menu-prices').",
+            "The check runs your reproduce() twice: beside the original price-sync.js it must resolve to 'monday' (the late write landed over Tuesday's prices), and beside a fixed price-sync.js it must resolve to 'tuesday'. No real waiting: the clock is yours to move, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "price-sync.js: a late write cannot land over a newer one",
+          "interview": false,
+          "body": [
+            "Fix syncPrices(prices, { locks, store, ttlMs }) in price-sync.js so the store can refuse a write from a lock that has already ended. Send the lock's token with the write, as store.put(key, prices, { fence: token }). A normal sync writes, logs price sync: wrote &lt;prices&gt; and resolves to 'synced'. With the lock held elsewhere it writes nothing, logs the skipping line and resolves to 'busy'. When the store refuses the write (it rejects with an Error whose code is 'STALE_FENCE'), syncPrices logs price sync: write refused, the lock had expired (&lt;the error's message&gt;) and resolves to 'refused'; any other error from the store still rejects. The lock is released every time.",
+            "Keep the lock's name 'menu-prices', the 30-second default and the log lines as they are. The check uses its own lock service and store and its own prices, and stalls the write itself, after anything the sync asks first, so asking the lock service whether the lock is still yours just before writing does not fix it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "price-sync.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, price-sync.test.js, that would have caught the late write. The check runs your file three times: beside the original price-sync.js, where at least one test must fail; beside the fixed price-sync.js, where every test must pass; and beside a wrong fix that asks the lock service \"still mine?\" just before writing, where at least one test must fail.",
+            "So play the ticket out with the stand-ins from lock-and-store.js, as in your repro: a held write, the lock expiring, a newer sync, the held write arriving. Expect the newer prices to stay in the store and the late sync to resolve to 'refused'. Also test that a normal sync resolves to 'synced' and writes. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: bring Monday's prices back on purpose",
+        "price-sync.js: a late write cannot land over a newer one",
+        "price-sync.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/job-taken-twice",
+          "text": "12. A job two workers took"
+        },
+        {
+          "href": "/learn/races/event-order",
+          "text": "14. Events out of order"
+        }
+      ],
+      "metaDescription": "The lock that expired mid-work: chapter 13 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/fencing-token",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "event-order",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Events out of order",
+      "eyebrow": "Concurrency and races · Chapter 14 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: show out for delivery after delivery, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a view with createOrderView({ notify }) from order-view.js, with a notify that does nothing. Make the four events of one order, each { orderId, seq, status, at }: seq 1 'paid', seq 2 'cooking', seq 3 'out for delivery', seq 4 'delivered', with any orderId and an at in ms that rises with seq. Apply them with view.apply in the order the queue handed them over, seq 1, 2, 4, 3, and resolve to view.status(orderId).",
+            "The check runs your reproduce() twice: beside the original order-view.js it must resolve to 'out for delivery' (the late event won), and beside a fixed order-view.js it must resolve to 'delivered'. No real waiting: you are the queue, so the arrival order is yours, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "order-view.js: the status never goes back",
+          "interview": false,
+          "body": [
+            "Fix createOrderView({ notify }) in order-view.js so an event older than the one already shown for its order changes nothing. A newer event (a bigger seq than any applied for that order) changes the status, logs order &lt;id&gt;: &lt;status&gt; and calls notify(orderId, status) once. An older event, or the same seq again, keeps the status, calls no notify and logs order &lt;id&gt;: dropped event &lt;seq&gt; (&lt;status&gt;), already at &lt;last seq&gt;.",
+            "Each order keeps its own last seq: events of one order never drop another order's. Keep the applied log line and status(orderId) as they are. The check applies every arrival order of four events, duplicates, two orders mixed, and events from two machines whose clocks disagree by 3 minutes, so comparing the events' at does not work."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "order-view.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, order-view.test.js, that would have caught the late event. The check runs your file three times: beside the original order-view.js, where at least one test must fail; beside the fixed order-view.js, where every test must pass; and beside a wrong fix that keeps the event with the latest at, where at least one test must fail.",
+            "So test both sides: events of one order applied out of order end on the newest status, with no notify for the late one; and events applied in order whose at disagrees with seq (the rider app's clock 3 minutes behind the kitchen's) each change the status. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: show out for delivery after delivery, on purpose",
+        "order-view.js: the status never goes back",
+        "order-view.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/fencing-token",
+          "text": "13. The lock that expired mid-work"
+        },
+        {
+          "href": "/learn/races/read-your-writes",
+          "text": "15. Read-your-writes on a replica"
+        }
+      ],
+      "metaDescription": "Events out of order: chapter 14 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/event-order",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "read-your-writes",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Read-your-writes on a replica",
+      "eyebrow": "Concurrency and races · Chapter 15 of 15",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "JavaScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: send the rider to the old flat on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a stand-in database with createDatabase from replica-db.js, holding one customer, priya, at her old address (createDatabase({ priya: { address: 'Flat 4B, 5th Cross, Koramangala' } })), and profiles with createProfiles({ primary: db.primary, replica: db.replica }) from profiles.js. Save her new address, '22 Lake View Road, HSR Layout', with saveAddress, then, without calling db.catchUp(), resolve to what addressForRider gives for her.",
+            "The check runs your reproduce() twice: beside the original profiles.js it must resolve to 'Flat 4B, 5th Cross, Koramangala' (the replica has not copied the change), and beside a fixed profiles.js to '22 Lake View Road, HSR Layout'. No real waiting: the replica stays behind until you say so, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "profiles.js: the rider gets the address the customer just saved",
+          "interview": false,
+          "body": [
+            "Fix createProfiles({ primary, replica }) in profiles.js so a user reads her own write. Right after saveAddress for a user, while the replica has not applied that write (replica.position() is below the position primary.write resolved to), addressForRider reads that user from the primary and gives the new address. Once the replica has caught up with her write, she is read from the replica again. Users who saved nothing are always read from the replica, never the primary, even right after someone else saved.",
+            "Keep the two log lines, profile &lt;id&gt;: address saved and profile &lt;id&gt;: rider sent to &lt;address&gt;, and the exports as they are. The check uses its own users and addresses on the stand-in from replica-db.js, and counts which one served each read, so reading everything from the primary fails."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "profiles.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, profiles.test.js, that would have caught the stale read. The check runs your file three times: beside the original profiles.js, where at least one test must fail; beside the fixed profiles.js, where every test must pass; and beside a wrong fix that reads every address from the primary, where at least one test must fail.",
+            "So test both sides with the stand-in from replica-db.js: after saveAddress, before db.catchUp(), addressForRider gives the new address; and a user who saved nothing is read from the replica, so db.reads() shows the replica served it and the primary did not. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: send the rider to the old flat on purpose",
+        "profiles.js: the rider gets the address the customer just saved",
+        "profiles.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/races/event-order",
+          "text": "14. Events out of order"
+        }
+      ],
+      "metaDescription": "Read-your-writes on a replica: chapter 15 of Concurrency and races, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/races/read-your-writes",
+      "index": 14,
+      "number": 15
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:19:56.524Z"
+}

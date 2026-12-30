@@ -1,0 +1,1113 @@
+{
+  "title": "SQL traps",
+  "description": "Sixteen classic SQL and Postgres bugs: reproduce each one, fix it and guard it, then explain it as you would in an interview.",
+  "story": "A year after Chai aur SQL, MingleSphere sends a Sunday digest, pays its creators and shows investors a dashboard, and things break the way they break in real teams. Anya, the lead backend engineer, hands you each ticket.",
+  "summary": "16 chapters and 48 tasks in SQL. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen classic SQL and Postgres bugs: reproduce each one, fix it and guard it, then explain it as you would in an interview. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Spot NULL logic, join and counting traps from their symptoms",
+    "Fix lost updates, upsert races and deadlocks with the right locking, reproduced with two sessions",
+    "Read EXPLAIN, write SQL guard tests, and explain each bug as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Everyday query traps",
+      "chapters": [
+        "not-in-null",
+        "count-star",
+        "left-join-where",
+        "join-fanout",
+        "integer-division",
+        "money-float",
+        "text-matching",
+        "pagination-order"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Time",
+      "chapters": [
+        "between-timestamps",
+        "timestamp-timezone",
+        "lost-update",
+        "upsert-race",
+        "deadlock",
+        "index-not-used",
+        "update-join",
+        "sequence-gaps"
+      ]
+    }
+  ],
+  "id": "sql-traps",
+  "source": "https://labs.chaicode.com/learn/sql-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "not-in-null",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "NOT IN and a NULL",
+      "eyebrow": "SQL traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a <code>NOT IN</code> that met a NULL from its symptoms, make it happen on purpose in a fresh database, fix it, and pin it down with a SQL test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>MS-412: Sunday's digest went to nobody.</strong> Assigned to you by Anya. Priority: high. Since: Friday's release.</p>\n<p>Meera, in the product channel on Sunday at 10:15 am: \"The weekly digest went out to zero people. Last Sunday it reached 18,412 members, and the open rate is our best number for the investors' update on Tuesday. Nobody unsubscribed eighteen thousand people over the weekend.\"</p>\n<p>The digest job asks one view who should get the email. Anya ran its question on production:</p>\n<pre><code>minglesphere=&gt; SELECT count(*) FROM digest_recipients;\n count\n───────\n     0\n(1 row)</code></pre>\n<p>Anya: \"Friday's release shipped account deletion. When a member deletes their account, their opt-out row stays for the audit and its <code>user_id</code> becomes NULL. The digest's SQL has not changed in a year. Reproduce it in a fresh database first, then fix it, then make sure it can never come back. You are in <code>digest.sql</code>.\"</p>\n<h3>Three answers, not two</h3><p>In SQL a comparison can be true, false or <strong>unknown</strong>, and NULL means \"no value here\". Comparing anything with NULL gives unknown, which Postgres prints as NULL. Even NULL compared with NULL:</p>\n<pre><code>SELECT NULL = NULL AS equal, NULL &lt;&gt; NULL AS not_equal, NULL IS NULL AS is_null;</code></pre>\n<pre><code> equal  │ not_equal │ is_null\n────────┼───────────┼─────────\n (null) │ (null)    │ t</code></pre>\n<p>A <code>WHERE</code> keeps a row only when its condition is <strong>true</strong>. Unknown is not true, so the row goes, quietly. That is why <code>city = NULL</code> finds no one in MingleSphere's data, while <code>city IS NULL</code> finds tara and minglebot. <code>IS NULL</code> and <code>IS DISTINCT FROM</code> are the comparisons that always answer yes or no.</p>\n<h3>What NOT IN really asks</h3><p><code>x NOT IN (a, b, c)</code> is shorthand for <code>x &lt;&gt; a AND x &lt;&gt; b AND x &lt;&gt; c</code>. With a NULL in the list, one of those parts is unknown, and an AND with an unknown part can never be true:</p>\n<pre><code>SELECT 'Delhi' NOT IN ('Bengaluru', 'Mumbai', NULL) AS delhi_not_in;</code></pre>\n<pre><code> delhi_not_in\n──────────────\n (null)</code></pre>\n<p>The same happens when the list comes from a subquery. Here are the members in cities where no verified member lives, in your own <code>minglesphere</code> database. minglebot is verified and has no city:</p>\n<pre><code>SELECT username, city FROM users\nWHERE city NOT IN (SELECT city FROM users WHERE is_verified);</code></pre>\n<pre><code> username │ city\n──────────┼──────\n(0 rows)</code></pre>\n<p>No error, no warning: one NULL in the subquery and the answer is empty. Nothing complained in the ticket either. The view ran fine for a year because no opt-out had a NULL until Friday.</p>\n<h3>Asking \"is there a row?\"</h3><p><code>NOT EXISTS (subquery)</code> asks a different question: does the subquery return any row at all? That is always yes or no, so NULLs in the other table cannot poison it:</p>\n<pre><code>SELECT u.username, u.city FROM users u\nWHERE NOT EXISTS (\n  SELECT 1 FROM users v WHERE v.is_verified AND v.city = u.city\n);</code></pre>\n<p>This gives 10 rows: meera, zoya, dev, tara, nikhil, sahil, lakshmi, yash, manav and minglebot. Notice tara and minglebot, whose own city is NULL: <code>v.city = u.city</code> is never true for them, so nothing matches and they are kept. The two forms differ on NULLs, so choose the one that says what the feature means.</p>\n<h3>Making it happen on purpose</h3><p>Every run of your files gets a <strong>fresh, empty database</strong>: the case's module (<code>digest.sql</code>) makes its tables, then your file runs, one statement at a time, as <code>psql -f</code> would. <code>node run.mjs</code> does that and prints what your file's last <code>SELECT</code> gave. Nothing touches your own <code>minglesphere</code> database.</p>\n<p>So the repro builds exactly the rows the ticket needs. The NULL should arrive the way Friday made it: a member opts out, then their row in <code>users</code> is deleted, and <code>ON DELETE SET NULL</code> empties the opt-out's <code>user_id</code>.</p>\n<h3>A test that would have caught it</h3><p>A guard is a SQL file too. The lab adds two pgTAP-style functions to every fresh database: <code>ok(condition, name)</code> passes when the condition is true, and <code>is(got, want, name)</code> passes when the two are equal. Each call is one test. <code>node run.mjs digest.test.sql</code> prints them:</p>\n<pre><code>ok 1 - a member with no opt-out gets the digest\nnot ok 2 - a member who opted out does not get it: the condition was false\n2 tests, 1 failed</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix. Test both sides: a hotfix that drops the opt-out filter would also \"send the digest to someone\".</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.sql</code>, empty the digest on purpose, and run it with <code>node run.mjs</code>. In <code>digest.sql</code>, fix the view. In <code>digest.test.sql</code>, write the guard: the check runs it beside the original code, the fix and a hotfix that drops the opt-out filter. Then answer Anya's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: an empty digest on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where digest.sql has just made the tables users and email_optouts and the view digest_recipients. Add four members: three who stay, and one who leaves. Opt out one of the three and the one who leaves, then delete the member who leaves from users, so their opt-out keeps a NULL user_id, as on Friday. End with a SELECT that gives one value: how many members digest_recipients lists.",
+            "The check runs your file twice, each time in a fresh database: beside the original digest.sql it must give 0 (nobody gets the digest), and beside a fixed digest.sql it must give 2. So it has to really make the NULL: a file that only says SELECT 0 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "digest.sql: the digest goes out again",
+          "interview": false,
+          "body": [
+            "Fix the view digest_recipients in digest.sql. It must list every member who is not deleted (deleted_at is NULL) and has no row in email_optouts. A member who opted out, once or more than once, is not listed. Opt-outs with a NULL user_id (accounts deleted since) change nothing, however many there are.",
+            "Keep the two tables as they are, and keep the view's name and its columns: id, username, email. The check uses its own members and opt-outs, and a view that lists members who opted out is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "digest.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, digest.test.sql, that would have caught this bug before the release. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of digest.sql has just made the tables: beside the original digest.sql at least one test must fail; beside the fixed digest.sql every test must pass and nothing may raise an error; beside a hotfix that drops the opt-out filter at least one test must fail.",
+            "So add members and opt-outs, one opt-out with a NULL user_id made by deleting its member, and test both sides: a member with no opt-out is listed, and a member who opted out is not. Run it with node run.mjs digest.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: an empty digest on purpose",
+        "digest.sql: the digest goes out again",
+        "digest.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/count-star",
+          "text": "2. COUNT(*) against COUNT(column)"
+        }
+      ],
+      "metaDescription": "NOT IN and a NULL: chapter 1 of SQL traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/sql-traps/not-in-null",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "count-star",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "COUNT(*) against COUNT(column)",
+      "eyebrow": "SQL traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell what <code>count(*)</code> counts from what <code>count(column)</code> counts, spot the extra row a <code>LEFT JOIN</code> gives a parent with no children, fix a count that is one too high, and pin it down with a test.</p>\n<h3>The ticket</h3><p><strong>MS-415: brand new posts show \"1 comment\".</strong> Assigned to you by Anya. Priority: medium. Since: the creator dashboard's launch, two weeks ago.</p>\n<p>Rohan, in the analytics channel on Tuesday at 4:40 pm: \"Kunal posted 'testing, please ignore' a minute ago and his creator dashboard already says 1 comment. It has none, I checked the app. Every single post on the dashboard has at least one comment, so the 'posts waiting for a reply' tile has said 0 since launch.\"</p>\n<p>The dashboard reads the view <code>post_stats</code>. Rohan ran it for the newest posts on production:</p>\n<pre><code>minglesphere=&gt; SELECT * FROM post_stats WHERE post_id &gt; 48206 ORDER BY post_id;\n post_id │          title           │ comments\n─────────┼──────────────────────────┼──────────\n   48207 │ Monsoon in Munnar, day 3 │       12\n   48208 │ Rate my chai setup       │        4\n   48209 │ Hiring two designers     │        1\n   48210 │ testing, please ignore   │        1\n(4 rows)</code></pre>\n<p>Anya: \"Posts with replies look right: Zoya's post really has 12. It is only the quiet ones, and those are the ones creators care about. The view keeps every post on the list, replies or not. Reproduce it in a fresh database first, then fix it, then make sure it never comes back. You are in <code>post_stats.sql</code>.\"</p>\n<h3>What count(*) counts</h3><p><code>count(*)</code> counts <strong>rows</strong>. <code>count(x)</code> counts the rows where <code>x</code> is <strong>not NULL</strong>. On a table with no NULLs they agree, so most people never notice they are two different questions:</p>\n<pre><code>SELECT count(*) AS all_rows, count(x) AS non_null\nFROM (VALUES (1), (NULL), (3)) AS v (x);</code></pre>\n<pre><code> all_rows │ non_null\n──────────┼──────────\n        3 │        2</code></pre>\n<h3>The row a LEFT JOIN makes</h3><p>A <code>LEFT JOIN</code> keeps every row of the left table. When nothing on the right matches, Postgres still gives that row once, with NULL in every column from the right. In your <code>minglesphere</code> database the tag <code>poetry</code> has no posts:</p>\n<pre><code>SELECT t.name, pt.post_id\nFROM tags t\nLEFT JOIN post_tags pt ON pt.tag_id = t.id\nWHERE t.name = 'poetry';</code></pre>\n<pre><code>  name  │ post_id\n────────┼─────────\n poetry │ (null)\n(1 row)</code></pre>\n<p>That is one row. Count it two ways, for three tags:</p>\n<pre><code>SELECT t.name, count(*) AS rows, count(pt.post_id) AS posts\nFROM tags t\nLEFT JOIN post_tags pt ON pt.tag_id = t.id\nWHERE t.name IN ('chai', 'databases', 'poetry')\nGROUP BY t.name ORDER BY t.name;</code></pre>\n<pre><code>   name    │ rows │ posts\n───────────┼──────┼───────\n chai      │   17 │    17\n databases │    5 │     5\n poetry    │    1 │     0</code></pre>\n<p>For every tag with posts the two columns agree, which is why nothing looked wrong in review. Only the empty one differs, and an empty group is exactly the case a dashboard is built to show. No error, no warning: both counts are valid SQL that answer different questions.</p>\n<h3>The other way round</h3><p>The same rule bites in reverse. <code>count(city)</code> skips members with no city, and <code>count(DISTINCT city)</code> counts distinct cities, NULL not among them:</p>\n<pre><code>SELECT count(*) AS members, count(city) AS with_city,\n       count(DISTINCT city) AS cities\nFROM users;</code></pre>\n<pre><code> members │ with_city │ cities\n─────────┼───────────┼────────\n      24 │        22 │      9</code></pre>\n<p>So \"how many members\" is <code>count(*)</code>, and \"how many members told us a city\" is <code>count(city)</code>. Say which one you mean.</p>\n<h3>Making it happen on purpose</h3><p>As in case 1, <code>node run.mjs</code> runs <code>repro.sql</code> in a fresh, empty database right after <code>post_stats.sql</code> has made its tables. Build the smallest picture of the ticket: one post with replies, so you can see the view is right for it, and one brand new post with none.</p>\n<h3>A test that would have caught it</h3><p>Two hotfixes are tempting here, and each one breaks a side. An inner <code>JOIN</code> makes quiet posts vanish from the dashboard, and subtracting 1 makes busy posts lose a comment. When a subquery inside <code>is(...)</code> finds no row, it gives NULL, so <code>is</code> fails: that is how a test notices a missing row.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.sql</code>, make a new post show a comment it does not have, and run it with <code>node run.mjs</code>. In <code>post_stats.sql</code>, fix the view. In <code>post_stats.test.sql</code>, write the guard and run it with <code>node run.mjs post_stats.test.sql</code>: the check runs it beside the original code, the fix and both hotfixes. Then answer Anya's interview question in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a comment that is not there, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where post_stats.sql has just made the tables posts and comments and the view post_stats. Add two posts: an older one with two comments and a brand new one with none. End with a SELECT that gives one value: the comments that post_stats shows for the new post.",
+            "The check runs your file twice, each time in a fresh database: beside the original post_stats.sql it must give 1 (a comment that is not there), and beside a fixed post_stats.sql it must give 0. So it has to really read the view: a file that only says SELECT 1 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "post_stats.sql: new posts show 0 comments",
+          "interview": false,
+          "body": [
+            "Fix the view post_stats in post_stats.sql. Each post's comments must be the number of rows in comments for that post: 0 for a post with no comments, 3 for a post with three. Every post is listed exactly once, whether it has comments or not.",
+            "Keep the two tables as they are, and keep the view's name and its columns: post_id, title, comments. The check uses its own posts and comments, and a post that drops off the dashboard is as wrong as one that shows 1."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "post_stats.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, post_stats.test.sql, that would have caught this bug before the dashboard shipped. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file four times, each in a fresh database where a version of post_stats.sql has just made the tables: beside the original post_stats.sql at least one test must fail; beside the fixed post_stats.sql every test must pass and nothing may raise an error; beside a hotfix that uses an inner JOIN at least one test must fail; beside a hotfix that subtracts 1 from every count at least one test must fail.",
+            "So add a post with no comments and a post with three, and test both sides: the quiet post is listed with 0, and the busy post shows 3. Run it with node run.mjs post_stats.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a comment that is not there, on purpose",
+        "post_stats.sql: new posts show 0 comments",
+        "post_stats.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/not-in-null",
+          "text": "1. NOT IN and a NULL"
+        },
+        {
+          "href": "/learn/sql-traps/left-join-where",
+          "text": "3. A WHERE that undoes a LEFT JOIN"
+        }
+      ],
+      "metaDescription": "COUNT(*) against COUNT(column): chapter 2 of SQL traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/sql-traps/count-star",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "left-join-where",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "A WHERE that undoes a LEFT JOIN",
+      "eyebrow": "SQL traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a quiet member vanishes on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where activity.sql has just made the tables users and posts and the function monthly_activity(month date). Add two members. Give the first a post in October 2026, and the second a post in September 2026 only. End with a SELECT that gives one value: how many members monthly_activity lists for October 2026, the month that starts on 2026-10-01.",
+            "The check runs your file twice, each time in a fresh database: beside the original activity.sql it must give 1 (the quiet member is missing), and beside a fixed activity.sql it must give 2. So it has to really call the function: a file that only says SELECT 1 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "activity.sql: quiet members are back in the report",
+          "interview": false,
+          "body": [
+            "Fix the function monthly_activity in activity.sql. For a month, it must list every member exactly once, with the number of posts they made in that month: 0 for a member who posted only in other months, 0 for a member who has never posted. A month runs from its first day at midnight up to, not including, the first day of the next month, so a post at midnight on the 1st counts and a post at midnight on the next month's 1st does not.",
+            "Keep the two tables as they are, and keep the function's name, its parameter (month date) and its columns: username, posts. The check uses its own members, posts and months, and a report that counts other months' posts is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "activity.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, activity.test.sql, that would have caught this bug before the report went into the deck. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file four times, each in a fresh database where a version of activity.sql has just made the tables: beside the original activity.sql at least one test must fail; beside the fixed activity.sql every test must pass and nothing may raise an error; beside a hotfix that keeps the rows where the post id is NULL at least one test must fail; beside a hotfix that drops the month filter at least one test must fail.",
+            "So add a member who posted only in another month, a member who never posted, and a member who posted in the month and in another one, and test every side: the quiet members are listed with 0, and the busy member's count has only that month's posts. Run it with node run.mjs activity.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a quiet member vanishes on purpose",
+        "activity.sql: quiet members are back in the report",
+        "activity.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/count-star",
+          "text": "2. COUNT(*) against COUNT(column)"
+        },
+        {
+          "href": "/learn/sql-traps/join-fanout",
+          "text": "4. Join fan-out doubles the sum"
+        }
+      ],
+      "metaDescription": "A WHERE that undoes a LEFT JOIN: chapter 3 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/left-join-where",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "join-fanout",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "Join fan-out doubles the sum",
+      "eyebrow": "SQL traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: likes paid three times, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where payouts.sql has just made the tables users, posts and comments and the view creator_payouts. Add one creator, give them one post with likes_count 10, and add three comments to that post. End with a SELECT that gives one value: the likes that creator_payouts shows for the creator.",
+            "The check runs your file twice, each time in a fresh database: beside the original payouts.sql it must give 30 (each like paid once per comment), and beside a fixed payouts.sql it must give 10. So it has to really read the view: a file that only says SELECT 30 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payouts.sql: the Creator Fund pays each like once",
+          "interview": false,
+          "body": [
+            "Fix the view creator_payouts in payouts.sql. For each member who has at least one post: likes is the sum of likes_count over their posts, each post counted once however many comments it has; comments is the number of comments on their posts; payout_rupees is 2 rupees a like plus 5 rupees a comment. Two posts with the same likes_count both count. A member with no posts is not listed, as before.",
+            "Keep the three tables as they are, and keep the view's name and its columns: username, likes, comments, payout_rupees. The check uses its own creators, posts and comments, and a fix that pays anyone less than they earned is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "payouts.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, payouts.test.sql, that would have caught this bug before the Fund paid out. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of payouts.sql has just made the tables: beside the original payouts.sql at least one test must fail; beside the fixed payouts.sql every test must pass and nothing may raise an error; beside a hotfix that sums only distinct likes counts at least one test must fail.",
+            "So add a creator with two posts that have the same likes_count, at least one of them with several comments, and test their likes (each post once), and their comments and payout too. Run it with node run.mjs payouts.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: likes paid three times, on purpose",
+        "payouts.sql: the Creator Fund pays each like once",
+        "payouts.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/left-join-where",
+          "text": "3. A WHERE that undoes a LEFT JOIN"
+        },
+        {
+          "href": "/learn/sql-traps/integer-division",
+          "text": "5. Integer division"
+        }
+      ],
+      "metaDescription": "Join fan-out doubles the sum: chapter 4 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/join-fanout",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "integer-division",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "Integer division",
+      "eyebrow": "SQL traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a zero rate on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where engagement.sql has just made the table posts and the view post_engagement. Add one post with 50 likes and 200 views. End with a SELECT that gives one value: the rate that post_engagement shows for that post.",
+            "The check runs your file twice, each time in a fresh database: beside the original engagement.sql it must give 0 (no engagement at all), and beside a fixed engagement.sql it must give 25. So it has to really read the view: a file that only says SELECT 0 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "engagement.sql: the dashboard shows real engagement",
+          "interview": false,
+          "body": [
+            "Fix the view post_engagement in engagement.sql. For each post, rate is the share of its views that became likes, as a percentage rounded to 2 decimals: 50 likes from 200 views is 25.00, 1 like from 3 views is 33.33, 2 likes from 3 views is 66.67, and a post every viewer liked is 100.00. A post with 0 views has a NULL rate, with no error. Every post is listed once.",
+            "Keep the table as it is, and keep the view's name and its columns: post_id, and rate as a numeric. The check uses its own posts, and a rate that loses its decimals (33.00 for 1 of 3) is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "engagement.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, engagement.test.sql, that would have caught this bug before the dashboard reached the investors. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file four times, each in a fresh database where a version of engagement.sql has just made the table: beside the original engagement.sql at least one test must fail; beside the fixed engagement.sql every test must pass and nothing may raise an error; beside a hotfix that casts to numeric after the division at least one test must fail; beside a hotfix that multiplies by 100 before dividing at least one test must fail.",
+            "So add posts whose rates you know, at least one of them not a whole number (1 like from 3 views is 33.33), and test the exact rates. Run it with node run.mjs engagement.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a zero rate on purpose",
+        "engagement.sql: the dashboard shows real engagement",
+        "engagement.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/join-fanout",
+          "text": "4. Join fan-out doubles the sum"
+        },
+        {
+          "href": "/learn/sql-traps/money-float",
+          "text": "6. Money in a float"
+        }
+      ],
+      "metaDescription": "Integer division: chapter 5 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/integer-division",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "money-float",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "Money in a float",
+      "eyebrow": "SQL traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "<p>The error is far below a paisa, so anything that rounds hides it. The wallet page rounds to two decimals and shows a clean amount. No error is raised, either: the sum is a valid float, just not the one you meant. It bites at a <strong>comparison</strong>:</p>\n<pre><code>SELECT 0.7::float8 + 0.1::float8 AS balance,\n       0.7::float8 + 0.1::float8 &gt;= 0.8 AS enough;</code></pre>\n<pre><code>      balance       │ enough\n────────────────────┼────────\n 0.7999999999999999 │ f</code></pre>\n<p>Rounding only inside the comparison is a trap of its own. It says yes, but the error stays in what is stored:</p>\n<pre><code>SELECT round((0.7::float8 + 0.1::float8)::numeric, 2) &gt;= 0.8 AS looks_enough,\n       (0.7::float8 + 0.1::float8) - 0.8 AS left_over;</code></pre>\n<pre><code> looks_enough │        left_over\n──────────────┼─────────────────────────\n t            │ -1.1102230246251565e-16</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: 10.80 that cannot be withdrawn",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where wallets.sql has just made the table wallets and the functions add_tip and withdraw. Make one wallet, tip it 10.70 and then 0.10 with add_tip, and end with a SELECT that gives one value: what withdraw gives when that wallet withdraws 10.80.",
+            "The check runs your file twice, each time in a fresh database: beside the original wallets.sql it must give 'insufficient' (the withdrawal is refused), and beside a fixed wallets.sql it must give 'paid'. So it has to really call the functions: a file that only says SELECT 'insufficient' fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wallets.sql: a withdrawal that adds up",
+          "interview": false,
+          "body": [
+            "Fix wallets.sql so a wallet holds exact rupees and paise. Tips of 10.70 and 0.10 make a balance of exactly 10.80, and withdrawing 10.80 then gives 'paid' and leaves exactly 0. Ten tips of 0.10 make exactly 1.00. Withdrawing more than the balance gives 'insufficient' and leaves the balance as it was. Tips of 0.10 and 0.20 then a withdrawal of 0.30 leave exactly 0.",
+            "The fix may change the table: wallets.balance must be a numeric column (numeric(12,2), for example), still in rupees. Keep the table's name and its columns (id, owner, balance), and keep add_tip(wallet, amount) and withdraw(wallet, amount) with their names, arguments and results. The check uses its own wallets, and a fix that only rounds inside the comparison lets 10.80 through but leaves a balance that is not exactly 0."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "wallets.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, wallets.test.sql, that would have caught this bug before the tips launch. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of wallets.sql has just made the table and the functions: beside the original wallets.sql at least one test must fail; beside the fixed wallets.sql every test must pass and nothing may raise an error; beside a hotfix that keeps the float and rounds only inside the comparison at least one test must fail.",
+            "So make a wallet, tip it 10.70 and 0.10, and test both parts: withdrawing the whole 10.80 is 'paid', and the balance left afterwards is exactly 0. Run it with node run.mjs wallets.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: 10.80 that cannot be withdrawn",
+        "wallets.sql: a withdrawal that adds up",
+        "wallets.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/integer-division",
+          "text": "5. Integer division"
+        },
+        {
+          "href": "/learn/sql-traps/text-matching",
+          "text": "7. Case, LIKE and the wildcards"
+        }
+      ],
+      "metaDescription": "Money in a float: chapter 6 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/money-float",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "text-matching",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "Case, LIKE and the wildcards",
+      "eyebrow": "SQL traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: raj_k taken on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where signup.sql has just made the table users and the function username_taken. Add a member rajak, and nobody called raj_k. End with a SELECT that gives one value: what username_taken gives for the name raj_k.",
+            "The check runs your file twice, each time in a fresh database: beside the original signup.sql it must give true (raj_k looks taken), and beside a fixed signup.sql it must give false. So it has to really ask the function: a file that only says SELECT true fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "signup.sql: the right names are taken",
+          "interview": false,
+          "body": [
+            "Fix the function username_taken in signup.sql. A name is taken only when a member has exactly that name, ignoring upper and lower case. With members rohan, rajak and 100rabh: ROHAN, Rohan and rohan are taken; raj_k is free (rajak is a different name), 100% is free, % alone is free, and a part of a name or a name with a space added is free. An _ or a % in the name is a letter like any other, not a wildcard.",
+            "Keep the table users as it is, and keep the function's name, its one text argument and its boolean result. The check uses its own members, and going back to a plain = (which lets ROHAN sign up next to rohan) is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "signup.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, signup.test.sql, that would have caught this bug before the hotfix shipped. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of signup.sql has just made the table and the function: beside the original signup.sql at least one test must fail; beside the fixed signup.sql every test must pass and nothing may raise an error; beside a hotfix that goes back to a plain = at least one test must fail.",
+            "So add members, then test both sides: a name that only matches as a pattern (raj_k beside rajak) is free, and the same name in other capitals (ROHAN beside rohan) is taken. Run it with node run.mjs signup.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: raj_k taken on purpose",
+        "signup.sql: the right names are taken",
+        "signup.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/money-float",
+          "text": "6. Money in a float"
+        },
+        {
+          "href": "/learn/sql-traps/pagination-order",
+          "text": "8. LIMIT and OFFSET with no order"
+        }
+      ],
+      "metaDescription": "Case, LIKE and the wildcards: chapter 7 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/text-matching",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "pagination-order",
+      "partNumber": 1,
+      "partTitle": "Everyday query traps",
+      "title": "LIMIT and OFFSET with no order",
+      "eyebrow": "SQL traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday query traps",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a member exported twice on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where export.sql has just made the table users and the function members_page. Add five members. Read page 1, with pages of 2, into a temporary table. Then update a member who is on page 1 (a profile edit, such as a new bio), read pages 2 and 3 into the same table, and end with a SELECT that gives one value: how many different members the table holds.",
+            "The check runs your file twice, each time in a fresh database: beside the original export.sql it must give 4 (one member read twice, one never), and beside a fixed export.sql it must give 5. So it has to really page through with an edit in between: a file that only says SELECT 4 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "export.sql: every member once",
+          "interview": false,
+          "body": [
+            "Fix the function members_page in export.sql so the pages are stable. Every page lists its members in id order, page 1 first: with seven members and pages of 3, page 1 is the first three by id, page 2 the next three, page 3 the last one, and a page past the end has no rows. Reading every page gives every member exactly once, also when members edit their profiles between one page and the next.",
+            "Keep the table users as it is, and keep the function's name, its arguments (page, size) and its columns: id, username, email. The check uses its own members, and members who joined in the same import share one created_at, so an order that can tie is as unstable as no order at all."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "export.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, export.test.sql, that would have caught this bug before the export shipped. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of export.sql has just made the table and the function: beside the original export.sql at least one test must fail; beside the fixed export.sql every test must pass and nothing may raise an error; beside a hotfix that orders by created_at at least one test must fail.",
+            "So add members who joined in the same import (one INSERT, all with the same created_at), page through them with a profile edit in between, and test that every member was read exactly once: nobody missing and nobody twice. Run it with node run.mjs export.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a member exported twice on purpose",
+        "export.sql: every member once",
+        "export.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/text-matching",
+          "text": "7. Case, LIKE and the wildcards"
+        },
+        {
+          "href": "/learn/sql-traps/between-timestamps",
+          "text": "9. BETWEEN and the last day"
+        }
+      ],
+      "metaDescription": "LIMIT and OFFSET with no order: chapter 8 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/pagination-order",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "between-timestamps",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "BETWEEN and the last day",
+      "eyebrow": "SQL traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: the 30th lost on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where signups.sql has just made the table users and the function signups. Add three members who joined on 1, 15 and 30 September 2026, the one on the 30th at 18:00 in the evening. End with a SELECT that gives one value: what signups gives for 2026-09-01 to 2026-09-30.",
+            "The check runs your file twice, each time in a fresh database: beside the original signups.sql it must give 2 (the member who joined on the 30th is not counted), and beside a fixed signups.sql it must give 3. So it has to really ask the function: a file that only says SELECT 2 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "signups.sql: the whole last day counts",
+          "interview": false,
+          "body": [
+            "Fix the function signups in signups.sql so both days, from_day and to_day, count whole: every member who joined from midnight at the start of from_day until just before midnight at the end of to_day. A member who joined at 2026-09-30 18:00 or at 23:59:59.5 counts for September; one who joined at exactly 2026-10-01 00:00:00 counts for October only, never for September; one who joined at 2026-09-01 00:00:00 counts for September. One day on its own, from the 30th to the 30th, counts that whole day. Days start and end at midnight in India's time, the server's.",
+            "Keep the table users as it is, and keep the function's name, its arguments (from_day date, to_day date) and its bigint result. The check uses its own members, and a fix that adds a day to the end of BETWEEN counts the member who joined at midnight on 1 October in September too."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "signups.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, signups.test.sql, that would have caught this bug before the report shipped. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of signups.sql has just made the table and the function: beside the original signups.sql at least one test must fail; beside the fixed signups.sql every test must pass and nothing may raise an error; beside a hotfix that adds a day to the end of BETWEEN at least one test must fail.",
+            "So add members at the edges, then test both ends of the month: a member who joined late on the last day counts for that month, and one who joined at exactly midnight on the next day does not. Run it with node run.mjs signups.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: the 30th lost on purpose",
+        "signups.sql: the whole last day counts",
+        "signups.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/pagination-order",
+          "text": "8. LIMIT and OFFSET with no order"
+        },
+        {
+          "href": "/learn/sql-traps/timestamp-timezone",
+          "text": "10. timestamp without a time zone"
+        }
+      ],
+      "metaDescription": "BETWEEN and the last day: chapter 9 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/between-timestamps",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "timestamp-timezone",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "timestamp without a time zone",
+      "eyebrow": "SQL traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: 9 am out at 2:30 pm, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where schedule.sql has just made the table scheduled_posts and the function due_posts(moment), which counts the posts due at that moment. Set the session's time zone to India's (Asia/Kolkata), as the app does for a member, and schedule one post for 2026-10-26 09:00, the wall clock the member typed, with no offset. Then set the time zone to UTC, as on the scheduler's new server. End with a SELECT that gives one value: how many posts due_posts says are due at 2026-10-26 09:00+05:30, 9 am in India.",
+            "The check runs your file twice, each time in a fresh database: beside the original schedule.sql it must give 0 (the post is not due at 9 am), and beside a fixed schedule.sql it must give 1. So it has to really change the time zone between saving and asking: a file that only says SELECT 0 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "schedule.sql: posts go out on time again",
+          "interview": false,
+          "body": [
+            "Fix schedule.sql so a post is due at the moment it was scheduled for, whatever the time zone of the session that saved it and of the session that asks. A post saved as 2026-10-26 09:00 from a session in India is due at 9 am India time when asked from India, from UTC or from New York, and not due a minute before. A post saved with an explicit offset (2026-10-27 03:30+00, from a UTC session) is due at exactly that moment. A post saved as 09:00 from a session in Dubai is due at 9 am Dubai time, which is 10:30 am in India.",
+            "The bug is in the table's design, so the fix may change the table. Keep the table's name and its columns (id, author, body, publish_at), and keep due_posts(moment timestamptz) returning how many posts are due. The check uses its own posts and time zones, and shifting the hours by hand is right in one time zone only."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "schedule.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, schedule.test.sql, that would have caught this bug before Saturday's server move. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of schedule.sql has just made the table: beside the original schedule.sql at least one test must fail; beside the fixed schedule.sql every test must pass and nothing may raise an error; beside a hotfix that keeps the old column and takes five and a half hours off publish_at at least one test must fail.",
+            "So schedule a post from a session in India, then ask due_posts from a UTC session and again from an India session, and test both sides each time: the post is due at the moment it was scheduled for, and not due a minute before. Run it with node run.mjs schedule.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: 9 am out at 2:30 pm, on purpose",
+        "schedule.sql: posts go out on time again",
+        "schedule.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/between-timestamps",
+          "text": "9. BETWEEN and the last day"
+        },
+        {
+          "href": "/learn/sql-traps/lost-update",
+          "text": "11. A lost update"
+        }
+      ],
+      "metaDescription": "timestamp without a time zone: chapter 10 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/timestamp-timezone",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "lost-update",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A lost update",
+      "eyebrow": "SQL traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: two likes, one counted, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where likes.sql has just made the tables users, posts and likes and the function like_post(user_id, post_id), and it can play two sessions at once: a line -- session a or -- session b starts a step on that connection. Add three members and one post with no likes. In session a, begin a transaction and like the post with like_post, and do not commit yet. In session b, have another member like the same post: it waits for session a's lock. Then commit session a, and end in session b with a SELECT that gives one value: the post's likes_count.",
+            "The check runs your file twice, each time in a fresh database: beside the original likes.sql it must give 1 (two likes, one counted), and beside a fixed likes.sql it must give 2. So the two likes really have to overlap: a file that only says SELECT 1 fails the second run. Run it with node run.mjs in the terminal: it prints each step, says which one waited for a lock, then prints your last SELECT."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "likes.sql: every like counts",
+          "interview": false,
+          "body": [
+            "Fix like_post in likes.sql so likes_count always matches the likes. One like at a time adds 1 each time. Two likes on the same post at the same moment (the second waiting for the first one's lock) add 2, and three add 3. Every like still inserts its row in likes, no like may fail or be skipped, and like_post returns the post's new count (2 for the like that waited, when two overlap).",
+            "Keep the three tables as they are, and keep like_post(user_id, post_id) and what it returns. The check runs its own sessions, and an UPDATE that only writes when the count is still the one it read is as wrong as the bug: it skips a like without an error."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "likes.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, likes.test.sql, that would have caught this bug before the busy hours. Use the lab's ok(condition, name) and is(got, want, name): each call is one test, and an error in any step is a failed test. The check runs your file four times, each in a fresh database where a version of likes.sql has just made the tables: beside the original likes.sql at least one test must fail; beside the fixed likes.sql every test must pass and nothing may raise an error; beside a fix that skips the +1 when the count changed, and beside a fix that gives up when the post is busy, at least one test must fail.",
+            "So make two likes overlap with session lines, as in your repro, then test both: the post has two rows in likes, and its likes_count is 2. Run it with node run.mjs likes.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: two likes, one counted, on purpose",
+        "likes.sql: every like counts",
+        "likes.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/timestamp-timezone",
+          "text": "10. timestamp without a time zone"
+        },
+        {
+          "href": "/learn/sql-traps/upsert-race",
+          "text": "12. Check, then insert"
+        }
+      ],
+      "metaDescription": "A lost update: chapter 11 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/lost-update",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "upsert-race",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Check, then insert",
+      "eyebrow": "SQL traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: the duplicate key, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where hashtags.sql has just made the tables users, posts, hashtags and post_hashtags and the function tag_post(post_id, tag), and it plays two sessions with session lines, as in case 11. Add two members and a post by each. In session a, begin a transaction and tag the first post with a brand new hashtag, and do not commit yet. In session b, tag the second post with the same new hashtag: it waits for session a. Then commit session a, and end in session b with a SELECT that gives one value: how many rows post_hashtags has.",
+            "The check runs your file twice, each time in a fresh database: beside the original hashtags.sql it must give 1 (session b's tag_post failed with a duplicate key), and beside a fixed hashtags.sql it must give 2. So the two calls really have to overlap: a file that only says SELECT 1 fails the second run. Run it with node run.mjs in the terminal: it prints each step and any error it raised, then your last SELECT."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "hashtags.sql: a new hashtag for two at once",
+          "interview": false,
+          "body": [
+            "Fix tag_post in hashtags.sql so it gets the hashtag or makes it, safely. A tag nobody has used yet is made and its id returned. A tag that already exists is reused: no new row, and its id returned. Names are kept exactly as given, so Chai is a different tag from chai. When two or three sessions tag posts with the same new tag at the same moment, there is one hashtag row, every post is tagged, every call returns that one id, and no call fails.",
+            "Keep the four tables as they are, with hashtags.name UNIQUE, and keep tag_post(post_id, tag) returning the tag's id. The check runs its own sessions, and catching the duplicate key error and returning NULL is as wrong as the bug: nothing fails, but a post is not tagged."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "hashtags.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, hashtags.test.sql, that would have caught this bug before members met it. Use the lab's ok(condition, name) and is(got, want, name): each call is one test, and an error in any step is a failed test. The check runs your file three times, each in a fresh database where a version of hashtags.sql has just made the tables: beside the original hashtags.sql at least one test must fail; beside the fixed hashtags.sql every test must pass and nothing may raise an error; beside a hotfix that catches the duplicate key and returns NULL at least one test must fail.",
+            "So make two tag_post calls with the same new tag overlap with session lines, then test both: the tag is made once, and both posts are tagged. Run it with node run.mjs hashtags.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: the duplicate key, on purpose",
+        "hashtags.sql: a new hashtag for two at once",
+        "hashtags.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/lost-update",
+          "text": "11. A lost update"
+        },
+        {
+          "href": "/learn/sql-traps/deadlock",
+          "text": "13. A deadlock from lock order"
+        }
+      ],
+      "metaDescription": "Check, then insert: chapter 12 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/upsert-race",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "deadlock",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A deadlock from lock order",
+      "eyebrow": "SQL traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: the deadlock, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where bill_split.sql has just made the tables wallets and batches and the function settle(name, ids, share). It plays sessions as in case 11, and now a third one, session c, holds a wallet with SELECT ... FOR UPDATE inside a transaction, to stop a batch halfway. Add wallets 1, 2 and 3 with 1000 rupees each. In session c, begin a transaction and lock wallet 3. In session a, run settle('dinner', ARRAY[1, 3, 2], 300): it locks wallet 1 and waits for 3. In session b, run settle('cab', ARRAY[2, 1], 150): it locks wallet 2 and waits for 1. Then commit session c, so a and b wait for each other. End with a step in session a, then a last step in session b with a SELECT that gives one value: how many rows batches has.",
+            "The check runs your file twice, each time in a fresh database: beside the original bill_split.sql it must give 1 (Postgres aborted one of the batches with deadlock detected), and beside a fixed bill_split.sql it must give 2. So the batches really have to cross: a file that only says SELECT 1 fails the second run. Whichever batch Postgres aborts, the count is 1. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bill_split.sql: every batch settles",
+          "interview": false,
+          "body": [
+            "Fix settle in bill_split.sql so batches that share wallets never deadlock. settle(name, ids, share) still means: the first wallet in ids paid the bill, it gets share for every other wallet, and every other wallet pays share. A settled batch adds one row to batches. When two batches share wallets in opposite orders, and when another session holds one of their wallets for a while, both batches wait as needed and then settle, with no error, and the balances afterwards are exact. That includes two batches whose payers are friends in each other's batch.",
+            "Keep the two tables as they are, and keep settle's name and arguments. The check runs its own sessions and wallets, and locking the payer first and only then the friends in order still deadlocks."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bill_split.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, bill_split.test.sql, that would have caught this bug before the nightly job met it. Use the lab's ok(condition, name) and is(got, want, name): each call is one test, and an error in any step (a deadlock) is a failed test. The check runs your file three times, each in a fresh database where a version of bill_split.sql has just made the tables: beside the original bill_split.sql at least one test must fail; beside the fixed bill_split.sql every test must pass and nothing may raise an error; beside a half fix that locks the payer's wallet first and then sorts the others at least one test must fail.",
+            "So cross two batches with three sessions, as in your repro, choosing them so each batch's payer is a friend in the other batch (for example one paid by wallet 1 that includes wallet 3, and one paid by wallet 3 that includes wallet 1), then test that both batches settled and that the balances are right. Run it with node run.mjs bill_split.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: the deadlock, on purpose",
+        "bill_split.sql: every batch settles",
+        "bill_split.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/upsert-race",
+          "text": "12. Check, then insert"
+        },
+        {
+          "href": "/learn/sql-traps/index-not-used",
+          "text": "14. An index the query cannot use"
+        }
+      ],
+      "metaDescription": "A deadlock from lock order: chapter 13 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/deadlock",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "index-not-used",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "An index the query cannot use",
+      "eyebrow": "SQL traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a whole-table sign-in on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where login.sql has just made the table users, its index on email and the function find_login(p). Add a few thousand members with generate_series, and one more, rohan, who signed up as Rohan@MingleSphere.io. Run ANALYZE on users. End with an EXPLAIN of a sign-in for rohan typed in lower case, SELECT * FROM find_login('rohan@minglesphere.io'): its plan is your file's value, as text.",
+            "The check runs your file twice, each time in a fresh database: beside the original login.sql the plan must read the whole table (a Seq Scan on users, with no Index Cond line), and beside a fixed login.sql it must use an index (an Index Cond line). With only a handful of rows reading them all is the right plan, so make enough members, or SET enable_seqscan = off before the EXPLAIN so the answer depends on the indexes alone. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "login.sql: sign-in finds its index",
+          "interview": false,
+          "body": [
+            "Fix login.sql so a sign-in can use an index. find_login(p) must still find a member whatever case they signed up with and whatever case they type: stored as Ishaan.M@MingleSphere.io, typed as ishaan.m@minglesphere.io, in capitals or exactly as stored, it finds ishaan. An email nobody has finds nobody, and an underscore or a percent sign in what is typed is just a character, never a pattern. With enable_seqscan off, the plan of SELECT * FROM find_login(...) must have an Index Cond line.",
+            "Keep the table users and its columns, and keep find_login's name, its argument and the rows it returns. Keep it a STABLE SQL function with one SELECT, so Postgres inlines it and EXPLAIN shows the query inside. You may add indexes. The check uses its own members, stored in mixed case, and a lookup that uses an index but cares about case is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "login.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, login.test.sql, that would have caught this bug before the members table grew. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of login.sql has just made the table: beside the original login.sql at least one test must fail; beside the fixed login.sql every test must pass and nothing may raise an error; beside a hotfix that compares email as stored (it uses the index, but cares about case) at least one test must fail.",
+            "So add members with emails in mixed case and test both sides: a sign-in typed in another case than the member signed up with finds them, and, with enable_seqscan off, the plan of a sign-in has an Index Cond line. A small PL/pgSQL function that runs EXPLAIN and returns its lines as text lets ok read the plan. Run it with node run.mjs login.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a whole-table sign-in on purpose",
+        "login.sql: sign-in finds its index",
+        "login.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/deadlock",
+          "text": "13. A deadlock from lock order"
+        },
+        {
+          "href": "/learn/sql-traps/update-join",
+          "text": "15. An UPDATE that hits every row"
+        }
+      ],
+      "metaDescription": "An index the query cannot use: chapter 14 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/index-not-used",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "update-join",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "An UPDATE that hits every row",
+      "eyebrow": "SQL traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: every post hidden on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where moderation.sql has just made the tables posts and reports and the function hide_reported(). Add three posts. Add one report on the second post with the status 'upheld', as a moderator did yesterday. Run the job with SELECT hide_reported(). End with a SELECT that gives one value: how many posts are hidden.",
+            "The check runs your file twice, each time in a fresh database: beside the original moderation.sql it must give 3 (every post hidden), and beside a fixed moderation.sql it must give 1. So it has to really run the job: a file that only says SELECT 3 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "moderation.sql: only reported posts are hidden",
+          "interview": false,
+          "body": [
+            "Fix hide_reported() in moderation.sql so it hides exactly the posts that have an upheld report. A post with one or more upheld reports is hidden. A post with only open or dismissed reports, or no reports at all, stays visible, and a post hidden already stays hidden. It returns how many posts it hid just now: a post with two upheld reports counts once, a post that was hidden already is not counted again, and a second run returns 0.",
+            "Keep the two tables as they are, and keep hide_reported's name, no arguments and its integer result. The check uses its own posts and reports, and a fix that hides posts whose reports were dismissed or are still open is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "moderation.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, moderation.test.sql, that would have caught this bug before the job ran on production. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file four times, each in a fresh database where a version of moderation.sql has just made the tables: beside the original moderation.sql at least one test must fail; beside the fixed moderation.sql every test must pass and nothing may raise an error; beside a rewrite with EXISTS that still hides every post at least one test must fail; and beside a fix that hides a post for any report, dismissed ones too, at least one test must fail.",
+            "So add posts and reports, run hide_reported(), and test every side: a post with an upheld report is hidden, a post nobody reported stays visible, and a post whose report was dismissed stays visible. Run it with node run.mjs moderation.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: every post hidden on purpose",
+        "moderation.sql: only reported posts are hidden",
+        "moderation.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/index-not-used",
+          "text": "14. An index the query cannot use"
+        },
+        {
+          "href": "/learn/sql-traps/sequence-gaps",
+          "text": "16. Gaps in a sequence"
+        }
+      ],
+      "metaDescription": "An UPDATE that hits every row: chapter 15 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/update-join",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "sequence-gaps",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Gaps in a sequence",
+      "eyebrow": "SQL traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "SQL",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.sql: a backfill that stops early, on purpose",
+          "interview": false,
+          "body": [
+            "Write repro.sql. It runs in a fresh, empty database where backfill.sql has just made the tables posts and backfilled and the function backfill(batch). Add five posts, so the sequence gives them ids 1 to 5. Then begin a transaction, add four more posts and roll it back, like the failed import: ids 6 to 9 are used up for good. Then add three more posts, which get ids 10 to 12. Let the sequence hand out every id: never write one yourself. End with a SELECT that gives one value: what backfill(3) returns, the number of posts it processed.",
+            "The check runs your file twice, each time in a fresh database: beside the original backfill.sql it must give 5 (it stops at the empty range 7 to 9), and beside a fixed backfill.sql it must give 8. So it has to really make the gap: a file that only says SELECT 5 fails the second run. Run it with node run.mjs in the terminal."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "backfill.sql: the backfill reaches the last post",
+          "interview": false,
+          "body": [
+            "Fix backfill(batch) in backfill.sql so it counts the words of every post into backfilled, exactly once, however the ids are spread out: small gaps, a gap far longer than a batch, or none at all. It works with any batch size, 1 or 1000 included, returns how many posts it processed, and with no posts at all returns 0 with no error. Each call starts from an empty backfilled.",
+            "Keep the two tables as they are, and keep backfill's name, its argument, its integer result and how it counts words. The check makes its own posts with gaps of every size, and a fix that only steps over small gaps is still wrong."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "backfill.test.sql: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a SQL test file, backfill.test.sql, that would have caught this bug before the backfill ran on production. Use the lab's ok(condition, name) and is(got, want, name): each call is one test. The check runs your file three times, each in a fresh database where a version of backfill.sql has just made the tables: beside the original backfill.sql at least one test must fail; beside the fixed backfill.sql every test must pass and nothing may raise an error; beside a hotfix that only stops after two empty ranges in a row at least one test must fail.",
+            "So make posts with a gap in their ids longer than three batches, for example ten ids burned by a rolled-back insert with a batch of 3, and posts after the gap. Then test that backfill processes every post, the ones after the gap too. Run it with node run.mjs backfill.test.sql."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.sql: a backfill that stops early, on purpose",
+        "backfill.sql: the backfill reaches the last post",
+        "backfill.test.sql: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/sql-traps/update-join",
+          "text": "15. An UPDATE that hits every row"
+        }
+      ],
+      "metaDescription": "Gaps in a sequence: chapter 16 of SQL traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/sql-traps/sequence-gaps",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:19:56.684Z"
+}

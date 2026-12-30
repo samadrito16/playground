@@ -1,0 +1,2567 @@
+{
+  "title": "Docker, start to ship",
+  "description": "Containers, images, Compose and production habits.",
+  "story": "Tapri’s menu site works on one laptop and nowhere else. You ship the machine.",
+  "summary": "26 chapters and 115 tasks in Docker. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Containers, images, Compose and production habits. 26 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Write good Dockerfiles",
+    "Handle data, ports and config",
+    "Run multi-container apps with Compose"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Containers",
+      "chapters": [
+        "first-container",
+        "container-lifecycle",
+        "exec-and-inspect",
+        "logs-and-debugging",
+        "run-options"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Images and Dockerfiles",
+      "chapters": [
+        "images",
+        "first-dockerfile",
+        "build-cache",
+        "cmd-and-entrypoint",
+        "config-without-rebuild",
+        "small-images",
+        "healthchecks-and-labels"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Data",
+      "chapters": [
+        "volumes",
+        "bind-mounts",
+        "backups"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Ports and config",
+      "chapters": [
+        "publishing-ports",
+        "talking-containers",
+        "limits-and-restarts"
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Compose",
+      "chapters": [
+        "first-compose",
+        "compose-build-and-env",
+        "compose-inner-loop"
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Production habits",
+      "chapters": [
+        "dont-run-as-root",
+        "attack-surface",
+        "secrets",
+        "your-own-registry"
+      ]
+    },
+    {
+      "number": 7,
+      "title": "The launch",
+      "chapters": [
+        "launch-day"
+      ]
+    }
+  ],
+  "id": "docker",
+  "source": "https://labs.chaicode.com/learn/docker",
+  "chapterCount": 26,
+  "taskCount": 115,
+  "chapters": [
+    {
+      "slug": "first-container",
+      "partNumber": 1,
+      "partTitle": "Containers",
+      "title": "Your first container",
+      "eyebrow": "Docker, start to ship · Chapter 1 of 26",
+      "lead": "By the end of this chapter you can run a container, keep a web server running in one, visit it, read its logs, and clear away the ones that finished. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a container, keep a web server running in one, visit it, read its logs, and clear away the ones that finished. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Containers",
+        "5 tasks",
+        "Docker",
+        "Free chapter"
+      ],
+      "why": "<p>Tapri's menu site works on Bunty's laptop. On Ravi's laptop it does not, and nobody is sure about the server. \"It works on my machine,\" says Bunty. Kabir's answer: then ship the machine.</p>\n<p>Without containers, Ravi installs nginx by hand on every machine, gets a different version on each one, and finds out which settings differ only when the site breaks. A <strong>container</strong> is an app together with everything it needs, started from an <strong>image</strong> that is the same everywhere. Bunty has already tried, and left two finished containers lying around.</p>",
+      "lesson": "<h3>Run a command in a container</h3><p>The lab has Docker ready, with the images the chapters use already loaded (it has no internet). <code>docker run</code> takes an image and, after it, the command to run inside:</p>\n<pre><code>$ docker run --rm alpine echo \"Chai is ready\"\nChai is ready</code></pre>\n<p><code>alpine</code> is a tiny Linux. Now the same kind of run without <code>--rm</code>, and with a name:</p>\n<pre><code>$ docker run --name chai-01-hello alpine cat /etc/alpine-release\n3.20.10\n$ docker ps\nCONTAINER ID  IMAGE       COMMAND     CREATED     STATUS      PORTS       NAMES\n$ docker ps -a\nCONTAINER ID  IMAGE                            COMMAND               CREATED                 STATUS                   PORTS       NAMES\n790f2845f277  docker.io/library/alpine:latest  echo it works on ...  Less than a second ago  Exited (0) 1 second ago              chai-01-bunty-test\n25876f1fb2a9  docker.io/library/alpine:latest  sh -c echo trying...  Less than a second ago  Exited (1) 1 second ago              chai-01-bunty-oops\n293e62f029a4  docker.io/library/alpine:latest  cat /etc/alpine-r...  Less than a second ago  Exited (0) 1 second ago              chai-01-hello</code></pre>\n<p><code>docker ps</code> lists running containers: none. <code>docker ps -a</code> lists <strong>all</strong> of them: Bunty's two, and <code>chai-01-hello</code>, whose <code>cat</code> printed one line and finished. Look at its STATUS. Your IDs will differ. (This lab's <code>docker</code> is Podman, which takes the same commands; image names show as <code>docker.io/library/alpine</code>.)</p>\n<p>With nothing after the image, <code>docker run alpine</code> runs alpine's own command, a shell, which ends at once and prints nothing. Give it a command.</p>\n<h3>Run a server</h3><p>A web server should keep running, so start it <strong>detached</strong> with <code>-d</code>, name it with <code>--name</code>, and publish its port with <code>-p</code>:</p>\n<pre><code>$ docker run -d --name chai-01-web -p 8000:80 nginx\n1b72a84f299a5e6a88044309436cceca30e0d5cae0780e35c9d7d9fe73d99ede\n$ docker ps\nCONTAINER ID  IMAGE                           COMMAND               CREATED        STATUS            PORTS                 NAMES\n1b72a84f299a  docker.io/library/nginx:latest  nginx -g daemon o...  2 seconds ago  Up 2 seconds ago  0.0.0.0:8000-&gt;80/tcp  chai-01-web\n$ curl -s localhost:8000 | head -4\n&lt;!DOCTYPE html&gt;\n&lt;html&gt;\n&lt;head&gt;\n&lt;title&gt;Welcome to nginx!&lt;/title&gt;</code></pre>\n<p><code>-p 8000:80</code> means the lab's port 8000 goes to port 80 in the container, where nginx listens. The lab's port comes first. A port nobody published has nobody behind it:</p>\n<pre><code>$ curl localhost:8001\ncurl: (7) Failed to connect to localhost port 8001 after 0 ms: Couldn't connect to server</code></pre>\n<p>A name belongs to one container, so running the same line twice fails:</p>\n<pre><code>$ docker run -d --name chai-01-web -p 8000:80 nginx\nError: creating container storage: the container name \"chai-01-web\" is already in use by 1b72a84f299a5e6a88044309436cceca30e0d5cae0780e35c9d7d9fe73d99ede. You have to remove that container to be able to reuse that name: that name is already in use</code></pre>\n<h3>Read the logs</h3><p><code>docker logs</code> prints what the container wrote. nginx writes a line for every visit, so after your curl, the end of the logs shows it:</p>\n<pre><code>$ docker logs --tail 3 chai-01-web\n2026/10/06 22:47:05 [notice] 1#1: start worker process 37\n2026/10/06 22:47:05 [notice] 1#1: start worker process 38\n10.0.2.100 - - [06/Oct/2026:22:47:07 +0000] \"GET / HTTP/1.1\" 200 615 \"-\" \"curl/7.88.1\" \"-\"</code></pre>\n<p>That last line is the visit: a <code>GET</code> of <code>/</code>, answered with <code>200</code>, by curl. Without <code>--tail</code> you get every line nginx printed since it started.</p>\n<h3>Clean up</h3><p>Finished containers stay, with their logs and files, until you remove them. <code>docker rm</code> takes one or more names. It refuses a running one, which here is a good thing:</p>\n<pre><code>$ docker rm chai-01-web\nError: cannot remove container 1b72a84f299a5e6a88044309436cceca30e0d5cae0780e35c9d7d9fe73d99ede as it is running - running or paused containers cannot be removed without force: container state improper\n$ docker rm chai-01-hello\nchai-01-hello</code></pre>\n<h3>Your turn</h3><p>Your five tasks are at the top, and the terminal prints them too (<code>lab tasks</code> shows them again). Visit the server before you read its logs, and keep <code>chai-01-web</code> while you clean up. The interview question asks you to say in your own words what you saw in <code>docker ps -a</code>. <code>lab reset</code> starts the chapter over.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run a one-off command in alpine",
+          "interview": false,
+          "body": [
+            "Run one small command inside a container, and let it finish.",
+            "1. Open the terminal below. It starts in the chapter folder.",
+            "2. Run docker run with the alpine image, then a command after the image name. echo with a short message is a good one.",
+            "3. Add --rm so Docker deletes the container when it finishes.",
+            "To pass: you ran docker run with alpine and a command after the image name, in the chapter folder. A run with nothing after the image does not count. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Start chai-01-web on port 8000",
+          "interview": false,
+          "body": [
+            "Start Tapri's web server in a container that keeps running.",
+            "1. Run a container from the nginx image and name it chai-01-web.",
+            "2. Start it detached (-d), so it keeps running in the background.",
+            "3. Publish the container's port 80 on the lab's port 8000. The lab's port comes first.",
+            "4. Run docker ps to see it running.",
+            "To pass: a container named chai-01-web runs from nginx now, and localhost:8000 shows the Welcome to nginx page."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Visit it, then read its logs",
+          "interview": false,
+          "body": [
+            "Visit the web server, then read what it printed about your visit.",
+            "1. Visit localhost:8000 with curl (or wget).",
+            "2. After that, read chai-01-web's logs with docker logs.",
+            "3. Find the line your visit left. It has GET and curl in it.",
+            "To pass: you ran curl (or wget) on localhost:8000, then docker logs chai-01-web, both in the chapter folder. The order matters: visit first, logs second."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Delete the finished containers",
+          "interview": false,
+          "body": [
+            "Bunty left finished containers behind. Delete them.",
+            "1. Run docker ps -a. It lists every container, the finished (Exited) ones too.",
+            "2. Delete Bunty's two containers with docker rm. Their names start with chai-01-bunty.",
+            "3. Delete any finished chai-01 container of your own too.",
+            "To pass: no finished (Exited) container with a name starting with chai-01 is left, and chai-01-web is still there."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: when the main process exits",
+          "interview": true,
+          "body": [
+            "Interview question: what happens to a container when its main process exits?",
+            "1. The main process is the command the container runs.",
+            "2. Write one sentence in your own words. Say what happens to the container.",
+            "3. Save the sentence in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says in plain words what the container itself does then."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "docker run: makes a container from an image and runs a command in it.",
+        "Detached, named and published: a server that keeps running in the background, with a name, reachable on one of the lab's ports.",
+        "docker logs: everything the container printed, a line for every visit too.",
+        "docker ps -a and docker rm: every container, finished ones too, and how to remove them."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/container-lifecycle",
+          "text": "2. The container graveyard"
+        }
+      ],
+      "metaDescription": "Learn to run a container, keep a web server running in one, visit it, read its logs, and clear away the ones that finished. A hands-on Docker, start to ship…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/docker/first-container",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "container-lifecycle",
+      "partNumber": 1,
+      "partTitle": "Containers",
+      "title": "The container graveyard",
+      "eyebrow": "Docker, start to ship · Chapter 2 of 26",
+      "lead": "By the end of this chapter you can move a container through its life (created, running, exited, removed), read its exit code, and stop or remove one that will not go quietly. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can move a container through its life (created, running, exited, removed), read its exit code, and stop or remove one that will not go quietly. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Containers",
+        "5 tasks",
+        "Docker",
+        "Free chapter"
+      ],
+      "why": "<p>Ravi runs <code>docker ps -a</code> on the lab machine and finds containers he has never heard of, all with Bunty's name on them. One is still running a <code>sleep</code>. Ravi's own menu server, <code>chai-02-web</code>, needs a restart, and it must stay the same container, with the same ID, because his notes and logs point at it.</p>\n<p>So far you know <code>docker run</code> and <code>docker rm</code>. Run is not enough here: a new <code>chai-02-web</code> would be a different container, and <code>docker rm</code> refuses the one that is still running. You need the steps in between.</p>",
+      "lesson": "<h3>Created, running, exited</h3><p><code>docker run</code> is two steps in one: <strong>create</strong> a container from an image, then <strong>start</strong> it. You can do them one at a time:</p>\n<pre><code>$ docker create --name chai-02-menu nginx\n56bbfc79e238b3313a2a1b3d59522490eec8301253b6ced814c8af2a3c35e774\n$ docker ps -a --filter name=chai-02-menu\nCONTAINER ID  IMAGE                           COMMAND               CREATED                 STATUS      PORTS       NAMES\n56bbfc79e238  docker.io/library/nginx:latest  nginx -g daemon o...  Less than a second ago  Created                 chai-02-menu\n$ docker start chai-02-menu\nchai-02-menu\n$ docker ps --filter name=chai-02-menu\nCONTAINER ID  IMAGE                           COMMAND               CREATED                 STATUS                     PORTS       NAMES\n56bbfc79e238  docker.io/library/nginx:latest  nginx -g daemon o...  Less than a second ago  Up Less than a second ago              chai-02-menu</code></pre>\n<p>A created container has its settings and its own files, but no process. <code>docker stop</code> stops a running one, <code>docker start</code> starts it again, and <code>docker restart</code> does both. It stays the <strong>same</strong> container: same ID, same files. <code>docker inspect</code> shows it, the ID first and then when it last started:</p>\n<pre><code>$ docker inspect -f \"{{.Id}} {{.State.StartedAt}}\" chai-02-web\ne6658a2efb3969c0629a4a49e07950f9449e238c06e9f666fa08b970546a7503 2026-10-06 22:50:11.926136966 +0000 UTC\n$ docker restart chai-02-web\nchai-02-web\n$ docker inspect -f \"{{.Id}} {{.State.StartedAt}}\" chai-02-web\ne6658a2efb3969c0629a4a49e07950f9449e238c06e9f666fa08b970546a7503 2026-10-06 22:50:12.714872341 +0000 UTC</code></pre>\n<p>The ID did not change; the start time moved on. Your IDs and times will differ.</p>\n<h3>Exit codes</h3><p>When the main process ends, the container is <strong>exited</strong>, and Docker keeps the process's exit code: <code>0</code> means it went fine, anything else means trouble. A shell can end with any code you like:</p>\n<pre><code>$ docker run --name chai-02-three alpine sh -c \"exit 3\"\n$ docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" chai-02-three\nexited 3\n$ docker ps -a --filter name=chai-02-three\nCONTAINER ID  IMAGE                            COMMAND       CREATED                 STATUS                             PORTS       NAMES\n3c9386bd7c74  docker.io/library/alpine:latest  sh -c exit 3  Less than a second ago  Exited (3) Less than a second ago              chai-02-three</code></pre>\n<p>Remember <strong>137</strong>: 128 plus 9, the process was killed by signal 9.</p>\n<h3>Stop or kill</h3><p>Here is a <code>sleep</code> like Bunty's, stopped and then killed, with <code>time</code> in front to see how long each took:</p>\n<pre><code>$ docker run -d --name chai-02-nap alpine sleep 3600\n8080770b20c1f072dcaf1fabf20de59e6119acf5404280919ed46587fbe28711\n$ time docker stop chai-02-nap\nWARN[0010] StopSignal SIGTERM failed to stop container chai-02-nap in 10 seconds, resorting to SIGKILL\nchai-02-nap\n\nreal\t0m10.144s\nuser\t0m0.001s\nsys\t0m0.003s\n$ docker start chai-02-nap\nchai-02-nap\n$ time docker kill chai-02-nap\nchai-02-nap\n\nreal\t0m0.052s\nuser\t0m0.001s\nsys\t0m0.002s\n$ docker inspect -f \"{{.State.ExitCode}}\" chai-02-nap\n137</code></pre>\n<p>Read the warning: it names the signal <code>docker stop</code> sent first, and the one it used after ten seconds. A <code>sleep</code> running as the container's first process ignores the first one, so the full ten seconds pass. An app that handles it gets the chance to finish what it was doing. <code>docker kill</code> took no time at all.</p>\n<h3>Removing</h3><p><code>docker rm</code> removes containers that are not running, several at once if you give it several names. It refuses a running one:</p>\n<pre><code>$ docker rm chai-02-bunty-stuck\nError: cannot remove container ed941e1c0b816303698e4a217d93e8e533450351b536f2714ca0cdde055308db as it is running - running or paused containers cannot be removed without force: container state improper\n$ time docker rm -f chai-02-bunty-stuck\nchai-02-bunty-stuck\n\nreal\t0m0.138s\nuser\t0m0.002s\nsys\t0m0.002s</code></pre>\n<p><code>-f</code> (force) removes it while it runs, at once. <code>docker container prune -f</code> removes <strong>every</strong> stopped container in one go: quick, and a mistake when one of them is a container you meant to keep.</p>\n<h3>Your turn</h3><p>Your five tasks are at the top, and the terminal prints them too (<code>lab tasks</code> shows them again). Ravi's container must be the same one afterwards, so no new <code>chai-02-web</code>. Task 4 leaves a stopped container behind on purpose, so do not prune after it. The interview question asks how stop and kill differ: the output above has everything you need. <code>lab reset</code> starts the chapter over.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Create chai-02-menu, then start it",
+          "interview": false,
+          "body": [
+            "Make a container and start it in two separate steps.",
+            "1. Make a container named chai-02-menu from the nginx image with docker create. Do not use docker run.",
+            "2. Run docker ps -a. It shows chai-02-menu as Created.",
+            "3. Start it with docker start.",
+            "To pass: you ran docker create for chai-02-menu in the chapter folder, and chai-02-menu runs nginx now. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Restart Ravi's chai-02-web",
+          "interview": false,
+          "body": [
+            "Ravi's notes use the ID of chai-02-web, so restart this same container.",
+            "1. Restart chai-02-web with docker restart (or docker stop, then docker start).",
+            "2. Do not delete it. A new container with the same name gets a new ID.",
+            "3. Run docker ps to see it running again.",
+            "To pass: chai-02-web is the same container as before (the same ID), it was started again after the chapter began, and it is running."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Delete Bunty's three containers",
+          "interview": false,
+          "body": [
+            "Bunty left three containers behind. Delete all three.",
+            "1. Run docker ps -a. Find every container whose name starts with chai-02-bunty. One of them is still running.",
+            "2. Delete all three with docker rm. For the running one, stop it first or add -f.",
+            "3. Do not delete chai-02-web.",
+            "To pass: no container with a name starting with chai-02-bunty is left, and chai-02-web is still there."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Leave behind chai-02-seven, exited with code 7",
+          "interview": false,
+          "body": [
+            "Make a container that ends with exit code 7, and keep it.",
+            "1. Run a container named chai-02-seven from the alpine image.",
+            "2. Give it a command that ends with exit code 7. A shell can end with any exit code you choose.",
+            "3. Do not add --rm, and do not delete it later.",
+            "To pass: chai-02-seven is there, made from alpine, finished (Exited), with exit code 7. docker container prune deletes it too, so do not use prune."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: docker stop or docker kill",
+          "interview": true,
+          "body": [
+            "Interview question: how is docker stop different from docker kill?",
+            "1. Say what docker stop sends first, and why.",
+            "2. Say what docker kill does instead.",
+            "3. Save your answer (one or two sentences) in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says both things: what stop does first, and what kill does."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "docker create and docker start: the two halves of docker run.",
+        "docker stop, docker restart and docker kill: the same container, stopped or started again.",
+        "Exit codes: the number a container leaves behind when it ends.",
+        "docker rm -f and prune: removing a running container, and removing too much."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/first-container",
+          "text": "1. Your first container"
+        },
+        {
+          "href": "/learn/docker/exec-and-inspect",
+          "text": "3. Break in and look around"
+        }
+      ],
+      "metaDescription": "Learn to move a container through its life (created, running, exited, removed), read its exit code, and stop or remove one that will not go quietly. A…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/docker/container-lifecycle",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "exec-and-inspect",
+      "partNumber": 1,
+      "partTitle": "Containers",
+      "title": "Break in and look around",
+      "eyebrow": "Docker, start to ship · Chapter 3 of 26",
+      "lead": "By the end of this chapter you can work inside a running container: run commands in it, copy files in and out, and read its settings. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can work inside a running container: run commands in it, copy files in and out, and read its settings. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Containers",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>The orders API runs in <code>chai-03-api</code>. Bunty spent an evening \"debugging it from the inside\", and on the way he saved Tapri's payment key in a hidden file somewhere under <code>/app</code>, so he would not have to type it again. Kabir wants it out of there, kept safe, and deleted inside. Meera has a new menu (<code>menu.json</code> in the chapter folder) that the API must serve today. And Ravi wants to know where on the lab machine the API keeps its orders, so he can back them up.</p>\n<p>So far you can only start and stop containers from the outside. Removing <code>chai-03-api</code> and starting a fresh one would lose what is inside it and stop the orders. You need to get in while it runs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run a command inside chai-03-api",
+          "interview": false,
+          "body": [
+            "Run a second command inside a container that is already running.",
+            "1. Run docker exec, then the name chai-03-api, then a command to run inside it.",
+            "2. A listing of the /app folder is a good command to try.",
+            "To pass: you ran docker exec chai-03-api with a command after the name, in the chapter folder, and it worked. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Copy Bunty's key out as bunty.key",
+          "interview": false,
+          "body": [
+            "Bunty saved a payment key in a hidden file somewhere under /app in chai-03-api. Copy it out.",
+            "1. Find the hidden file under /app inside chai-03-api. Hidden names start with a dot.",
+            "2. Copy the file out of the container with docker cp, into the chapter folder, with the name bunty.key.",
+            "3. Run cat bunty.key to see the key.",
+            "To pass: bunty.key in the chapter folder has exactly the key from the container, and you ran docker cp from chai-03-api in the chapter folder. Copy it before you delete it in task 3."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Delete the key inside chai-03-api",
+          "interview": false,
+          "body": [
+            "Delete Bunty's key file inside the container.",
+            "1. Do task 2 first. The key must be copied out before you delete it.",
+            "2. Use docker exec to run rm inside chai-03-api, with the full path of the hidden file.",
+            "3. Do not delete the container, and do not start a new one.",
+            "To pass: the key file is gone from chai-03-api, chai-03-api is still running, and the app is still inside it."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Copy Meera's menu into chai-03-api",
+          "interview": false,
+          "body": [
+            "Meera wrote a new menu. Put it into the running app.",
+            "1. Copy menu.json from the chapter folder into chai-03-api at /app/menu.json with docker cp. It replaces the old one.",
+            "2. Run curl localhost:8003/menu to see the new menu.",
+            "To pass: localhost:8003/menu shows the new menu, with Bun maska in it."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "Save the orders folder in orders-path.txt",
+          "interview": false,
+          "body": [
+            "chai-03-api sees a folder of the lab machine as /data. Find which folder it is.",
+            "1. Run docker inspect chai-03-api and look at Mounts.",
+            "2. Find the mount whose Destination is /data. Its Source is the folder on the lab machine.",
+            "3. Save only that Source path in orders-path.txt, in the chapter folder.",
+            "To pass: orders-path.txt has the full Source path of the /data mount, and nothing else."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "docker exec: runs another command inside a running container.",
+        "docker cp: copies files from a container to the lab machine, and back.",
+        "docker inspect: everything Docker knows about a container, with -f to pick one field."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/container-lifecycle",
+          "text": "2. The container graveyard"
+        },
+        {
+          "href": "/learn/docker/logs-and-debugging",
+          "text": "4. Why did it die?"
+        }
+      ],
+      "metaDescription": "Learn to work inside a running container: run commands in it, copy files in and out, and read its settings. A hands-on Docker, start to ship chapter with 5…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/exec-and-inspect",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "logs-and-debugging",
+      "partNumber": 1,
+      "partTitle": "Containers",
+      "title": "Why did it die?",
+      "eyebrow": "Docker, start to ship · Chapter 4 of 26",
+      "lead": "By the end of this chapter you can find out why a container stopped, from its logs and its exit code, and run it again with what it was missing. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can find out why a container stopped, from its logs and its exit code, and run it again with what it was missing. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Containers",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ravi's message arrives early: \"Orders API is down. Price tool too.\" Bunty started both last night and went home. The orders API, <code>chai-04-api</code>, should be serving the indiranagar kitchen on port 8004, and the price tool, <code>chai-04-prices</code>, should print the price list and finish. This is all that is running:</p>\n<pre><code>$ docker ps\nCONTAINER ID  IMAGE       COMMAND     CREATED     STATUS      PORTS       NAMES</code></pre>\n<p>Starting them again and hoping is the guess everyone makes first. A container that died because of how it was started dies the same way on every start. Both of Bunty's containers left a note saying why: you need to know where to read it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Read the end of chai-04-api's logs",
+          "interview": false,
+          "body": [
+            "chai-04-api stopped. Its logs say why.",
+            "1. Run docker logs on chai-04-api with --tail and a number, such as 3. It shows only the last lines.",
+            "2. Read the last line. It says what the API was missing.",
+            "To pass: you ran docker logs with --tail and a number on chai-04-api, in the chapter folder, and it worked. In this lab, -n does not work in place of --tail. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Save chai-04-api's exit code in exit-code.txt",
+          "interview": false,
+          "body": [
+            "Find the exit code chai-04-api stopped with, and save it.",
+            "1. Run docker ps -a, or docker inspect on chai-04-api. Find its exit code.",
+            "2. Save that number in exit-code.txt, in the chapter folder.",
+            "3. Do this before task 3, because task 3 deletes the old container.",
+            "To pass: exit-code.txt has the exit code, and no other digits at all. Words around the number are fine, but not the 04 of the name."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-04-api for the indiranagar kitchen",
+          "interview": false,
+          "body": [
+            "Start the API again, with the setting it was missing.",
+            "1. Delete the old chai-04-api with docker rm. Its name is taken, and its settings cannot change.",
+            "2. Run a new container named chai-04-api from the image chai-04-api:1.0, detached (-d).",
+            "3. Use -e to set the setting the logs named. Its value is indiranagar.",
+            "4. Publish the container's port 3000 on the lab's port 8004.",
+            "To pass: chai-04-api runs from chai-04-api:1.0, the setting is indiranagar in its environment, and localhost:8004 answers for the indiranagar kitchen."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Make chai-04-prices finish with exit code 0",
+          "interview": false,
+          "body": [
+            "chai-04-prices also failed. Bunty ran it with the wrong command.",
+            "1. Read the logs of chai-04-prices. Python says which file it could not open.",
+            "2. Delete the old chai-04-prices with docker rm.",
+            "3. Run a new container named chai-04-prices from the image chai-04-prices:1.0, with nothing after the image name. Then it runs the image's own command.",
+            "To pass: chai-04-prices is made from chai-04-prices:1.0, it finished with exit code 0, and its logs show the price list (Masala chai and the rest)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "docker logs: everything the container's process printed, even after it exited, and --tail for only the end.",
+        "The exit code: the number the process left behind, in docker inspect and docker ps -a.",
+        "Settings are fixed: a container's environment and command are set when it is made, so a fix means a new container.",
+        "The command after the image: what replaces the image's own command."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/exec-and-inspect",
+          "text": "3. Break in and look around"
+        },
+        {
+          "href": "/learn/docker/run-options",
+          "text": "5. Run options"
+        }
+      ],
+      "metaDescription": "Learn to find out why a container stopped, from its logs and its exit code, and run it again with what it was missing. A hands-on Docker, start to ship…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/logs-and-debugging",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "run-options",
+      "partNumber": 1,
+      "partTitle": "Containers",
+      "title": "Run options",
+      "eyebrow": "Docker, start to ship · Chapter 5 of 26",
+      "lead": "By the end of this chapter you can change how a container runs (its settings, its name on the network, its labels, its command) on the docker run line, without building a new image. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can change how a container runs (its settings, its name on the network, its labels, its command) on the docker run line, without building a new image. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Containers",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri is opening its Indiranagar branch. Ravi has written the branch's settings into <code>branch.env</code>, and Meera has one change: chai is Rs 25 during launch week. Ravi also wants the price tool asked a quick question now and then, without containers piling up after it.</p>\n<p>Bunty's plan is to edit the code and build a new image for every branch and every price change. That is a new image to build, store and keep track of each time, and the price changes back next week. One image can serve every branch: what changes goes on the <code>docker run</code> line.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Start chai-05-api with branch.env, chai at 25",
+          "interview": false,
+          "body": [
+            "Start the branch API with the settings in branch.env, but with Meera's new chai price.",
+            "1. Run a container named chai-05-api from chai-05-api:1.0, detached (-d).",
+            "2. Give it every setting in branch.env with --env-file branch.env.",
+            "3. Set CHAI_PRICE to 25 with -e. It wins over the 20 in the file.",
+            "4. Publish the container's port 3000 on the lab's port 8005. Put every option before the image name.",
+            "To pass: chai-05-api is running, its environment has TAPRI_BRANCH=indiranagar, OPENS_AT=7am and CHAI_PRICE=25, and localhost:8005 shows chai at 25. You started it with --env-file, in the chapter folder, and the command worked."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Give chai-05-api its hostname and label",
+          "interview": false,
+          "body": [
+            "chai-05-api also needs a hostname and a label.",
+            "1. Give it the hostname chai-05-indiranagar with --hostname.",
+            "2. Give it the label team=orders with --label.",
+            "3. Both are fixed when the container is made. If chai-05-api runs without them, delete it with docker rm -f and run it again with every option from task 1 too.",
+            "To pass: chai-05-api has the hostname chai-05-indiranagar and the label team=orders, and task 1 still passes."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Ask the price tool about a samosa",
+          "interview": false,
+          "body": [
+            "Ask the price tool for the price of a samosa.",
+            "1. Run a container from chai-05-prices:1.0 with --rm before the image name.",
+            "2. Put samosa after the image name. The tool prints its price, and the container deletes itself.",
+            "3. Run docker ps -a. Delete any container made from chai-05-prices.",
+            "To pass: you ran docker run with --rm, chai-05-prices:1.0 and samosa, in the chapter folder, and it worked. No container made from chai-05-prices is left, from this task or any other."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "List the price tool's /tool folder",
+          "interview": false,
+          "body": [
+            "Look inside the price tool's image.",
+            "1. Run a container from chai-05-prices:1.0 with --entrypoint ls, so it runs ls in place of its program.",
+            "2. Put the folder to list, /tool, after the image name.",
+            "3. Add --rm too, so no container is left for task 3.",
+            "To pass: you ran docker run with --entrypoint before chai-05-prices:1.0, in the chapter folder, and it worked. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: what --rm saves you from",
+          "interview": true,
+          "body": [
+            "Interview question: what does --rm save you from?",
+            "1. Think about what happens to one-off containers without --rm.",
+            "2. Write one or two sentences in your own words.",
+            "3. Save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what happens to finished containers without --rm."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Settings from outside: -e and --env-file for environment variables, --hostname and --label.",
+        "Options before the image: everything after the image name is the command.",
+        "Command and entrypoint: what the words after the image replace, and --entrypoint to run another program.",
+        "--rm: a container that removes itself when it exits."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/logs-and-debugging",
+          "text": "4. Why did it die?"
+        },
+        {
+          "href": "/learn/docker/images",
+          "text": "6. The image warehouse"
+        }
+      ],
+      "metaDescription": "Learn to change how a container runs (its settings, its name on the network, its labels, its command) on the docker run line, without building a new image. A…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/run-options",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "images",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "The image warehouse",
+      "eyebrow": "Docker, start to ship · Chapter 6 of 26",
+      "lead": "By the end of this chapter you can tell an image from its names, tidy up the images on a machine, count an image's layers, and carry an image to another machine as one file. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell an image from its names, tidy up the images on a machine, count an image's layers, and carry an image to another machine as one file. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bunty built the menu site into an image and was so sure it was the last one that he tagged it three times:</p>\n<pre><code>$ docker images chai-06-menu\nREPOSITORY              TAG          IMAGE ID      CREATED        SIZE\nlocalhost/chai-06-menu  final        e3cdab59231a  4 seconds ago  49.7 MB\nlocalhost/chai-06-menu  final-final  e3cdab59231a  4 seconds ago  49.7 MB\nlocalhost/chai-06-menu  latest       e3cdab59231a  4 seconds ago  49.7 MB</code></pre>\n<p>Ravi needs a proper version number on it, a warehouse with nothing old lying around, and the image on the new branch's server, which has no registry and no internet. With what you know so far you can only run images. Building it again on that server would give a different image, and nobody could say which one was tested.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Tag Bunty's menu image as chai-06-menu:1.0",
+          "interview": false,
+          "body": [
+            "Bunty's menu image has three names: chai-06-menu:final, chai-06-menu:final-final and chai-06-menu:latest. Give it a good name.",
+            "1. Run docker images. All three names have the same image ID.",
+            "2. Give the image the new name chai-06-menu:1.0 with docker tag. Do not build a new image.",
+            "3. Run docker images chai-06-menu. You see four names and one ID.",
+            "To pass: chai-06-menu:1.0 is the same image as Bunty's, with the same image ID."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Delete the old tags and the junk image",
+          "interview": false,
+          "body": [
+            "Delete the names you do not need.",
+            "1. Delete the names chai-06-menu:final, chai-06-menu:final-final and chai-06-menu:latest with docker rmi. Delete them by name, not by ID.",
+            "2. Delete the image chai-06-junk:old too.",
+            "3. Delete any practice names you made that start with chai-06.",
+            "To pass: the only image name left that starts with chai-06 is chai-06-menu:1.0."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Count the layers of chai-06-menu:1.0",
+          "interview": false,
+          "body": [
+            "Count the filesystem layers in chai-06-menu:1.0.",
+            "1. Run docker image inspect on chai-06-menu:1.0. Find RootFS and its Layers list.",
+            "2. Count the layers in that list. Do not count the rows of docker image history.",
+            "3. Save only the number in layers.txt, in the chapter folder.",
+            "To pass: layers.txt has the number of layers in RootFS.Layers of chai-06-menu:1.0, and no other number."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Save it to chai-06-menu.tar and load it back",
+          "interview": false,
+          "body": [
+            "Save the image in a file, delete it, then load it back from the file. Do the steps in this order.",
+            "1. Save chai-06-menu:1.0 with docker save into the file chai-06-menu.tar, in the chapter folder. Use the name chai-06-menu:1.0, not the ID.",
+            "2. Delete chai-06-menu:1.0 with docker rmi chai-06-menu:1.0.",
+            "3. Load it back from chai-06-menu.tar with docker load.",
+            "4. Run docker images chai-06-menu. 1.0 is back, with the same ID.",
+            "To pass: chai-06-menu.tar is in the chapter folder and has the name chai-06-menu:1.0 in it. You ran docker rmi chai-06-menu:1.0, and after it docker load, both in the chapter folder, and both worked. chai-06-menu:1.0 is back, with the same image ID."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Tags and IDs: an image is its ID; a tag is only a name pointing at it, and docker tag adds one.",
+        "docker rmi: removes a name, and the image goes with its last name.",
+        "Layers: what docker image history lists, and how many layers an image really has.",
+        "docker save and docker load: an image packed into one tar file, and unpacked again."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/run-options",
+          "text": "5. Run options"
+        },
+        {
+          "href": "/learn/docker/first-dockerfile",
+          "text": "7. Your first Dockerfile"
+        }
+      ],
+      "metaDescription": "Learn to tell an image from its names, tidy up the images on a machine, count an image's layers, and carry an image to another machine as one file. A…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/images",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "first-dockerfile",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "Your first Dockerfile",
+      "eyebrow": "Docker, start to ship · Chapter 7 of 26",
+      "lead": "By the end of this chapter you can write a Dockerfile, build your own image from it, run it, and ship a change as a new version. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a Dockerfile, build your own image from it, run it, and ship a change as a new version. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ravi needs Tapri's menu API (a small node server in <code>app/</code> that serves <code>app/menu.txt</code>) on the server today, and on two more next month.</p>\n<p>Every image so far came from somebody else. Bunty's plan is to start a plain node container and <code>docker cp</code> the files in, as in chapter 3. That is a step by hand on every server, and the day the container is replaced the files are gone: the new one starts from plain node again.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Write the menu API's Dockerfile",
+          "interview": false,
+          "body": [
+            "Write the recipe Docker uses to build the menu API's image.",
+            "1. Look inside the app folder. It has server.js and menu.txt.",
+            "2. Make a file named Dockerfile in the chapter folder, with nano or printf.",
+            "3. Write five lines: FROM node:24-alpine, a WORKDIR of /app, a COPY of the files in app/, an EXPOSE of port 3000, and a CMD that runs node server.js.",
+            "4. Copy the files so that server.js and menu.txt are directly in /app, not in /app/app.",
+            "To pass: Dockerfile is in the chapter folder, starts FROM a node image, and has a WORKDIR, a COPY, an EXPOSE and a CMD line."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Build it as chai-07-api:1.0",
+          "interview": false,
+          "body": [
+            "Build an image from your Dockerfile.",
+            "1. Run docker build in the chapter folder. The build folder is the chapter folder, a single dot.",
+            "2. Name the image chai-07-api:1.0 with -t.",
+            "3. If the build stops, read the error, fix the Dockerfile and build again.",
+            "To pass: the image chai-07-api:1.0 is there, its working folder is /app, it exposes port 3000, and its command runs node server.js."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-07-api on port 8007",
+          "interview": false,
+          "body": [
+            "Run your own image as a container.",
+            "1. Run a container named chai-07-api from chai-07-api:1.0, detached (-d).",
+            "2. Publish the container's port 3000 on the lab's port 8007. The lab's port comes first.",
+            "3. Run curl localhost:8007 to see the menu.",
+            "To pass: chai-07-api runs from chai-07-api:1.0, and localhost:8007 shows the menu. After task 4 it runs 1.1 instead, and that still passes."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Ship Ginger chai as version 1.1",
+          "interview": false,
+          "body": [
+            "Add Ginger chai to the menu, and ship it as a new image.",
+            "1. Add the line Ginger chai,25 at the end of app/menu.txt, exactly as written. Keep the other lines.",
+            "2. Build a new image named chai-07-api:1.1.",
+            "3. Delete the old chai-07-api container with docker rm -f.",
+            "4. Run a new chai-07-api from chai-07-api:1.1, detached, on port 8007 again.",
+            "To pass: chai-07-api runs from chai-07-api:1.1, and localhost:8007 shows Ginger chai at 25."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A Dockerfile: the recipe for an image, written down once, one instruction per line.",
+        "docker build: turns the recipe and your files into an image with a name and a tag.",
+        "Layers: what each instruction adds to the image, and what it only sets.",
+        "Versions: an image never changes, so a change ships as a new tag and a new container."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/images",
+          "text": "6. The image warehouse"
+        },
+        {
+          "href": "/learn/docker/build-cache",
+          "text": "8. Cache is money"
+        }
+      ],
+      "metaDescription": "Learn to write a Dockerfile, build your own image from it, run it, and ship a change as a new version. A hands-on Docker, start to ship chapter with 4 tasks…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/first-dockerfile",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "build-cache",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "Cache is money",
+      "eyebrow": "Docker, start to ship · Chapter 8 of 26",
+      "lead": "By the end of this chapter you can order a Dockerfile so rebuilds take seconds, keep files out of a build with .dockerignore, and ship a rebuilt image. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can order a Dockerfile so rebuilds take seconds, keep files out of a build with .dockerignore, and ship a rebuilt image. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bunty has put Tapri's orders API in <code>app/</code> with a Dockerfile, and every small fix to <code>server.js</code> costs him the slow install again. Here is his second build, after adding one comment to <code>server.js</code> (he tagged it 0.1):</p>\n<pre><code>$ docker build -t chai-08-api:0.1 app\nSTEP 1/5: FROM node:24-alpine\nSTEP 2/5: WORKDIR /app\n--&gt; Using cache 9248bf9c372179f305e63b84c37efe873a7cf213286d1b96c74e1660443d4291\n--&gt; 9248bf9c372\nSTEP 3/5: COPY . .\n--&gt; 6e5d8e96daa\nSTEP 4/5: RUN node install.js\ninstalling chai-utils (this takes a while)...\nadded 1 package in 3s\n--&gt; 9c345f1721b\nSTEP 5/5: CMD [\"node\", \"server.js\"]\nCOMMIT chai-08-api:0.1\n--&gt; dffec62f86f\nSuccessfully tagged localhost/chai-08-api:0.1\ndffec62f86fb12733af18c0e8ca579f9fc52b6119f6d1eb70b2b17f43a5768cb</code></pre>\n<p>(<code>install.js</code> is Tapri's stand-in for <code>npm install</code>: the lab has no internet, so it takes three seconds to write <code>node_modules</code>. A real install takes minutes.) Worse, Ravi found the payment key inside the image:</p>\n<pre><code>$ docker run --rm chai-08-api:0.1 cat .env\nPAYMENT_KEY=sk_live_tapri_4f9a2c7e1b</code></pre>\n<p>Building more often will not help: what decides the waiting, and what goes in, is the Dockerfile and the folder it builds from.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Put the install step before the code",
+          "interview": false,
+          "body": [
+            "Change the order of the steps in app/Dockerfile, so a code change does not run the slow install again.",
+            "1. Open app/Dockerfile. Find the install step: the RUN line that runs node install.js.",
+            "2. Before the install step, copy only package.json and install.js.",
+            "3. After the install step, copy the rest of the app.",
+            "4. Keep the same base image, working folder and command.",
+            "To pass: app/Dockerfile builds with the app folder as the context. When only server.js changes, the build takes the install step from the cache."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Keep node_modules and .env out with app/.dockerignore",
+          "interview": false,
+          "body": [
+            "Keep the folder from Bunty's Mac and the payment key out of the image.",
+            "1. Make a file called .dockerignore in the app folder, next to app/Dockerfile.",
+            "2. Write node_modules on one line and .env on the next line.",
+            "3. Build the image chai-08-api:1.0 with the app folder as the context.",
+            "To pass: app/.dockerignore lists node_modules and .env. The image chai-08-api:1.0 has no .env in /app, and its node_modules is the one the install made during the build."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-08-api on port 8008",
+          "interview": false,
+          "body": [
+            "Run the orders API from your new image.",
+            "1. Build chai-08-api:1.0 with the app folder as the context.",
+            "2. Start a container named chai-08-api from it, in the background.",
+            "3. Publish the container's port 3000 on the lab's port 8008.",
+            "4. Run curl on localhost:8008 to see the answer.",
+            "To pass: chai-08-api is running from chai-08-api:1.0, and localhost:8008 answers with the tapri-orders JSON."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Ship Meera's new message from the cache",
+          "interview": false,
+          "body": [
+            "Meera wants a new message. Ship it, and let the build reuse the install step.",
+            "1. Build chai-08-api:1.0 first (task 3). Change server.js only after that.",
+            "2. In app/server.js, change the message Orders are open to Orders are open, chai is hot.",
+            "3. Build chai-08-api:1.0 again, with the same name and tag. The install step should say Using cache.",
+            "4. Delete the container chai-08-api. Start it again the same way as in task 3, on port 8008.",
+            "To pass: chai-08-api runs the newest chai-08-api:1.0, and localhost:8008 shows the new message. The install step in the image must be older than your change to server.js, so build first and edit after."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: why COPY . . early breaks the cache",
+          "interview": true,
+          "body": [
+            "Interview question: why does copying the whole folder before the install step break the cache?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say what a change to any file does to that copy.",
+            "3. Say what then happens to the steps after it.",
+            "4. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what a change to any file does, and what it means for the cache or the steps after it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "The build cache: which steps a rebuild reuses, and why one change makes every later step run again.",
+        "Step order: slow steps that rarely change go first.",
+        ".dockerignore: files the build never sees.",
+        "Shipping a rebuild: a running container keeps its old image."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/first-dockerfile",
+          "text": "7. Your first Dockerfile"
+        },
+        {
+          "href": "/learn/docker/cmd-and-entrypoint",
+          "text": "9. CMD vs ENTRYPOINT"
+        }
+      ],
+      "metaDescription": "Learn to order a Dockerfile so rebuilds take seconds, keep files out of a build with .dockerignore, and ship a rebuilt image. A hands-on Docker, start to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/build-cache",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "cmd-and-entrypoint",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "CMD vs ENTRYPOINT",
+      "eyebrow": "Docker, start to ship · Chapter 9 of 26",
+      "lead": "By the end of this chapter you can write an image that behaves like a command: a fixed program, default arguments, and arguments you give it on the docker run line. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write an image that behaves like a command: a fixed program, default arguments, and arguments you give it on the docker run line. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ravi wants Tapri's price tool (<code>tool/price.py</code>) in an image, so the counter laptop can price an order without installing Python. Bunty built <code>chai-09-price:0.1</code>, and it ignores every order:</p>\n<pre><code>$ docker run --rm chai-09-price:0.1 masala 2\nusage: price.py menu | price.py &lt;chai&gt; [cups]</code></pre>\n<p>In chapter 5 you replaced an image's arguments from the run line. That only works if the image was written to take them, and Bunty's was not. Rebuilding it for every order is no answer: the whole point is one image that takes the order as arguments.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Fix the price tool's Dockerfile and build chai-09-price:1.0",
+          "interview": false,
+          "body": [
+            "Fix Bunty's price tool, so the words you type after the image name reach Python.",
+            "1. Open tool/Dockerfile. Change its ENTRYPOINT to run python3 price.py in exec form: a JSON list, not the shell form.",
+            "2. Add a CMD in exec form too, with menu as the default argument.",
+            "3. Build the image chai-09-price:1.0 with the tool folder as the context.",
+            "To pass: chai-09-price:1.0 has an ENTRYPOINT that runs price.py, and a CMD. Neither of them is in the shell form."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Check it prints the menu and prices an order",
+          "interview": false,
+          "body": [
+            "Try your new image both ways.",
+            "1. Run a container from chai-09-price:1.0 with nothing after the image name. It prints the Tapri menu.",
+            "2. Run it again with ginger 3 after the image name. It prints the price of 3 ginger chai.",
+            "To pass: with no words, chai-09-price:1.0 prints the Tapri menu. With ginger 3, it prints 3 x ginger = Rs 60."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Price Meera's order into order.txt",
+          "interview": false,
+          "body": [
+            "Meera wants the price of her order in a file.",
+            "1. Run chai-09-price:1.0 with masala 4 right after the image name.",
+            "2. Save what the tool prints in order.txt, in the chapter folder.",
+            "3. Run cat order.txt to see what you saved.",
+            "To pass: order.txt has only the tool's one line for 4 masala, and nothing else. Your docker run must have masala 4 right after chai-09-price:1.0, typed in the chapter folder. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Run another program in the image with --entrypoint",
+          "interview": false,
+          "body": [
+            "Run a different program in the same image.",
+            "1. Run a container from chai-09-price:1.0 with the --entrypoint option. Use ls as the new program.",
+            "2. After the image name, write the folder to list, /app.",
+            "3. Add --rm, so the container is deleted when it stops.",
+            "To pass: you ran docker run with --entrypoint and a chai-09-price image, in the chapter folder. It must work: a command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: how CMD and ENTRYPOINT differ",
+          "interview": true,
+          "body": [
+            "Interview question: how are CMD and ENTRYPOINT different?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say what each one is for.",
+            "3. Say what the words after the image name on docker run do to each one.",
+            "4. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt names both ENTRYPOINT and CMD, and says which one the words after the image name replace."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Shell form and exec form: the two ways to write CMD and ENTRYPOINT, and why only one passes your arguments on.",
+        "ENTRYPOINT with CMD: a fixed program plus default arguments that the run line replaces.",
+        "--entrypoint: running another program from the same image."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/build-cache",
+          "text": "8. Cache is money"
+        },
+        {
+          "href": "/learn/docker/config-without-rebuild",
+          "text": "10. Config without a rebuild"
+        }
+      ],
+      "metaDescription": "Learn to write an image that behaves like a command: a fixed program, default arguments, and arguments you give it on the docker run line. A hands-on Docker…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/cmd-and-entrypoint",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "config-without-rebuild",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "Config without a rebuild",
+      "eyebrow": "Docker, start to ship · Chapter 10 of 26",
+      "lead": "By the end of this chapter you can give an image its defaults with ENV, feed values into a build with ARG, and run one image as staging and as production. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give an image its defaults with ENV, feed values into a build with ARG, and run one image as staging and as production. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bunty's release plan is in <code>NOTES.md</code>: edit <code>server.js</code> for staging and build <code>tapri-staging</code>, edit it again for production and build <code>tapri-prod</code>, \"and hope nothing else changed in between\". Ravi's question is the right one: then what we tested on staging is not what we ship. Two builds are two different images, even from almost the same code.</p>\n<p><code>app/server.js</code> already reads everything that differs from the environment: <code>APP_VERSION</code>, <code>MODE</code> and <code>GREETING</code>. Chapter 5's <code>-e</code> and <code>--env-file</code> can set them at run time, but an image with no defaults starts in mode <code>unset</code> when someone forgets, and the release number belongs to the build, not to whoever types the run line.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build chai-10-api:1.0 with a version and a mode",
+          "interview": false,
+          "body": [
+            "Build one image whose version is set at build time and whose mode has a default.",
+            "1. Write app/Dockerfile. Start from node:24-alpine, work in /app, copy server.js in, and run node server.js.",
+            "2. Add ARG APP_VERSION. Copy its value into ENV APP_VERSION.",
+            "3. Add ENV MODE=staging.",
+            "4. Build it with the app folder as the context, as chai-10-api:1.0, with --build-arg APP_VERSION=1.0.0.",
+            "To pass: app/Dockerfile has an ARG APP_VERSION line. The environment of chai-10-api:1.0 has APP_VERSION=1.0.0 and MODE=staging. Your docker build with --build-arg APP_VERSION=1.0.0 must work, typed in the chapter folder (or a folder inside it)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Run chai-10-staging on port 8010",
+          "interview": false,
+          "body": [
+            "Run staging from the image, with the image's own settings.",
+            "1. Start a container named chai-10-staging from chai-10-api:1.0, in the background.",
+            "2. Publish the container's port 3000 on the lab's port 8010. Add no settings of your own.",
+            "3. Run curl on localhost:8010 to see the version and the mode.",
+            "To pass: chai-10-staging is running from chai-10-api:1.0, and localhost:8010 answers with version 1.0.0 and mode staging."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-10-prod on port 8090 with prod.env",
+          "interview": false,
+          "body": [
+            "Run production from the very same image, with Ravi's settings file.",
+            "1. Do not build a new image. Use chai-10-api:1.0 again.",
+            "2. Start a container named chai-10-prod, in the background, with the settings in prod.env.",
+            "3. Publish the container's port 3000 on the lab's port 8090.",
+            "4. Run curl on localhost:8090 to see the mode.",
+            "To pass: chai-10-prod is running from the same chai-10-api:1.0 as chai-10-staging. Its environment has MODE=production and GREETING=Welcome to Tapri, and localhost:8090 answers with version 1.0.0 and mode production."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what ARG is for and what ENV is for",
+          "interview": true,
+          "body": [
+            "Interview question: what is ARG for, and what is ENV for?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say when each one exists: during the build, or in the running container.",
+            "3. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt names ARG and ENV, and talks about the build and the run."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "ENV: a variable written into the image, so every container starts with it, and the run line can still change it.",
+        "ARG and --build-arg: a value that exists only while the image is built.",
+        "ARG into ENV: how a build value reaches the running app.",
+        "One image, two places: proving two containers run the same image."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/cmd-and-entrypoint",
+          "text": "9. CMD vs ENTRYPOINT"
+        },
+        {
+          "href": "/learn/docker/small-images",
+          "text": "11. Small is fast"
+        }
+      ],
+      "metaDescription": "Learn to give an image its defaults with ENV, feed values into a build with ARG, and run one image as staging and as production. A hands-on Docker, start to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/config-without-rebuild",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "small-images",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "Small is fast",
+      "eyebrow": "Docker, start to ship · Chapter 11 of 26",
+      "lead": "By the end of this chapter you can write a multi-stage Dockerfile that builds with one image and ships with a much smaller one. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a multi-stage Dockerfile that builds with one image and ships with a much smaller one. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>The menu site is one HTML page. A node script, <code>site/build.js</code>, makes it from <code>menu.json</code> into <code>site/dist/index.html</code>. Bunty's image, <code>chai-11-menu:fat</code>, starts from node, copies in everything, runs the build, and serves the page with his own small node server, <code>serve.js</code>.</p>\n<p>Ravi has to pull that image on every server, over Tapri's cafe Wi-Fi. It is node's whole image plus Bunty's files, and here are the two base images it could have used (the sizes students see on the lab's servers):</p>\n<pre><code>$ docker images | grep -E \"REPOSITORY|node |nginx \"\nREPOSITORY                 TAG          IMAGE ID      CREATED         SIZE\ndocker.io/library/node     24-alpine    c10884952bb8  2 weeks ago     173 MB\ndocker.io/library/node     alpine       c10884952bb8  2 weeks ago     173 MB\ndocker.io/library/node     latest       c10884952bb8  2 weeks ago     173 MB\ndocker.io/library/nginx    1.27-alpine  6769dc3a703c  17 months ago   49.6 MB\ndocker.io/library/nginx    alpine       6769dc3a703c  17 months ago   49.6 MB\ndocker.io/library/nginx    latest       6769dc3a703c  17 months ago   49.6 MB</code></pre>\n<p>Node is needed to <strong>build</strong> the page, not to <strong>serve</strong> it. With one <code>FROM</code>, though, the image you build in is the image you ship, and every tool the build needed (node, npm, the sources) ships too.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build the menu in node, ship it in nginx",
+          "interview": false,
+          "body": [
+            "Build the menu page with node, but ship only nginx and the page.",
+            "1. Write a new Dockerfile in the site folder, next to Bunty's. For example, site/Dockerfile.slim.",
+            "2. First stage: start from node:24-alpine and run node build.js on the site's files.",
+            "3. Last stage: start from nginx:alpine. Copy only the files of the built dist folder into /usr/share/nginx/html. Do not add a CMD.",
+            "4. Build it with the site folder as the context, as chai-11-menu:slim.",
+            "To pass: chai-11-menu:slim runs nginx's own command, serves the page that build.js made, and has no node in it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Get slim under a third of fat's size",
+          "interview": false,
+          "body": [
+            "Make sure the new image is much smaller than Bunty's.",
+            "1. List the two images chai-11-menu:fat and chai-11-menu:slim, and compare their sizes.",
+            "2. If slim is not small enough, fix your new Dockerfile and build it again.",
+            "3. Do not delete chai-11-menu:fat. If it is gone, lab reset builds it again.",
+            "To pass: chai-11-menu:slim is less than a third of the size of chai-11-menu:fat, counted in bytes, and chai-11-menu:fat still exists."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-11-web from the slim image on port 8011",
+          "interview": false,
+          "body": [
+            "Run the small image and see the menu.",
+            "1. Start a container named chai-11-web from chai-11-menu:slim, in the background.",
+            "2. Publish the container's port 80 (nginx's port) on the lab's port 8011.",
+            "3. Run curl on localhost:8011 to see the page.",
+            "To pass: chai-11-web is running from the newest chai-11-menu:slim, and localhost:8011 shows Masala chai, Rs 25. If you build slim again, delete chai-11-web and start it again."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what a multi-stage build leaves out",
+          "interview": true,
+          "body": [
+            "Interview question: what does a multi-stage build leave out of the final image?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say what stays out of the final image, and what ends up in it.",
+            "3. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt talks about the stages, and says how the files get into the final image or what is left out."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Stages: a Dockerfile with several FROM lines, each starting again from its own base.",
+        "COPY --from: taking a file out of an earlier stage.",
+        "-f: building from a Dockerfile with another name.",
+        "Measuring: comparing image sizes, and the leftovers a build leaves."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/config-without-rebuild",
+          "text": "10. Config without a rebuild"
+        },
+        {
+          "href": "/learn/docker/healthchecks-and-labels",
+          "text": "12. Ship with a healthcheck"
+        }
+      ],
+      "metaDescription": "Learn to write a multi-stage Dockerfile that builds with one image and ships with a much smaller one. A hands-on Docker, start to ship chapter with 4 tasks…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/small-images",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "healthchecks-and-labels",
+      "partNumber": 2,
+      "partTitle": "Images and Dockerfiles",
+      "title": "Ship with a healthcheck",
+      "eyebrow": "Docker, start to ship · Chapter 12 of 26",
+      "lead": "By the end of this chapter you can write a healthcheck and labels into an image, run the check, and read what it found. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a healthcheck and labels into an image, run the check, and read what it found. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Images and Dockerfiles",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last Saturday the orders API was \"running\" for two hours while it answered nothing: the node process was alive, the app inside it was stuck. Ravi found out from a customer. Then he asked which version was on the server, and nobody could say who had built it.</p>\n<p>Everything you know so far watches the process. <code>docker ps</code> says <code>Up</code> for as long as the container's main process is alive, working or not, and <code>docker logs</code> shows only what the app chose to print. A tag such as <code>1.0</code> is a name anyone can move to another image. Ravi wants the container to say whether the app really answers, and the image to say which version it is and whom to ask.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build chai-12-api:1.0 with a healthcheck on /health",
+          "interview": false,
+          "body": [
+            "Give the orders API a healthcheck, so Docker can ask if the app is working.",
+            "1. Write app/Dockerfile. Start from node:24-alpine, work in /app, copy server.js in, and run node server.js.",
+            "2. Add a HEALTHCHECK. Its command asks the app's /health route from inside the container, at http://localhost:3000/health.",
+            "3. Build it with the app folder as the context, as chai-12-api:1.0.",
+            "To pass: chai-12-api:1.0 has a HEALTHCHECK, and its command asks /health."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Label it with its version and its author",
+          "interview": false,
+          "body": [
+            "Write the version and the author into the image as labels.",
+            "1. In app/Dockerfile, add the label org.opencontainers.image.version with the value 1.0. A label called version also counts.",
+            "2. Add the label org.opencontainers.image.authors with a name in it. A label called maintainer also counts.",
+            "3. Build chai-12-api:1.0 again, with the same name and tag.",
+            "To pass: chai-12-api:1.0 has a version label of exactly 1.0, and an authors (or maintainer) label that is not empty."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-12-api on port 8012 and run its healthcheck",
+          "interview": false,
+          "body": [
+            "Run the API and run its healthcheck once yourself.",
+            "1. Start a container named chai-12-api from the chai-12-api:1.0 you built last, in the background.",
+            "2. Publish the container's port 3000 on the lab's port 8012.",
+            "3. Run curl on localhost:8012/health. It answers ok.",
+            "4. Run docker healthcheck run chai-12-api once.",
+            "To pass: chai-12-api is running from the newest chai-12-api:1.0, localhost:8012/health answers ok, and its healthcheck passes. You must type docker healthcheck run chai-12-api in the chapter folder. If you build the image again later, delete the container and start it again."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what Docker does when unhealthy",
+          "interview": true,
+          "body": [
+            "Interview question: when a container's healthcheck says unhealthy, does Docker restart the container by itself?",
+            "1. Answer the question clearly in your own words.",
+            "2. Say what Docker does with the result of the healthcheck.",
+            "3. Save your answer in answer.txt, in the chapter folder.",
+            "To pass: answer.txt gives a clear answer to the question, and says what happens to the container's health status."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "HEALTHCHECK: a command written into the image that asks the app, from inside the container, whether it works.",
+        "docker healthcheck run: runs that check once, which this lab needs.",
+        "Health states: starting, healthy and unhealthy, and what moves a container from one to the next.",
+        "LABEL: facts such as the version and the author, kept in the image."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/small-images",
+          "text": "11. Small is fast"
+        },
+        {
+          "href": "/learn/docker/volumes",
+          "text": "13. Volumes"
+        }
+      ],
+      "metaDescription": "Learn to write a healthcheck and labels into an image, run the check, and read what it found. A hands-on Docker, start to ship chapter with 4 tasks you build…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/healthchecks-and-labels",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "volumes",
+      "partNumber": 3,
+      "partTitle": "Data",
+      "title": "Volumes",
+      "eyebrow": "Docker, start to ship · Chapter 13 of 26",
+      "lead": "By the end of this chapter you can keep a container's data in a named volume, so it outlives the container. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a container's data in a named volume, so it outlives the container. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bunty wanted a clean restart of the orders cache, so he removed the redis container <code>chai-13-bunty</code> and ran a new one. Twelve orders vanished. His notes are in <code>incident.txt</code>, and Meera has typed the last order in again by hand. Ravi needs the cache to keep its orders through exactly that: a container replaced by a new one, for an upgrade, a new setting or a clean start.</p>\n<p>So far every container has been the only home of its data. Replacing a container is the everyday Docker move (chapter 7 did it to ship 1.1), and with what you know, it throws the data away each time.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Create the volume chai-13-orders",
+          "interview": false,
+          "body": [
+            "Make a place for the orders that stays when containers are deleted.",
+            "1. Create a named volume called chai-13-orders.",
+            "2. List the volumes to see it.",
+            "To pass: a volume named exactly chai-13-orders exists."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Run chai-13-redis on the volume and save Meera's order",
+          "interview": false,
+          "body": [
+            "Run redis on the volume and save Meera's order in it.",
+            "1. Start a container named chai-13-redis from redis:7-alpine, in the background.",
+            "2. Mount the volume chai-13-orders at /data. Redis keeps its data in /data.",
+            "3. Run redis-cli inside the container. Save the key order:1 with the value 2 masala chai, table 4, exactly as written.",
+            "4. Read the key back with GET order:1.",
+            "To pass: chai-13-redis is running from redis, with chai-13-orders mounted at /data, and GET order:1 returns 2 masala chai, table 4."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Replace chai-13-redis and find the order still there",
+          "interview": false,
+          "body": [
+            "Prove the order lives in the volume, not in the container.",
+            "1. Stop chai-13-redis with docker stop. As it stops, redis writes its data into the volume.",
+            "2. Delete the container chai-13-redis.",
+            "3. Start a new chai-13-redis from redis:7-alpine, with chai-13-orders at /data again.",
+            "4. Run GET order:1 in the new container.",
+            "To pass: chai-13-redis is running, it was created after redis wrote the order into the volume, and GET order:1 still returns 2 masala chai, table 4. Do not use docker rm -f on the running container: redis has no time to write its data. A restart is not enough: it keeps the same container."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: where a container's data lives without a volume",
+          "interview": true,
+          "body": [
+            "Interview question: when no volume is mounted, where does a container keep the files it writes?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say where those files are kept.",
+            "3. Say what happens to them when the container is deleted.",
+            "4. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt names the part of the container where those files are written."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Where a container writes: what docker diff shows, and what docker rm takes away.",
+        "Named volumes: docker volume create, and -v name:/path on docker run.",
+        "Anonymous volumes: why redis already had one, and why it did not help.",
+        "Saving before you remove: why redis wants a polite stop."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/healthchecks-and-labels",
+          "text": "12. Ship with a healthcheck"
+        },
+        {
+          "href": "/learn/docker/bind-mounts",
+          "text": "14. Bind mounts and live code"
+        }
+      ],
+      "metaDescription": "Learn to keep a container's data in a named volume, so it outlives the container. A hands-on Docker, start to ship chapter with 4 tasks you build in the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/volumes",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "bind-mounts",
+      "partNumber": 3,
+      "partTitle": "Data",
+      "title": "Bind mounts and live code",
+      "eyebrow": "Docker, start to ship · Chapter 14 of 26",
+      "lead": "By the end of this chapter you can lend a folder of yours to a container, read-only or writable, and change a running site without a rebuild. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can lend a folder of yours to a container, read-only or writable, and change a running site without a rebuild. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Meera changes today's special on the menu site most mornings. Bunty's way: edit <code>site/index.html</code>, build a new image, remove the old container, run a new one, check the page. <code>docker images</code> already shows <code>chai-14-bunty:v7</code>, and nginx's logs vanish with every container he removes.</p>\n<p>Everything so far put files into a container by copying them into an image (chapter 7). That is right for shipping: the image is the release. While you work on the files, though, every change costs a build and a new container, and what the container writes stays inside it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Serve the site folder from chai-14-web on port 8014",
+          "interview": false,
+          "body": [
+            "Serve the site folder from nginx, without copying it into an image.",
+            "1. Port 8014 is taken by Bunty's container chai-14-bunty. Delete that container.",
+            "2. Start a container named chai-14-web from nginx, in the background.",
+            "3. Publish its port 80 on the lab's port 8014.",
+            "4. Bind-mount this chapter's site folder at /usr/share/nginx/html, read-only.",
+            "To pass: chai-14-web is running, the site folder is bind-mounted read-only at /usr/share/nginx/html, its port 80 is on the lab's port 8014, and localhost:8014 shows the Tapri menu page."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Make today's special ginger chai, with no rebuild",
+          "interview": false,
+          "body": [
+            "Change the page without building anything.",
+            "1. Open site/index.html on the lab machine.",
+            "2. Change today's special from masala chai to ginger chai. Do not build an image.",
+            "3. Run curl on localhost:8014 to see the change.",
+            "To pass: site/index.html says ginger chai, chai-14-web still mounts the site folder, and localhost:8014 shows ginger chai."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Keep nginx's logs in the logs folder",
+          "interview": false,
+          "body": [
+            "Make nginx write its logs into this chapter's logs folder.",
+            "1. Delete chai-14-web. A container's mounts cannot change after it is made.",
+            "2. Start a new chai-14-web with the same site mount and port 8014 as in task 1.",
+            "3. Also bind-mount this chapter's logs folder at /var/log/nginx. Do not make it read-only.",
+            "4. Visit the page, then run cat on logs/access.log.",
+            "To pass: chai-14-web is running with the logs folder bind-mounted, writable, at /var/log/nginx, and logs/access.log has nginx's GET requests. Keep the read-only site mount and port 8014, or tasks 1 and 2 stop passing."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: a bind mount or a named volume",
+          "interview": true,
+          "body": [
+            "Interview question: how is a bind mount different from a named volume?",
+            "1. Write one or two sentences in your own words.",
+            "2. Say where the files of each one live.",
+            "3. Say who chooses that place and looks after it.",
+            "4. Save the sentences in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says where a bind mount's files live, and who looks after a named volume."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Bind mounts: -v /a/path:/in/container shows a folder of the lab machine inside the container, the real files, not a copy.",
+        ":ro: a mount the container may read but not change.",
+        "Writable mounts: a container writing files you keep, such as logs.",
+        "Mounts are fixed: adding one means a new container."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/volumes",
+          "text": "13. Volumes"
+        },
+        {
+          "href": "/learn/docker/backups",
+          "text": "15. Back up like you mean it"
+        }
+      ],
+      "metaDescription": "Learn to lend a folder of yours to a container, read-only or writable, and change a running site without a rebuild. A hands-on Docker, start to ship chapter…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/bind-mounts",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "backups",
+      "partNumber": 3,
+      "partTitle": "Data",
+      "title": "Back up like you mean it",
+      "eyebrow": "Docker, start to ship · Chapter 15 of 26",
+      "lead": "By the end of this chapter you can back up a volume into a tar file, delete the volume, and prove the backup by restoring it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can back up a volume into a tar file, delete the volume, and prove the backup by restoring it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri's orders live in the volume <code>chai-15-orders</code>, and the order board, <code>chai-15-board</code> (nginx), serves them on port 8015. Ravi asks whether there is a backup. Bunty points at the volume: its label even says \"Bunty says this is the backup\". Kabir: \"A backup is a copy somewhere else, and you have restored it at least once.\"</p>\n<p>Chapter 13's volume survives a container, but not <code>docker volume rm</code>, a full disk or a broken server. And you cannot simply copy its folder: it is inside Docker's own storage, which belongs to root, and on many machines Docker's storage is not even on the machine you type on.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Back up chai-15-orders into the backup folder",
+          "interview": false,
+          "body": [
+            "Save the orders volume chai-15-orders into a tar file, so you have a copy you can restore.",
+            "1. Stop the order board, chai-15-board, so nothing writes to the volume.",
+            "2. Run a short-lived alpine container with --rm. Mount the volume and the backup folder into it.",
+            "3. In that container, run tar. Pack the volume's files into a tar file in the backup folder.",
+            "4. List the tar's contents with tar, in the terminal.",
+            "To pass: a tar file in backup/ (its name ends in .tar, .tar.gz or .tgz) has orders.csv and customers/notes.txt. No container, running or stopped, may still mount the backup folder."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Delete chai-15-orders, then restore it from your backup",
+          "interview": false,
+          "body": [
+            "Prove the backup works: delete the volume, then restore it from your tar.",
+            "1. Delete the container chai-15-board. A volume in use cannot be deleted. The data is in the volume, not in the container.",
+            "2. Delete the volume chai-15-orders.",
+            "3. Make a new, empty volume with the same name, chai-15-orders.",
+            "4. Run a short-lived alpine container with the new volume and the backup folder. Unpack your tar into the volume with tar.",
+            "To pass: chai-15-orders is a new volume (the old one is really deleted). Its orders.csv has all four orders, and its customers/notes.txt has the customers' notes. Both files sit at the top of the volume."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Bring chai-15-board back on port 8015",
+          "interview": false,
+          "body": [
+            "Start the order board again, as it was before.",
+            "1. Run a container named chai-15-board from nginx, in the background.",
+            "2. Publish its port 80 on the lab's port 8015.",
+            "3. Mount the volume chai-15-orders at /usr/share/nginx/html, read-only as before.",
+            "4. Run curl localhost:8015/orders.csv to see the orders.",
+            "To pass: chai-15-board is running, it mounts chai-15-orders at /usr/share/nginx/html, and localhost:8015/orders.csv shows order 1044."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why stop the app before a backup",
+          "interview": true,
+          "body": [
+            "Interview question: why do you stop the app before you back up its volume?",
+            "1. Think about the app writing a file while tar reads that file.",
+            "2. Write one or two sentences in your own words. Say what the copy could look like.",
+            "3. Save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what can go wrong with a copy made while the app is still writing."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A throwaway container: --rm, a volume and a folder of yours, and tar in between.",
+        "tar -C: packing a folder's contents, not its name.",
+        "Deleting a volume: what stops docker volume rm, and in what order things go.",
+        "Restoring: the same container the other way round, and the check that proves it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/bind-mounts",
+          "text": "14. Bind mounts and live code"
+        },
+        {
+          "href": "/learn/docker/publishing-ports",
+          "text": "16. Publish or perish"
+        }
+      ],
+      "metaDescription": "Learn to back up a volume into a tar file, delete the volume, and prove the backup by restoring it. A hands-on Docker, start to ship chapter with 4 tasks you…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/backups",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "publishing-ports",
+      "partNumber": 4,
+      "partTitle": "Ports and config",
+      "title": "Publish or perish",
+      "eyebrow": "Docker, start to ship · Chapter 16 of 26",
+      "lead": "By the end of this chapter you can publish a container's port where you want it: on a port you choose, on one address only, or on a port Docker picks. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can publish a container's port where you want it: on a port you choose, on one address only, or on a port Docker picks. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ports and config",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Bunty has the menu site running, and <code>docker ps</code> agrees with him:</p>\n<pre><code>$ docker ps --filter name=chai-16\nCONTAINER ID  IMAGE                           COMMAND               CREATED                 STATUS                     PORTS       NAMES\nc6e5a5720025  docker.io/library/nginx:latest  nginx -g daemon o...  Less than a second ago  Up Less than a second ago              chai-16-menu\n$ curl localhost:8016\ncurl: (7) Failed to connect to localhost port 8016 after 0 ms: Couldn't connect to server</code></pre>\n<p>\"But the image exposes port 80,\" he says, and it does (<code>docker image inspect --format '{{json .Config.ExposedPorts}}' nginx</code> prints <code>{\"80/tcp\":{}}</code>). Meera also wants the admin page, with today's takings on it, running beside the menu, but nobody outside the lab machine may reach it. So far <code>-p</code> has meant one thing to you, <code>lab:container</code> on every address, which would put the takings on the street.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run chai-16-menu again, on port 8016",
+          "interview": false,
+          "body": [
+            "Bunty's chai-16-menu runs, but you cannot reach it from the lab machine.",
+            "1. Delete Bunty's chai-16-menu. A container's ports are fixed when it is made.",
+            "2. Run a new chai-16-menu from nginx, in the background.",
+            "3. Publish its port 80 on the lab's port 8016 with -p.",
+            "4. Run curl localhost:8016 to see the page.",
+            "To pass: chai-16-menu is running, its port 80 is published on port 8016, and localhost:8016 shows the Welcome to nginx page."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Run chai-16-admin on 127.0.0.1:8066 only",
+          "interview": false,
+          "body": [
+            "The admin page must answer only on the lab machine itself.",
+            "1. Run a container named chai-16-admin from nginx, in the background.",
+            "2. Mount the admin folder at /usr/share/nginx/html. Read-only is best.",
+            "3. Publish its port 80 on port 8066 of the address 127.0.0.1 only.",
+            "4. Run curl 127.0.0.1:8066 to see the page.",
+            "To pass: chai-16-admin is running, its port 80 is published on 127.0.0.1:8066 and nowhere else, and that address shows the Tapri admin page."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Let Docker pick a port for chai-16-spare",
+          "interview": false,
+          "body": [
+            "Let Docker choose a free port on the lab machine, then find which one it chose.",
+            "1. Run a container named chai-16-spare from nginx, in the background.",
+            "2. Publish its port 80, but do not choose the lab's port. Give -p only the container's port, or use -P.",
+            "3. Ask Docker which lab port it chose. docker port shows it.",
+            "4. Save that number in port.txt, in the chapter folder.",
+            "To pass: chai-16-spare is running, you made it with docker run and -p 80 or -P, typed in the chapter folder, and port.txt has the port Docker chose."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what EXPOSE does and what -p does",
+          "interview": true,
+          "body": [
+            "Interview question: what does EXPOSE in a Dockerfile do, and what does -p on docker run do?",
+            "1. Think about Bunty's first chai-16-menu. Its image exposed port 80. Could you reach it?",
+            "2. Write one or two sentences in your own words, one about each.",
+            "3. Save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what EXPOSE does to a port, and it names -p (or publishing) and what it does."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "-p lab:container again, with the mistakes it invites.",
+        "-p address:lab:container: publishing on one address only.",
+        "-p container and -P: letting Docker pick the lab's port, and docker port to find it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/backups",
+          "text": "15. Back up like you mean it"
+        },
+        {
+          "href": "/learn/docker/talking-containers",
+          "text": "17. Containers talking to each other"
+        }
+      ],
+      "metaDescription": "Learn to publish a container's port where you want it: on a port you choose, on one address only, or on a port Docker picks. A hands-on Docker, start to ship…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/publishing-ports",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "talking-containers",
+      "partNumber": 4,
+      "partTitle": "Ports and config",
+      "title": "Containers talking to each other",
+      "eyebrow": "Docker, start to ship · Chapter 17 of 26",
+      "lead": "By the end of this chapter you can let one container reach another through the lab machine's published ports, or put a container on the lab machine's own network. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let one container reach another through the lab machine's published ports, or put a container on the lab machine's own network. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ports and config",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri now has two services: the price list, <code>chai-17-prices</code> (nginx, published on port 8067), and Bunty's orders API, <code>chai-17-api</code> (port 8017), which asks the price list what an order costs. On Bunty's laptop, with both running as plain programs, it worked. In containers:</p>\n<pre><code>$ curl -s localhost:8017\nNo prices: could not reach http://localhost:8067/prices.json\n$ docker logs chai-17-api\norders API on port 3000, prices from http://localhost:8067/prices.json\ncould not reach the price list at http://localhost:8067/prices.json: ECONNREFUSED</code></pre>\n<p>Ravi also wants a redis cache beside the API, and a second copy of the API that skips Docker's port publishing. So far every request came from you, on the lab machine, and <code>-p</code> was enough. Now a container is the one asking, and the address that worked on the laptop leads nowhere.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run chai-17-cache and ping it from another container",
+          "interview": false,
+          "body": [
+            "Run a redis cache, then reach it from a second container.",
+            "1. Run a container named chai-17-cache from redis, in the background.",
+            "2. Publish its port 6379 on the lab's port 8077.",
+            "3. With docker run, start a short-lived redis container (use --rm). Make it run redis-cli ping instead of a server.",
+            "4. Give redis-cli the lab machine's name inside a container, host.containers.internal, as its host, and 8077 as its port. It answers PONG.",
+            "To pass: chai-17-cache is running from redis, with 6379 published on 8077. You ran that docker run with redis-cli, port 8077 and host.containers.internal (or the host network) in the chapter folder, and it worked. A command with a typing mistake does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix chai-17-api so it reaches the price list",
+          "interview": false,
+          "body": [
+            "Bunty's API cannot reach the price list. Fix its address.",
+            "1. Read the API's logs. They show the address it tries for the price list.",
+            "2. Delete chai-17-api. Its settings are fixed when it is made.",
+            "3. Run a new chai-17-api from chai-17-api:1.0, in the background, with its port 3000 published on the lab's port 8017.",
+            "4. Set PRICES_URL so it reaches the price list on the lab's port 8067. Use the lab machine's name from task 1.",
+            "To pass: chai-17-api is running, its port 3000 is published on 8017, and localhost:8017 answers with the order priced at Rs 70."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-17-api-host on the host network, on port 8087",
+          "interview": false,
+          "body": [
+            "Run a second copy of the API on the lab machine's own network.",
+            "1. Run a container named chai-17-api-host from chai-17-api:1.0, in the background.",
+            "2. Put it on the host network. On the host network there is nothing to publish.",
+            "3. Set PORT to 8087, so it does not use the API's default port.",
+            "4. Set PRICES_URL to the price list's address, as seen from the lab machine.",
+            "To pass: chai-17-api-host is running from chai-17-api:1.0 on the host network, and localhost:8087 answers with the order priced at Rs 70."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why localhost missed the price list",
+          "interview": true,
+          "body": [
+            "Interview question: curl localhost:8067 works on the lab machine. Why did the API's address localhost:8067 not reach the price list from inside its container?",
+            "1. Think about what localhost means inside a container.",
+            "2. Write one or two sentences in your own words.",
+            "3. Save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what localhost is inside a container."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Where localhost leads, asked from the lab machine and from inside a container.",
+        "host.containers.internal: the lab machine's name inside a container, where every published port is.",
+        "--network host: a container on the lab machine's own network, with nothing to publish."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/publishing-ports",
+          "text": "16. Publish or perish"
+        },
+        {
+          "href": "/learn/docker/limits-and-restarts",
+          "text": "18. Stay alive"
+        }
+      ],
+      "metaDescription": "Learn to let one container reach another through the lab machine's published ports, or put a container on the lab machine's own network. A hands-on Docker…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/talking-containers",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "limits-and-restarts",
+      "partNumber": 4,
+      "partTitle": "Ports and config",
+      "title": "Stay alive",
+      "eyebrow": "Docker, start to ship · Chapter 18 of 26",
+      "lead": "By the end of this chapter you can make Docker restart a container that fails, cap the CPU and processes it may use, and read an exit code. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make Docker restart a container that fails, cap the CPU and processes it may use, and read an exit code. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ports and config",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>At 2 a.m. the accountant's server did not answer, and Tapri's nightly worker, <code>chai-18-worker</code>, gave up with it. Nobody noticed until morning:</p>\n<pre><code>$ docker logs chai-18-worker\nworker: sending yesterday's orders to the accountant\nworker: the accountant's server did not answer</code></pre>\n<p><code>docker ps -a</code> lists it as <code>Exited (1)</code>. Ravi wants the worker to try again by itself, and the menu server, <code>chai-18-menu</code>, kept up whatever happens to it, without eating the whole machine. So far a stopped container stayed stopped until you typed <code>docker start</code>, and any container could take every CPU: one runaway slows all the others.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Give chai-18-worker a retry policy, at most 5 times",
+          "interview": false,
+          "body": [
+            "Bunty's worker failed at 2 a.m. and nothing started it again. Give it a restart policy.",
+            "1. Read the worker's logs and its exit code.",
+            "2. Delete chai-18-worker. A restart policy is set when a container is made.",
+            "3. Run a new chai-18-worker from chai-18-worker:1.0, in the background.",
+            "4. Give it the restart policy on-failure, with at most 5 retries.",
+            "To pass: chai-18-worker has the policy on-failure with 5 retries, and Docker has restarted it at least once. The worker fails after about 3 seconds, so wait a few seconds before you press Check."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Run chai-18-menu on port 8018 with a policy and limits",
+          "interview": false,
+          "body": [
+            "Run the menu server so it stays up, and limit what it can use.",
+            "1. Run a container named chai-18-menu from nginx, in the background.",
+            "2. Publish its port 80 on the lab's port 8018.",
+            "3. Give it the restart policy unless-stopped (always also counts).",
+            "4. Give it half a CPU (0.5), and a limit of 100 processes.",
+            "To pass: chai-18-menu has the policy unless-stopped or always, exactly 0.5 CPUs, a limit of exactly 100 processes, port 80 published on 8018, and localhost:8018 shows the Welcome to nginx page."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Crash chai-18-menu and watch it come back",
+          "interview": false,
+          "body": [
+            "Crash the menu server on purpose, and see Docker start it again by itself.",
+            "1. Run a command inside chai-18-menu that ends its main process, process 1 (nginx).",
+            "2. Do not use docker stop, docker kill or docker restart. Docker treats those as you, not as a crash.",
+            "3. Wait a second or two. Then ask docker inspect for its RestartCount and its state.",
+            "To pass: chai-18-menu has a RestartCount above 0, it is running, and localhost:8018 shows the Welcome to nginx page again."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what exit code 137 means",
+          "interview": true,
+          "body": [
+            "Interview question: a container exits with code 137. How did its main process end?",
+            "1. An exit code above 128 means a signal ended the process. Take 128 away from 137.",
+            "2. Run kill -l with that number. It shows the signal's name.",
+            "3. Write one or two sentences in your own words, and save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says how the process ended: the signal's name, or what sent it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "--restart: what Docker does when a container's main process exits, and RestartCount.",
+        "--cpus and --pids-limit: a share of the CPU and a cap on processes.",
+        "Exit codes above 128: a process killed by a signal, and how to read which one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/talking-containers",
+          "text": "17. Containers talking to each other"
+        },
+        {
+          "href": "/learn/docker/first-compose",
+          "text": "19. The one-command stack"
+        }
+      ],
+      "metaDescription": "Learn to make Docker restart a container that fails, cap the CPU and processes it may use, and read an exit code. A hands-on Docker, start to ship chapter…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/limits-and-restarts",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "first-compose",
+      "partNumber": 5,
+      "partTitle": "Compose",
+      "title": "The one-command stack",
+      "eyebrow": "Docker, start to ship · Chapter 19 of 26",
+      "lead": "By the end of this chapter you can write a compose file for a small stack, bring it up and take it down with one command, and run a command inside one of its services. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a compose file for a small stack, bring it up and take it down with one command, and run a command inside one of its services. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Compose",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri's menu site needs two containers: nginx serving <code>site/</code> on port 8019, and a redis cache beside it for today's special. Bunty's setup notes are a page long: run the cache with these flags, the web server with those, in this order, and do not forget the folder. Every new server means typing the page again, and one wrong flag means a site that is different from yesterday's. Bunty has also started his own stack in <code>bunty/</code>, and it holds port 8019.</p>\n<p>With what you know, the stack is a row of <code>docker run</code> commands, each with its own name, ports and mounts, and nothing ties them together: removing \"the stack\" means remembering every name.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Take Bunty's chai-19-bunty stack down with compose",
+          "interview": false,
+          "body": [
+            "Bunty's compose project, chai-19-bunty, is using port 8019. Take it down.",
+            "1. Go into Bunty's folder, bunty. His compose file is bunty/compose.yaml.",
+            "2. Run docker compose down there.",
+            "3. Come back to the chapter folder, and list every container to check.",
+            "To pass: no container of chai-19-bunty is left, running or stopped, and you ran docker compose down in the chapter folder or in bunty, and it worked."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Write the chai-19 stack and bring it up",
+          "interview": false,
+          "body": [
+            "Write your own compose file for the menu site and a cache, and start it.",
+            "1. Make compose.yaml in the chapter folder, with the project name chai-19.",
+            "2. Add a service web: the nginx image, port 80 published on the lab's port 8019, and the site folder mounted at /usr/share/nginx/html (read-only is best).",
+            "3. Add a service cache: the redis image.",
+            "4. In this lab every service also needs the line network_mode: slirp4netns.",
+            "5. Run docker compose up in the background, in the chapter folder.",
+            "To pass: compose.yaml is in the chapter folder, the services web and cache of chai-19 both run, you started them from the chapter folder, cache runs from redis, and localhost:8019 shows the Tapri menu with ginger chai 25."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Store today's special in the cache with compose exec",
+          "interview": false,
+          "body": [
+            "Save today's special in the cache.",
+            "1. Use docker compose exec on the cache service. Use the service's name, cache, not the container's name.",
+            "2. Inside it, run redis-cli to set the key special to ginger chai. The value has a space, so put it in quotes.",
+            "3. Read the key back the same way.",
+            "To pass: the key special in the running cache is ginger chai, and you ran docker compose exec on cache in the chapter folder, and it worked."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what down removes, what it keeps",
+          "interview": true,
+          "body": [
+            "Interview question: what does docker compose down remove, and what does it keep?",
+            "1. Think about the project's containers.",
+            "2. Think about a named volume that a service uses.",
+            "3. Write one or two sentences in your own words, and save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt talks about the containers and about the volume: what goes, and what stays."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "compose.yaml: the stack written down once, one entry per service, with the same settings as docker run.",
+        "docker compose up -d and down: the whole stack at once, from the folder with the file.",
+        "ps, logs and exec: looking at one service by its service name."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/limits-and-restarts",
+          "text": "18. Stay alive"
+        },
+        {
+          "href": "/learn/docker/compose-build-and-env",
+          "text": "20. Compose builds and config"
+        }
+      ],
+      "metaDescription": "Learn to write a compose file for a small stack, bring it up and take it down with one command, and run a command inside one of its services. A hands-on…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/first-compose",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "compose-build-and-env",
+      "partNumber": 5,
+      "partTitle": "Compose",
+      "title": "Compose builds and config",
+      "eyebrow": "Docker, start to ship · Chapter 20 of 26",
+      "lead": "By the end of this chapter you can have Compose build your own image, pass settings to a service, keep its data in a named volume, and start services in order. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can have Compose build your own image, pass settings to a service, keep its data in a named volume, and start services in order. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Compose",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri's orders API (<code>api/server.js</code> and its <code>api/Dockerfile</code>) keeps its order count in redis. Bunty builds the image on his laptop and tags it by hand, so nobody knows which code a server runs. Ravi keeps the API's settings in <code>api.env</code>, and the Indiranagar branch needs its own name on top. Dev wants the order count to survive a redeploy.</p>\n<p>Chapter 19's compose file only ran images somebody else built, with no settings and no data of its own. Doing the rest by hand means a <code>docker build</code>, a <code>-e</code> per setting typed again on every server, and a cache whose data goes with its container.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build the api as chai-20-api, its tag from .env",
+          "interview": false,
+          "body": [
+            "Let Compose build the orders API, with the image tag kept in a .env file.",
+            "1. Make compose.yaml in the chapter folder, with the project name chai-20 and a service called api.",
+            "2. Make Compose build api from the api folder. Name its image chai-20-api, with the tag as a variable, like chai-20-api:${TAG}.",
+            "3. Make a file .env next to compose.yaml. In it, set that variable to 1.0.",
+            "4. In this lab every service needs the line network_mode: host.",
+            "5. Run docker compose up in the background. The API answers only when it reaches redis, so add the cache from task 3 too.",
+            "To pass: the image line in compose.yaml uses a variable, .env sets it to 1.0, the image chai-20-api:1.0 exists, the api runs from it, and localhost:8020 answers JSON with \"shop\":\"Tapri\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Give the api its branch and Ravi's settings",
+          "interview": false,
+          "body": [
+            "Give the api its settings: one in compose.yaml, the rest from Ravi's file.",
+            "1. In compose.yaml, give the api service TAPRI_BRANCH set to Indiranagar, in its environment section.",
+            "2. Read the rest of its settings from api.env, with env_file. Do not change api.env.",
+            "3. Run docker compose up -d again, so the api gets the new settings.",
+            "To pass: compose.yaml sets TAPRI_BRANCH in environment and names api.env in env_file, and localhost:8020 shows \"branch\":\"Indiranagar\" and \"orderLimit\":50."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Keep the orders in a named volume through a down",
+          "interview": false,
+          "body": [
+            "Keep the order count in a named volume, so it stays after docker compose down.",
+            "1. Add a service called cache: the image redis:7-alpine, network_mode: host, and a command that makes redis listen on port 8070 (the port api.env gives the API).",
+            "2. Mount a named volume at /data in the cache. List the volume in a volumes section at the top level of the file.",
+            "3. Run docker compose up -d. Then place an order with curl: a POST to localhost:8020/orders.",
+            "4. Run docker compose down, without the option that deletes volumes. Then run docker compose up -d again.",
+            "To pass: the cache runs with /data on a named volume of chai-20. You placed the order before your last docker compose down. Both ran in the chapter folder, and the order count on localhost:8020 is still above 0."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Make the api depend on the cache",
+          "interview": false,
+          "body": [
+            "Make Compose start the cache before the api.",
+            "1. Under the api service in compose.yaml, add the key that lists the services it needs.",
+            "2. Name the cache service in it.",
+            "3. Run docker compose config to see the result.",
+            "To pass: in compose.yaml, the api service depends on cache."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: what .env and env_file are for",
+          "interview": true,
+          "body": [
+            "Interview question: what is the .env file for, and what is env_file for?",
+            "1. Think about who reads each one: Compose itself, or the app in the container.",
+            "2. Write one or two sentences in your own words, one about each.",
+            "3. Save them in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says, for each file, who reads it and where its values end up."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "build: and a .env file: Compose builds the image, and fills in a variable like ${VERSION} in the file.",
+        "environment: and env_file:: settings for a service, one by one or from a file.",
+        "Named volumes and depends_on:: data that outlives the stack, and the order services start in."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/first-compose",
+          "text": "19. The one-command stack"
+        },
+        {
+          "href": "/learn/docker/compose-inner-loop",
+          "text": "21. The inner loop"
+        }
+      ],
+      "metaDescription": "Learn to have Compose build your own image, pass settings to a service, keep its data in a named volume, and start services in order. A hands-on Docker…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/compose-build-and-env",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "compose-inner-loop",
+      "partNumber": 5,
+      "partTitle": "Compose",
+      "title": "The inner loop",
+      "eyebrow": "Docker, start to ship · Chapter 21 of 26",
+      "lead": "By the end of this chapter you can see a change to a page at once, rebuild and replace one service of a stack, read one service's logs, and run a one-off command in a throwaway service container. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can see a change to a page at once, rebuild and replace one service of a stack, read one service's logs, and run a one-off command in a throwaway service container. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Compose",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>The chai-21 stack is running: <code>web</code> (nginx, with the menu page copied into its image) on port 8021, and <code>api</code> (the price list, node) on port</p>\n<ol><li>Meera wants Masala chai on the menu, and Kabir has already fixed a price in <code>api/prices.js</code>, but the running api does not know:</li></ol>\n<pre><code>$ curl -s localhost:8071\n{\"cutting\":10,\"ginger\":15,\"masala\":200}</code></pre>\n<p>With what you know, every change means build, wait, <code>docker compose up -d</code> for the whole stack, then find the next typo and do it again. Bunty spent twenty minutes on one line of HTML, and restarted the web server each time he fixed the api.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Mount web/site and add Masala chai with no rebuild",
+          "interview": false,
+          "body": [
+            "Make your edits to the menu page show at once, with no rebuild.",
+            "1. Open compose.yaml. Under the web service, mount the folder web/site at /usr/share/nginx/html. Read-only is best.",
+            "2. Run docker compose up -d to apply the change.",
+            "3. Add a line with Masala chai to the menu in web/site/index.html.",
+            "4. Run curl localhost:8021 to see the menu.",
+            "To pass: the web service is running, with web/site from the chapter folder mounted at /usr/share/nginx/html. web/site/index.html has Masala chai in it. localhost:8021 shows that file exactly as it is saved now."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Rebuild and replace only the api",
+          "interview": false,
+          "body": [
+            "Rebuild only the api, so it serves the fixed price.",
+            "1. Look at api/prices.js. Kabir fixed the price there, but the running api still uses the old image.",
+            "2. Build the api image again and replace its container. Name only the api service in the command.",
+            "3. In this lab, also add --force-recreate. Then Compose really makes a new container.",
+            "4. Run curl localhost:8071 to see the prices.",
+            "To pass: the api service is running, and localhost:8071 says masala is 20. You ran docker compose up -d --build api (or docker compose build api) in the terminal, in the chapter folder. Only a command that worked counts. A command with a typing mistake or an error does not count, so type it again."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Read the logs of the api only",
+          "interview": false,
+          "body": [
+            "Read the logs of the api service, and of no other service.",
+            "1. Use docker compose logs.",
+            "2. Give it the service name api, not the container name.",
+            "3. Find the line the api printed when it started. It says the masala chai price.",
+            "To pass: you ran docker compose logs with the service name api, in the terminal, in the chapter folder, and it worked."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Run the price tests in a one-off api container",
+          "interview": false,
+          "body": [
+            "Run the price tests once, in a new api container that is deleted at the end.",
+            "1. Finish task 2 first. Before the rebuild, the tests see the old price and fail.",
+            "2. Use docker compose run on the api service, with the command node test.js.",
+            "3. Ask Compose to delete the container when the tests end.",
+            "4. Run docker ps -a. If you see one-off api containers (their names end in _tmp and a number), delete them.",
+            "To pass: docker compose run on the api service with node test.js worked, so the tests passed. You typed it in the terminal, in the chapter folder. No one-off api containers are left."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: stop web, start it, explain down",
+          "interview": true,
+          "body": [
+            "Interview question: what does docker compose down do that docker compose stop does not?",
+            "1. Run docker compose stop web.",
+            "2. Then run docker compose start web, so web runs again.",
+            "3. Run docker ps -a after each one, and look at the list.",
+            "4. In answer.txt in the chapter folder, answer the question in one or two sentences, in your own words.",
+            "To pass: you ran docker compose stop web, and after it docker compose start web, in the terminal, in the chapter folder. Both worked. The web service is running at the end. answer.txt says what down does to the containers."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A bind mount in compose.yaml: the service reads your folder, so an edit shows at once.",
+        "One service at a time: up -d --build --force-recreate <service> and logs <service>.",
+        "docker compose run --rm: a one-off command, such as the tests, in a fresh container of a service.",
+        "stop and start: pausing one service."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/compose-build-and-env",
+          "text": "20. Compose builds and config"
+        },
+        {
+          "href": "/learn/docker/dont-run-as-root",
+          "text": "22. Don't run as root"
+        }
+      ],
+      "metaDescription": "Learn to see a change to a page at once, rebuild and replace one service of a stack, read one service's logs, and run a one-off command in a throwaway…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/compose-inner-loop",
+      "index": 20,
+      "number": 21
+    },
+    {
+      "slug": "dont-run-as-root",
+      "partNumber": 6,
+      "partTitle": "Production habits",
+      "title": "Don't run as root",
+      "eyebrow": "Docker, start to ship · Chapter 22 of 26",
+      "lead": "By the end of this chapter you can make an image run its app as an ordinary user, give that user the files it writes, and check from inside a container who it runs as. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make an image run its app as an ordinary user, give that user the files it writes, and check from inside a container who it runs as. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production habits",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ravi is going through the launch checklist, and question one is \"which user does each app run as?\" For Tapri's orders API, <code>chai-22-api</code>, nobody chose: Bunty's <code>app/Dockerfile</code> never says, so the app runs as whatever the base image starts with. If somebody breaks into the API through a bug, they get exactly the powers of the API's user.</p>\n<p>Everything you have built so far runs as that default user. Changing things by hand inside a running container does not help: the next container from the image starts the old way again. The user has to be written into the image.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build chai-22-api:2.0 with a user that is not root",
+          "interview": false,
+          "body": [
+            "Make the orders API image run as an ordinary user, not as root.",
+            "1. Find an ordinary user that the base image node:24-alpine already has.",
+            "2. In app/Dockerfile, add a USER line with that user. Put it before the CMD line.",
+            "3. Build the image from the app folder as chai-22-api:2.0.",
+            "4. Inspect the image to see its user.",
+            "To pass: the image chai-22-api:2.0 has a user that is not root and not uid 0."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Replace chai-22-api with one from 2.0 on port 8022",
+          "interview": false,
+          "body": [
+            "Replace the old orders API container with one from your new image.",
+            "1. Delete the running chai-22-api.",
+            "2. Run a new chai-22-api from chai-22-api:2.0, in the background, with its port 8022 published on the lab's port 8022.",
+            "3. If it stops at once, read its logs. The app writes boot.log into /app/data when it starts.",
+            "4. Fix app/Dockerfile, build 2.0 again, and replace the container again.",
+            "5. Run curl localhost:8022. It shows the uid the app runs as.",
+            "To pass: chai-22-api is running from chai-22-api:2.0, as a user that is not root. That user owns /app/data inside the container. localhost:8022 shows that user's uid."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Ask chai-22-api who it runs as, from inside",
+          "interview": false,
+          "body": [
+            "Ask the new container which user it runs as, from inside it.",
+            "1. Start the new chai-22-api from chai-22-api:2.0 first (task 2).",
+            "2. Run id (or whoami) inside chai-22-api with docker exec.",
+            "3. A uid of 0 is root. Any other uid is an ordinary user.",
+            "To pass: docker exec chai-22-api id (or whoami) worked, after your last docker run of chai-22-api:2.0. Type both in the terminal, in the chapter folder. If you run the container again, run docker exec again too."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why root in a container is risky",
+          "interview": true,
+          "body": [
+            "Interview question: why is it risky to run an app as root inside a container?",
+            "1. Think: what is root in the container on the host (the lab machine here)?",
+            "2. Think: what could somebody who breaks into the app reach?",
+            "3. Write one or two sentences in your own words in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what root in the container can mean for the host."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "USER: the Dockerfile line that says who runs the app.",
+        "COPY --chown: hands the copied files to that user, so the app can still write where it needs to.",
+        "docker exec <container> id: asks a running container who it is."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/compose-inner-loop",
+          "text": "21. The inner loop"
+        },
+        {
+          "href": "/learn/docker/attack-surface",
+          "text": "23. Shrink the attack surface"
+        }
+      ],
+      "metaDescription": "Learn to make an image run its app as an ordinary user, give that user the files it writes, and check from inside a container who it runs as. A hands-on…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/dont-run-as-root",
+      "index": 21,
+      "number": 22
+    },
+    {
+      "slug": "attack-surface",
+      "partNumber": 6,
+      "partTitle": "Production habits",
+      "title": "Shrink the attack surface",
+      "eyebrow": "Docker, start to ship · Chapter 23 of 26",
+      "lead": "By the end of this chapter you can run a container whose filesystem cannot be written, with only the root powers its app needs, and with no way for anything inside to gain more. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a container whose filesystem cannot be written, with only the root powers its app needs, and with no way for anything inside to gain more. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production habits",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ravi found a file in Bunty's menu container, <code>chai-23-menu</code>:</p>\n<pre><code>$ docker exec chai-23-menu cat /usr/local/bin/miner.txt\nmining bitcoin, brb</code></pre>\n<p>It was Ravi's own test, but a real attacker with a shell in there could write anywhere in the container and use every power Docker gave it. Deleting the file fixes nothing: the next attacker writes it again. Every container so far ran with Docker's defaults, a writable filesystem and a set of root's powers, and those are decided when a container is created.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run chai-23-menu with a read-only filesystem",
+          "interview": false,
+          "body": [
+            "Run the menu in a container whose files cannot be changed.",
+            "1. Delete Bunty's chai-23-menu.",
+            "2. Run a new chai-23-menu from nginx:alpine, in the background. Use the same port (the lab's 8023 to the container's 80) and the same read-only mount of the site folder at /usr/share/nginx/html.",
+            "3. Make its root filesystem read-only.",
+            "4. If nginx stops at once, read its logs. Give it a memory folder (tmpfs) at each folder it must write to.",
+            "5. Run curl localhost:8023.",
+            "To pass: chai-23-menu is running from nginx, with a read-only root filesystem. localhost:8023 shows the Tapri menu page."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Keep only the four capabilities nginx needs",
+          "interview": false,
+          "body": [
+            "Take away every power of root that nginx does not need.",
+            "1. Delete chai-23-menu, and run it again with all the options from task 1.",
+            "2. This time, drop every capability.",
+            "3. Add back only CHOWN, SETUID, SETGID and NET_BIND_SERVICE.",
+            "4. Run curl localhost:8023.",
+            "To pass: chai-23-menu is running and keeps no capability other than those four. It still has a read-only root filesystem and shows the menu on port 8023."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Stop processes in it from getting new powers",
+          "interview": false,
+          "body": [
+            "Stop every process in the container from getting powers it did not start with.",
+            "1. Delete chai-23-menu, and run it again with all the options from tasks 1 and 2.",
+            "2. This time, also add the no-new-privileges security option.",
+            "3. Inspect the container to see its security options.",
+            "To pass: chai-23-menu is running with no-new-privileges. Its read-only filesystem and its four capabilities stay."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Play the attacker against the new container",
+          "interview": false,
+          "body": [
+            "Play the attacker: try to write a file into the new container.",
+            "1. Finish tasks 1 to 3 first.",
+            "2. With docker exec chai-23-menu, try to write the file /usr/local/bin/miner.txt inside the container. Use touch, cp or tee, or a shell with echo and &gt;.",
+            "3. The write must fail with a read-only message.",
+            "To pass: a write with docker exec chai-23-menu failed. You typed it in the terminal, in the chapter folder, after the container you have now was started. The file /usr/local/bin/miner.txt is not in the container. If you replace the container later, try the write again."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: why a smaller base image is safer",
+          "interview": true,
+          "body": [
+            "Interview question: why is a smaller base image safer?",
+            "1. Think: what does a bigger image have that a smaller one does not?",
+            "2. Think: why does that matter for security?",
+            "3. Write one or two sentences in your own words in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says what a smaller image has less of, and why that is safer."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "--read-only and --tmpfs: a filesystem nobody can write to, with memory folders only where the app must write.",
+        "--cap-drop and --cap-add: take root's powers away, and give back only the ones the app needs.",
+        "--security-opt no-new-privileges: nothing inside can gain more powers than it started with."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/dont-run-as-root",
+          "text": "22. Don't run as root"
+        },
+        {
+          "href": "/learn/docker/secrets",
+          "text": "24. Secrets are not env vars"
+        }
+      ],
+      "metaDescription": "Learn to run a container whose filesystem cannot be written, with only the root powers its app needs, and with no way for anything inside to gain more. A…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/attack-surface",
+      "index": 22,
+      "number": 23
+    },
+    {
+      "slug": "secrets",
+      "partNumber": 6,
+      "partTitle": "Production habits",
+      "title": "Secrets are not env vars",
+      "eyebrow": "Docker, start to ship · Chapter 24 of 26",
+      "lead": "By the end of this chapter you can find a secret baked into an image, build one without it, and give a container its secret as a read-only file instead. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can find a secret baked into an image, build one without it, and give a container its secret as a read-only file instead. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production habits",
+        "4 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>The payment provider wrote to Meera: Tapri's live key was used from an unknown address. Bunty built <code>chai-24-api:1.0</code> with the key written into its Dockerfile, and that image went to a contractor. Ravi has already made a new key (it is in <code>secrets/payment.key</code>), and Dev wants to know exactly what leaked, and that the next image carries no key at all.</p>\n<p>Bunty's fix, already in <code>app/Dockerfile</code>, passes the key in when the image is built instead. Everything you have learned about images says what goes into a build stays in the image, so that needs checking before anything ships.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Find the key inside chai-24-api:1.0",
+          "interview": false,
+          "body": [
+            "Find the payment key that Bunty put inside the image chai-24-api:1.0.",
+            "1. Look at how the image was built (its history), and at its settings.",
+            "2. Find the key. It starts with tapri_live_.",
+            "3. Save the whole key in found.txt, in the chapter folder.",
+            "4. Run cat found.txt to check it.",
+            "To pass: found.txt has the whole key, from tapri_live_ to the end."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Build chai-24-api:2.0 with no key, and delete 1.0",
+          "interview": false,
+          "body": [
+            "Build a new image with no key in it, and delete the leaky one.",
+            "1. Read app/Dockerfile. Bunty's new version still puts the key into the image.",
+            "2. Change app/Dockerfile so the build needs no key at all.",
+            "3. Build the image from the app folder as chai-24-api:2.0.",
+            "4. Delete the image chai-24-api:1.0.",
+            "To pass: chai-24-api:2.0 has no PAYMENT_KEY setting. Neither key (the old one or Ravi's new one) is in its environment, its history or its files under /app. The image chai-24-api:1.0 is gone."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Run chai-24-api from 2.0 with the key as a file",
+          "interview": false,
+          "body": [
+            "Run the payments API with Ravi's new key as a file, not as a variable.",
+            "1. Read app/server.js. It says which file it reads the key from.",
+            "2. Run a container named chai-24-api from chai-24-api:2.0, in the background, with its port 8024 published on the lab's port 8024.",
+            "3. Mount the file secrets/payment.key, read-only, at /run/secrets/payment_key in the container.",
+            "4. Run curl localhost:8024.",
+            "To pass: chai-24-api is running from chai-24-api:2.0. localhost:8024 says the key came from a file, and shows the last four characters of the key in secrets/payment.key. The key is not in the container's environment, and the mounted file is read-only."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why env vars are bad for secrets",
+          "interview": true,
+          "body": [
+            "Interview question: why is an environment variable a bad place for a secret?",
+            "1. Think: which people can see a container's environment?",
+            "2. Think: what else can see it, such as other processes and logs?",
+            "3. Write one or two sentences in your own words in answer.txt, in the chapter folder.",
+            "To pass: answer.txt says who or what can see a secret in an environment variable."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "docker history --no-trunc and docker inspect: read the instructions and settings an image was built with.",
+        "Layers keep what later steps delete: docker save and tar dig it out.",
+        "A secret as a read-only file: mounted into the container when it runs, never part of the image."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/attack-surface",
+          "text": "23. Shrink the attack surface"
+        },
+        {
+          "href": "/learn/docker/your-own-registry",
+          "text": "25. Your own registry"
+        }
+      ],
+      "metaDescription": "Learn to find a secret baked into an image, build one without it, and give a container its secret as a read-only file instead. A hands-on Docker, start to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/secrets",
+      "index": 23,
+      "number": 24
+    },
+    {
+      "slug": "your-own-registry",
+      "partNumber": 6,
+      "partTitle": "Production habits",
+      "title": "Your own registry",
+      "eyebrow": "Docker, start to ship · Chapter 25 of 26",
+      "lead": "By the end of this chapter you can run a registry, push an image to it, pull it back on a machine that has none, and run an image pinned by its digest. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a registry, push an image to it, pull it back on a machine that has none, and run an image pinned by its digest. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production habits",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>The menu image, <code>chai-25-menu:1.0</code>, exists only on this machine. Ravi needs the servers to fetch it themselves. Bunty's plan is chapter 6's: <code>docker save</code> a tar file and copy it to each server by hand. That is a slow copy per server, and a month later nobody can say which tar file a server is running. Dev wants every server to run exactly the image that was tested.</p>\n<p>Servers get images from a <strong>registry</strong>, the way you would from Docker Hub. The lab has no internet, so Tapri runs its own, and a registry is just another container.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Run Tapri's registry as chai-25-registry on 8025",
+          "interview": false,
+          "body": [
+            "Run Tapri's own registry in a container.",
+            "1. Run a container named chai-25-registry from the lab's registry:2 image, in the background.",
+            "2. Publish the registry's port 5000 on the lab's port 8025.",
+            "3. Run curl localhost:8025/v2/_catalog. A list of repositories, even an empty one, means it works.",
+            "To pass: chai-25-registry is running from the registry image, and localhost:8025/v2/_catalog answers."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Push chai-25-menu:1.0 to the registry",
+          "interview": false,
+          "body": [
+            "Push the menu image to Tapri's registry.",
+            "1. Give the image chai-25-menu:1.0 a second name: localhost:8025/chai-25-menu:1.0.",
+            "2. Push that name. This registry uses plain HTTP, so tell the push not to ask for TLS.",
+            "3. Ask the registry for its catalog, then for the tags of chai-25-menu.",
+            "To pass: the registry's catalog has chai-25-menu, and its tags list has 1.0."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Delete every local copy and pull it back",
+          "interview": false,
+          "body": [
+            "Delete every copy of the menu image on this machine, then pull it back from the registry.",
+            "1. Delete both names with docker rmi: chai-25-menu:1.0 and localhost:8025/chai-25-menu:1.0.",
+            "2. Run docker images to be sure the menu image is gone.",
+            "3. Pull localhost:8025/chai-25-menu:1.0 back with docker pull, again with no TLS.",
+            "4. Run docker images again.",
+            "To pass: docker rmi on the menu image worked, and after it, docker pull of localhost:8025/chai-25-menu:1.0 worked. Type both in the terminal, in the chapter folder. At the end, the lab has localhost:8025/chai-25-menu:1.0 and no chai-25-menu:1.0."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Run chai-25-menu on 8075 pinned by its digest",
+          "interview": false,
+          "body": [
+            "Run the menu from its exact digest, not from a tag.",
+            "1. Find the registry's digest of the image you pulled back in task 3. It is sha256: and 64 characters.",
+            "2. Save the whole digest in digest.txt, in the chapter folder.",
+            "3. Run a container named chai-25-menu, in the background, from localhost:8025/chai-25-menu@ followed by that digest.",
+            "4. Publish its port 80 on the lab's port 8075. Then run curl localhost:8075.",
+            "To pass: digest.txt has the registry's digest of chai-25-menu:1.0. chai-25-menu is running, started from exactly localhost:8025/chai-25-menu@ and that digest, with no tag. localhost:8075 shows Tapri menu 1.0."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: how a tag differs from a digest",
+          "interview": true,
+          "body": [
+            "Interview question: how is a tag different from a digest?",
+            "1. Think: what can happen to a tag that cannot happen to a digest?",
+            "2. Think: why can it not happen to a digest?",
+            "3. Write one or two sentences in your own words in answer.txt, in the chapter folder. Say something about tags and something about digests.",
+            "To pass: answer.txt says what can happen to a tag, and why a digest is different."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "The registry image: a registry in a container, with a small HTTP API.",
+        "docker tag, docker push and docker pull: an image's name says which registry it lives in.",
+        "Digests: the hash that names one exact image, and how to run an image by it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/secrets",
+          "text": "24. Secrets are not env vars"
+        },
+        {
+          "href": "/learn/docker/launch-day",
+          "text": "26. Launch day"
+        }
+      ],
+      "metaDescription": "Learn to run a registry, push an image to it, pull it back on a machine that has none, and run an image pinned by its digest. A hands-on Docker, start to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/your-own-registry",
+      "index": 24,
+      "number": 25
+    },
+    {
+      "slug": "launch-day",
+      "partNumber": 7,
+      "partTitle": "The launch",
+      "title": "Launch day",
+      "eyebrow": "Docker, start to ship · Chapter 26 of 26",
+      "lead": "By the end of this chapter you can take an app from its source to a running stack that comes back by itself, through your own registry, with everything this course taught. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can take an app from its source to a running stack that comes back by itself, through your own registry, with everything this course taught. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The launch",
+        "5 tasks",
+        "Docker",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tapri goes live today. Dev, the CTO, wants to see the orders API (its source is in <code>app/</code>) and the launch page (in <code>site/</code>) shipped properly, and then he will crash the API on purpose to see what happens. Bunty has already \"launched\":</p>\n<pre><code>$ curl -s localhost:8026\nBunty launched it from his laptop</code></pre>\n<p>That is <code>chai-26-bunty</code>, a container started by hand that holds the API's port 8026. Nobody can say what code it runs, it runs as root, and if it dies, it stays dead. Each of those problems has a chapter behind it, and today they all come together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Build the release image chai-26-api:1.0",
+          "interview": false,
+          "body": [
+            "Build the release image of the orders API.",
+            "1. Write app/Dockerfile for app/server.js. Start from node:24-alpine. The app listens on port 8026.",
+            "2. Make the image run node server.js as an ordinary user, not root.",
+            "3. Add a HEALTHCHECK that asks http://localhost:8026/health from inside the container.",
+            "4. Add the label org.opencontainers.image.version with the value 1.0.",
+            "5. Build it from the app folder as chai-26-api:1.0, then inspect it.",
+            "To pass: chai-26-api:1.0 has a user that is not root and not uid 0, a HEALTHCHECK, and the version label 1.0 (a label called version also counts). The image is 300 MB or smaller."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Ship it through chai-26-registry on 8076",
+          "interview": false,
+          "body": [
+            "Ship the release image through Tapri's registry.",
+            "1. Run a container named chai-26-registry from registry:2, in the background, with its port 5000 published on the lab's port 8076.",
+            "2. Give chai-26-api:1.0 a second name: localhost:8076/chai-26-api:1.0.",
+            "3. Push that name, with no TLS.",
+            "4. Run curl localhost:8076/v2/chai-26-api/tags/list.",
+            "To pass: chai-26-registry is running, and localhost:8076/v2/chai-26-api/tags/list has the tag 1.0."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Launch the chai-26 stack, with the api from the registry",
+          "interview": false,
+          "body": [
+            "Launch Tapri: the api from the registry, and the menu page.",
+            "1. Delete Bunty's container chai-26-bunty. It uses port 8026.",
+            "2. Write compose.yaml in the chapter folder for a project named chai-26, with two services.",
+            "3. api: the image localhost:8076/chai-26-api:1.0 (no build), network_mode: host, a restart policy (unless-stopped, always or on-failure) and a CPU limit (cpus).",
+            "4. menu: nginx:alpine, network_mode: slirp4netns, the lab's port 8027 published to its port 80, and the site folder mounted read-only at /usr/share/nginx/html.",
+            "5. Bring the stack up in the background. Run curl localhost:8026/health and curl localhost:8027.",
+            "To pass: chai-26-bunty is gone, and both services are running. The api runs exactly localhost:8076/chai-26-api:1.0, with a restart policy and a CPU limit (a memory limit also counts). localhost:8026/health says ok, and the api's healthcheck passes when the Check runs it once. localhost:8027 shows Tapri is live."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: survive Dev's crash test",
+          "interview": true,
+          "body": [
+            "Interview question: does the api come back by itself after a crash?",
+            "1. Run Dev's crash test: curl localhost:8026/crash. It makes the api exit with code 1.",
+            "2. Wait a second or two.",
+            "3. Inspect the api's container for its restart count and its state. Then run curl localhost:8026/health.",
+            "To pass: you ran curl localhost:8026/crash in the terminal, in the chapter folder. The api container is running again, its RestartCount is more than 0, and localhost:8026/health says ok. Do not make a new api container after the crash: a new container counts from 0."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: what an image and a container are",
+          "interview": true,
+          "body": [
+            "Interview question: what is an image, what is a container, and how are they related?",
+            "1. Think: what did docker build make, and what did docker run make from it?",
+            "2. Write one or two sentences in your own words in answer.txt, in the chapter folder.",
+            "3. Use both words, image and container.",
+            "To pass: answer.txt uses the words image and container, and says what each one is."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A release image: non-root, with a healthcheck and a version label, checked with docker image inspect.",
+        "Shipping through a registry: the servers run what the registry has, not what someone built on a laptop.",
+        "A launch stack: compose with a restart policy and a CPU limit, and what a crash looks like when the policy is there."
+      ],
+      "pager": [
+        {
+          "href": "/learn/docker/your-own-registry",
+          "text": "25. Your own registry"
+        }
+      ],
+      "metaDescription": "Learn to take an app from its source to a running stack that comes back by itself, through your own registry, with everything this course taught. A hands-on…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/docker/launch-day",
+      "index": 25,
+      "number": 26
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:05:12.170Z"
+}

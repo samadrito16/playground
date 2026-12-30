@@ -1,0 +1,905 @@
+{
+  "title": "Build your own GPT project",
+  "description": "Build your own GPT in Python with numpy only: a tokenizer, a bigram model, gradients by hand, attention, a transformer block, training, sampling and an API.",
+  "story": "DabbaDrop wants its team to know what a GPT really does inside. You build ChotaGPT, piece by piece, and teach it to write the kitchen's Hinglish notes.",
+  "summary": "12 chapters and 36 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build your own GPT in Python with numpy only: a tokenizer, a bigram model, gradients by hand, attention, a transformer block, training, sampling and an API. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Write a tokenizer, attention and a transformer block yourself",
+    "Train with gradients and Adam, and know what the loss means",
+    "Sample with temperature, top-k and top-p, and serve your model"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Text to numbers",
+      "chapters": [
+        "what-a-language-model-does",
+        "tokenizers"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Learning from mistakes",
+      "chapters": [
+        "the-bigram-model",
+        "training-by-hand",
+        "embeddings-and-an-mlp"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Attention",
+      "chapters": [
+        "self-attention",
+        "multi-head-attention",
+        "the-transformer-block"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "The whole GPT",
+      "chapters": [
+        "the-whole-model",
+        "training-chotagpt",
+        "sampling-and-perplexity"
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Shipping it",
+      "chapters": [
+        "tests-and-the-take-home"
+      ]
+    }
+  ],
+  "id": "chota-gpt",
+  "source": "https://labs.chaicode.com/learn/chota-gpt",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "what-a-language-model-does",
+      "partNumber": 1,
+      "partTitle": "Text to numbers",
+      "title": "What a language model does",
+      "eyebrow": "Build your own GPT project · Chapter 1 of 12",
+      "lead": "By the end of this chapter you know the one job every GPT does (guess the next token), you have split DabbaDrop's notes into text to learn from and text to test on, you have built the simplest model there is (counting what came next), and you have turned a note into the training examples a GPT really learns from. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you know the one job every GPT does (guess the next token), you have split DabbaDrop's notes into text to learn from and text to test on, you have built the simplest model there is (counting what came next), and you have turned a note into the training examples a GPT really learns from. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Text to numbers",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>DabbaDrop cooks home-style lunch dabbas in three Mumbai kitchens: Andheri, Dadar and Thane. Every evening <strong>Bhavna</strong> in operations writes tomorrow's notes on WhatsApp, in the Hinglish the members read:</p>\n<pre><code>Kal Andheri se: Turai Sabzi, Amti, Jeera Rice aur 2 Paratha.\nRider update: Thane ka 12:30 slot thoda late hai, 5 minute mein pahunch jayega.\nMeera (Dadar): jain khana mil sakta hai kya? lahsun pyaz nahi. DabbaDrop: Theek hai, kal se ho jayega.</code></pre>\n<p>Two years of them are in <code>data/corpus.txt</code>: 1,599 notes.</p>\n<p><strong>Farah</strong>, the founder, has heard every pitch about AI this year. She does not want another pitch; she wants someone at DabbaDrop who knows what a GPT does inside. <strong>Kunal</strong>, the senior developer, has a plan: build one from nothing, on these notes, on a laptop, with numpy and nothing else. He calls it <strong>ChotaGPT</strong>. By chapter 11 it writes notes in Bhavna's style; by chapter 12 it has tests and an API.</p>\n<p>Every chapter starts from Kunal's finished code of the chapter before, so the project always runs. You write the chapter's new piece.</p>\n<p>Before any maths, one question: what is a language model asked to do?</p>",
+      "lesson": "<h3>The plan</h3><pre><code>1  the job: guess the next piece       7  many heads of attention\n2  text to numbers: tokenizers         8  a transformer block\n3  a first model, and its loss         9  the whole model\n4  learning: gradients by hand         10 training, and the long run\n5  embeddings and a tiny network       11 writing: sampling, perplexity\n6  attention, step by step             12 tests, and the take-home</code></pre>\n<h3>Tour of the codebase</h3><p>This is chapter 1, so everything is new. One file is yours.</p>\n<pre><code>pyproject.toml          the packages and their versions\napp/__main__.py         python -m app: the API on port 8000, restarted when you save\napp/main.py             create_app(): the routes\napp/config.py           where the files are (data/corpus.txt, later the weights)\napp/state.py            the corpus and its two parts, loaded once\napp/routes/corpus.py    GET /corpus, GET /next, POST /windows\ngpt/                    ChotaGPT itself: one file a chapter\ngpt/data.py             yours: split_text, next_counts, windows, examples_in\ndata/corpus.txt         the 1,599 notes</code></pre>\n<p><code>app/</code> is the API around the model; <code>gpt/</code> is the model. There is no login: every saved request just works. Start the API with <code>python -m app</code> and send \"The corpus\". Before you write anything it answers <code>Internal Server Error</code> [500], and the terminal shows why:</p>\n<pre><code>  File \"/workspace/chapters/w1s/gpt/data.py\", line 64, in split_text\n    raise NotImplementedError(\"Task 1: split_text is not written yet\")\nNotImplementedError: Task 1: split_text is not written yet</code></pre>\n<h3>The one job: the next piece</h3><p>A GPT reads text and gives, for every possible next piece, a probability. That is all. Writing a whole note is that one guess, repeated: guess the next piece, add it, guess again.</p>\n<p>The pieces are called <strong>tokens</strong>. Chapter 2 builds ChotaGPT's real tokenizer; in this chapter a token is simply one character.</p>\n<p>So the question for every model in this project is: after <code>Rider update: Thane ka 12:30 slot thoda l</code>, what comes next? A person who has read Bhavna's notes says <code>a</code> (for \"late\") without thinking. A model has to learn that from the notes, and nothing else.</p>\n<h3>Learn on old notes, test on new ones</h3><p>A model that has read a note can repeat it. That proves nothing: what matters is how well it guesses notes it has <strong>never seen</strong>. So the notes are cut in two:</p>\n<ul><li>the <strong>training text</strong>: everything the model may learn from;</li><li>the <strong>validation text</strong>: notes kept aside, only ever used to measure.</li></ul>\n<p>The notes are in date order, so Kunal keeps the <strong>newest tenth</strong> aside: those are the closest thing to the notes ChotaGPT will be asked to write next. The lines must keep their newline characters, so that the two parts joined give back the corpus exactly. <code>str.splitlines</code> drops them unless you ask:</p>\n<pre><code>\"chai\\nchai\\n\".splitlines()\n\"chai\\nchai\\n\".splitlines(keepends=True)</code></pre>\n<pre><code>['chai', 'chai']\n['chai\\n', 'chai\\n']</code></pre>\n<p>One more trap. <code>int()</code> rounds down, so on a tiny text a tenth can be 0 lines:</p>\n<pre><code>int(7 * 0.1), max(1, int(7 * 0.1))</code></pre>\n<pre><code>0 1</code></pre>\n<p>The finished <code>GET /corpus</code> answers:</p>\n<pre><code>{\n \"characters\": 148948,\n \"lines\": 1599,\n \"distinct_characters\": 67,\n \"train_characters\": 134669,\n \"val_characters\": 14279,\n ...\n \"first_val_line\": \"Barish aur chai, saath mein garam pakode.\"\n}</code></pre>\n<h3>The simplest model: count what came next</h3><p>Here is a language model with no maths at all. To guess what follows some text, find every place that text appeared before and count what came right after it. The counts are a guess: the more often a character followed, the likelier it is to follow again.</p>\n<p>Finding every place takes <code>str.find</code> with a start position. On another string:</p>\n<pre><code>s = \"roti, roti\"\ns.find(\"ot\"), s.find(\"ot\", 2), s.find(\"ot\", 8)</code></pre>\n<pre><code>1 7 -1</code></pre>\n<p><code>-1</code> means not found. The trap is where the next search starts. Start it right after the whole context, and you miss places that overlap: <code>\"aa\"</code> appears three times in <code>\"aaaa\"</code>, at 0, 1 and 2. Start one character after the last place found instead. And a place at the very end of the text has nothing after it: skip it.</p>\n<p>Python's <code>Counter</code> does the counting:</p>\n<pre><code>Counter(\"chawal\")</code></pre>\n<pre><code>Counter({'a': 2, 'c': 1, 'h': 1, 'w': 1, 'l': 1})</code></pre>\n<p>The task wants the most common first, and equal counts in character order, so that the answer is the same every time: sort the counter's items with a key, as the task's comment says.</p>\n<h3>A longer context guesses better</h3><p>With <code>next_counts</code> written, <code>GET /next</code> asks the notes. Watch the guess sharpen as the context grows (the number is how many times the context appeared, then the top four next characters):</p>\n<pre><code>'D'      1190 [('a', 935), ('r', 149), ('e', 70), ('o', 31)]\n'Da'     935 [('d', 377), ('l', 337), ('b', 151), ('h', 70)]\n'Dal'    337 [(' ', 193), (',', 144)]\n'Dal '   193 [('T', 58), ('F', 56), ('M', 41), ('K', 38)]\n'Dal T'  58 [('a', 58)]</code></pre>\n<p>After <code>D</code> it could be Dadar, DabbaDrop or Dal. After <code>Dal T</code> there is only Dal Tadka. <strong>More context, fewer choices.</strong> That is the whole reason a GPT reads a long window of text and not just the last character.</p>\n<p>Counting has a fatal limit, though. Ask for a context the notes never contain:</p>\n<pre><code>GET /next?context=Pizza\n{\"error\":{\"code\":\"not_found\",\"message\":\"'Pizza' never appears in the training text\"}}</code></pre>\n<p>A counting model knows nothing about text it has never seen word for word. A long context is almost never seen word for word. The rest of this project builds a model that <strong>generalises</strong>: it learns patterns (a menu has dishes, then \"aur\", then a number of rotis) instead of memorising strings.</p>\n<h3>Windows: how text becomes examples</h3><p>A GPT does not learn from one note at a time. It learns from <strong>windows</strong>: runs of <code>block_size</code> tokens. For each window <code>x</code> there is a target <code>y</code>: the same run moved <strong>one place to the right</strong>. Position <code>t</code> of <code>y</code> is the token that came after position <code>t</code> of <code>x</code>.</p>\n<p><code>POST /windows</code> shows it on <code>Rider update: Thane</code> with a block of 6:</p>\n<pre><code>\"windows\": 13,\n\"first_windows\": [\n  {\"x\": \"Rider \", \"y\": \"ider u\"},\n  {\"x\": \"ider u\", \"y\": \"der up\"},\n  ...</code></pre>\n<p>A text of 19 characters gives 13 windows: one for every start where a full <code>y</code> still fits. And one window is not one example. It is six:</p>\n<pre><code>\"examples_in_first\": [\n  {\"context\": \"R\", \"next\": \"i\"},\n  {\"context\": \"Ri\", \"next\": \"d\"},\n  {\"context\": \"Rid\", \"next\": \"e\"},\n  {\"context\": \"Ride\", \"next\": \"r\"},\n  {\"context\": \"Rider\", \"next\": \" \"},\n  {\"context\": \"Rider \", \"next\": \"u\"}\n]</code></pre>\n<p>From the first character alone, guess the second; from the first two, guess the third; and so on. Chapter 6 builds a model that reads the whole window once and makes all of those guesses at the same time, each one seeing only what came before it. That is why GPT training is efficient: every window is <code>block_size</code> lessons at once.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, split_text</strong>: keep the newline, keep at least one validation line. The trap: <code>splitlines()</code> without <code>keepends</code>.</li><li><strong>Task 2, next_counts</strong>: overlapping places, nothing after the end, the most common first. The trap: searching again from the end of the context.</li><li><strong>Task 3, windows and examples_in</strong>: <code>n - block_size</code> windows, <code>y</code> one place right of <code>x</code>. Kunal will ask: a window of 64 tokens is 64 training examples, not one. Why, and why does that matter for training a GPT?</li></ul>\n<p>Start the API with <code>python -m app</code>, send \"The corpus\", \"What comes after Dal Ta?\", \"What comes after Kal ka?\", \"Windows of a note\" and \"A context never seen\" (404 <code>not_found</code>), then press Check.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "data.py: keep the newest notes aside",
+          "interview": false,
+          "body": [
+            "In gpt/data.py write split_text(text, val_fraction=0.1): cut the text into lines that keep their \"\\n\" (splitlines(keepends=True)); n_val is int(number of lines * val_fraction), but at least 1. Return (train, val): the lines before the last n_val joined together, and the last n_val joined. train + val is exactly the text.",
+            "The Check splits 25 short lines (val is the last 2), 3 lines (val is the last 1), and 25 lines with val_fraction 0.2, then calls GET /corpus."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "data.py: count what comes next",
+          "interview": false,
+          "body": [
+            "In gpt/data.py write next_counts(text, context): for every place where context appears in text (places may overlap: \"aa\" appears 3 times in \"aaaa\"), count the character right after it, skipping a place at the very end. Return a dict {char: count}, the most common first and equal counts in character order: next_counts(\"dal, daal, dal\", \"da\") is {\"l\": 2, \"a\": 1}.",
+            "The Check tries that example, \"aaaa\" with \"aa\", a context only at the end, and equal counts, then calls GET /next?context=Dal Ta and GET /next?context=Pizza (404)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: data.py, windows of examples",
+          "interview": true,
+          "body": [
+            "In gpt/data.py write windows(seq, block_size): every pair (x, y) where x is seq[i : i + block_size] and y is seq[i + 1 : i + block_size + 1] (the same run moved one place to the right), for i from 0 while a full y fits: a list of n items gives n - block_size pairs. Then examples_in(x, y): for t from 0, the pair (x[:t + 1], y[t]); a window of block_size items holds block_size examples.",
+            "The Check tries list(\"dabba\") with block_size 3, range(10) with block_size 4, and examples_in on one window, then calls POST /windows.",
+            "Kunal will ask: a window of 64 tokens is 64 training examples, not one. Why, and why does that matter for training a GPT?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "The one job: given the text so far, guess the next piece. Everything a GPT does serves that guess.",
+        "Training text and validation text, and why the newest notes are kept aside.",
+        "A model by counting: what came next, the last times the same text appeared.",
+        "Why a longer context guesses better, measured on the notes.",
+        "Windows: how a text becomes thousands of training examples, and why one window holds many."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/tokenizers",
+          "text": "2. A tokenizer: characters, then BPE"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you know the one job every GPT does (guess the next token), you have split DabbaDrop's notes into text to learn from and text to…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/what-a-language-model-does",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "tokenizers",
+      "partNumber": 1,
+      "partTitle": "Text to numbers",
+      "title": "A tokenizer: characters, then BPE",
+      "eyebrow": "Build your own GPT project · Chapter 2 of 12",
+      "lead": "By the end of this chapter you can turn any note into a list of numbers and back, you have taught a tokenizer ChotaGPT's own vocabulary of 256 tokens from the notes, and you can say why every GPT uses tokens like these instead of single characters or whole words. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn any note into a list of numbers and back, you have taught a tokenizer ChotaGPT's own vocabulary of 256 tokens from the notes, and you can say why every GPT uses tokens like these instead of single characters or whole words. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Text to numbers",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>A model does arithmetic. It multiplies and adds numbers; it cannot multiply the letter <code>K</code>. So before ChotaGPT can learn anything from Bhavna's notes, every note has to become a list of whole numbers, one for each piece of text, and every list the model writes has to become text again. The code that does both is a <strong>tokenizer</strong>, and each piece is a <strong>token</strong>.</p>\n<p>Chapter 1 used one character as a token. That works, but it is wasteful. Here is one menu line, 54 characters long:</p>\n<pre><code>Kal ka dabba, Thane kitchen: Dal Tadka aur Jeera Rice.</code></pre>\n<p>In characters it is 54 tokens. ChotaGPT will read windows of 64 tokens, so a window of characters holds barely more than one line. The same line in ChotaGPT's real tokens is 15 tokens, and a window of 64 of those holds about 143 characters. The model sees more of the note for the same work.</p>\n<p><strong>Farah</strong> asks the plain question: \"Why not one number per word, then?\" <strong>Kunal</strong> answers with this chapter: you build both kinds, a character tokenizer and a BPE tokenizer, and measure.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>New or changed since chapter 1:</p>\n<pre><code>gpt/tokenizer.py          yours: CharTokenizer, pair_counts, merge, train_bpe,\n                          BpeTokenizer.encode_chunk (the rest is given)\napp/routes/tokens.py      POST /tokenize, GET /tokenizer\napp/state.py              now also loads the two tokenizers, once\napp/main.py               adds the tokens router\nscripts/make_tokenizer.py python -m scripts.make_tokenizer: runs train_bpe\ndata/tokenizer.json       ChotaGPT's tokenizer: 67 characters and 189 merges</code></pre>\n<p><code>gpt/data.py</code> is Kunal's finished chapter 1. Start the API with <code>python -m app</code> and send \"The same note in characters\". Before you write anything it answers <code>Internal Server Error</code> [500], and the terminal says which task is missing:</p>\n<pre><code>    ids = tok.encode(body.text)\n  File \"/workspace/chapters/w-a-2-start/gpt/tokenizer.py\", line 80, in encode\n    raise NotImplementedError(\"Task 1: CharTokenizer.encode is not written yet\")\nNotImplementedError: Task 1: CharTokenizer.encode is not written yet</code></pre>\n<p>\"Tokenize a note (BPE)\" stops at Task 3 instead: the BPE tokenizer is loaded from the file, but it needs <code>encode_chunk</code> to use it.</p>\n<h3>One id per character</h3><p>The simplest tokenizer lists every distinct character of the text, sorted, and a character's id is its place in that list. The list is the <strong>vocabulary</strong>. <code>CharTokenizer.__init__</code> is given; on a tiny text:</p>\n<pre><code>tok = CharTokenizer(\"chai\")\nprint(tok.chars, tok.stoi)</code></pre>\n<pre><code>['?', 'a', 'c', 'h', 'i'] {'?': 0, 'a': 1, 'c': 2, 'h': 3, 'i': 4}</code></pre>\n<p><code>stoi</code> (\"string to int\") maps a character to its id, and <code>itos</code> maps an id back. Notice the <code>?</code>: it is always added. It is the <strong>unknown</strong> token, for a character the tokenizer has never seen. Bhavna writes money as <code>Rs</code>; if a member types <code>₹</code>, the tokenizer must still give an id, not crash. A dict's <code>get</code> takes a default for exactly this:</p>\n<pre><code>prices = {\"chai\": 15, \"samosa\": 20}\nprint(prices.get(\"chai\", 0), prices.get(\"pizza\", 0))</code></pre>\n<pre><code>15 0</code></pre>\n<p>Decoding is the same lookup the other way, then one <code>join</code>. DabbaDrop's notes use 67 distinct characters (the <code>?</code> is one of them, members ask questions), so the character tokenizer has 67 tokens. On the finished API, \"The same note in characters\" answers 54 ids for 54 characters:</p>\n<pre><code>{\"tokenizer\":\"char\",\"characters\":54,\"tokens\":54,\"ids\":[30,42,53,1,52,42,1,45,...],\n \"pieces\":[\"K\",\"a\",\"l\",\" \",\"k\",\"a\",\" \",...], \"decoded\":\"Kal ka dabba, Thane kitchen: ...\"}</code></pre>\n<h3>Byte pair encoding: glue the most common pair</h3><p>Byte pair encoding (BPE) starts from those characters and learns bigger tokens from the text itself. The rule is short:</p>\n<ol><li>Count every pair of neighbouring tokens in the text.</li><li>The most common pair becomes one new token, with the next free id.</li><li>Replace that pair everywhere, and go back to 1.</li></ol>\n<p>Each new token is a <strong>merge</strong>. Stop when the vocabulary (characters plus merges) reaches the size you asked for.</p>\n<p>Watch it on <code>chai chai chaat</code>. First the text is cut into <strong>chunks</strong>: a word with the space before it, a number, punctuation, a space. Merges never cross a chunk's edge, so a token never glues the end of one word to the start of the next. <code>chunks</code> is given:</p>\n<pre><code>print(chunks(\"Kal ka dabba (Mon 2 Nov): 3 Roti.\"))</code></pre>\n<pre><code>['Kal', ' ka', ' dabba', ' (', 'Mon', ' 2', ' Nov', '):', ' 3', ' Roti', '.']</code></pre>\n<p>The neighbours inside one chunk are what <code>zip</code> gives with the chunk and the chunk moved one place:</p>\n<pre><code>print(list(zip(\"chai\", \"chai\"[1:])))</code></pre>\n<pre><code>[('c', 'h'), ('h', 'a'), ('a', 'i')]</code></pre>\n<p>In <code>chai chai chaat</code>, <code>c h</code> appears 3 times and so does <code>h a</code>. The finished <code>train_bpe</code> learns five merges up to 12 tokens:</p>\n<pre><code>['ch', 'cha', ' cha', 'at', 'chai']</code></pre>\n<p>Round 1 is a tie: <code>c h</code> and <code>h a</code> both appear 3 times. Ties are broken by the smaller pair, comparing the two ids (<code>a</code> is 2, <code>c</code> is 3, <code>h</code> is 4: the pair (3, 4) is smaller than (4, 2)). Tuples compare element by element, which is why a key of minus the count, then the pair, works:</p>\n<pre><code>print((-3, (3, 4)) &lt; (-3, (4, 2)), (-4, (9, 9)) &lt; (-3, (0, 0)))</code></pre>\n<pre><code>True True</code></pre>\n<p>Without a fixed rule for ties, two runs on the same text could learn different tokens, and saved weights would mean different things.</p>\n<p><strong>Count over chunks, not over the text.</strong> The training text has 134,669 characters but only 471 distinct chunks: <code> kitchen</code> alone appears 507 times. Count each distinct chunk once, as a tuple of ids, and add its pairs as many times as the chunk appears. That turns a slow loop over the whole text into a fast loop over 471 chunks.</p>\n<p><strong>Merging never overlaps.</strong> Replacing the pair <code>a a</code> in <code>a a a</code> gives the new token followed by <code>a</code>: two tokens, not the new token twice. Walk left to right, and after a replacement skip both items of the pair.</p>\n<p>The finished code, run with the given script:</p>\n<pre><code>$ python -m scripts.make_tokenizer\n67 characters + 189 merges = 256 tokens, learned in 0.1 s\nthe training text: 134,669 characters, 60,390 tokens (2.23 characters a token)\nthe first merges: 'ha', ' k', 'al', 'ar', 'he', 'ur', ' a', 'at'\nwrote data/tokenizer.json</code></pre>\n<p><code>ha</code> comes first because of Thane, chawal, khana and hai. <code> k</code> is kitchen, ka and kal. <code>GET /tokenizer</code> lists the longest tokens learned: <code> DabbaDrop</code>, <code> Andheri</code>, <code> Khichdi</code>, <code> kitchen</code>. The script writes the same <code>data/tokenizer.json</code> that is given, so the rest of the project uses your tokenizer's exact decisions.</p>\n<h3>Encoding with the merges, in order</h3><p>Training learned a list of merges in order: rank 0 first, then rank 1, and so on. Encoding a new chunk must make <strong>the same decisions in the same order</strong>, because later merges are built from the tokens earlier merges made. Start from the characters; each round, look at the neighbouring pairs that have a merge, and apply the one learned first (the lowest rank). Stop when no pair has a merge. Here is <code> Thane</code> with ChotaGPT's tokenizer, one line per round:</p>\n<pre><code>  rank 0 [' ', 'T', 'ha', 'n', 'e']\n  rank 22 [' T', 'ha', 'n', 'e']\n  rank 25 [' T', 'han', 'e']\n  rank 60 [' T', 'hane']\n  rank 89 [' Thane']</code></pre>\n<p>Picking the leftmost pair instead looks harmless and is wrong: <code> kitchen</code> comes out as <code>' k', 'it', 'ch', 'en'</code>, four tokens where training made one. A word the notes never use still works, it just falls back to smaller pieces:</p>\n<pre><code>' kitchen' [111] [' kitchen']\n' Paneer' [225] [' Paneer']\n' Pizza' [84, 50, 66, 66, 42] [' P', 'i', 'z', 'z', 'a']</code></pre>\n<p>The finished \"Tokenize a note (BPE)\" answers 15 tokens for the 54 characters:</p>\n<pre><code>\"pieces\":[\"Kal\",\" ka\",\" dabba\",\",\",\" Thane\",\" kitchen\",\":\",\" Dal\",\" T\",\"ad\",\"ka\",\" aur\",\" Jeera\",\" Rice\",\".\"]</code></pre>\n<h3>Characters, words or BPE</h3><p>Measured on DabbaDrop's notes:</p>\n<ul><li><strong>Characters</strong>: 67 tokens, nothing is ever unknown, but the validation text is 14,279 tokens long and a window of 64 sees one line.</li><li><strong>Whole words</strong>: the training text has 571 distinct words (split on spaces), and any word not among them, like <code>Pizza</code>, would have no id at all. Real English needs hundreds of thousands.</li><li><strong>BPE with 256 tokens</strong>: the validation text is 6,498 tokens, common words are one token, and a new word falls back to pieces. With 512 tokens (<code>--vocab 512</code>) the training text is 42,456 tokens, 3.17 characters each: a bigger vocabulary means shorter texts but more numbers in the model.</li></ul>\n<p>GPT-2 made the same trade at a larger size: 50,257 BPE tokens.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, CharTokenizer.encode and decode</strong>: the trap is indexing <code>self.stoi[ch]</code> directly, which raises <code>KeyError: 'Q'</code> on a character the tokenizer never saw.</li><li><strong>Task 2, pair_counts, merge and train_bpe</strong>: the traps are counting a chunk's pairs once instead of as often as it appears, overlapping merges (<code>merge((1, 1, 1), (1, 1), 9)</code> must be <code>(9, 1)</code>), and breaking a tie towards the larger pair.</li><li><strong>Task 3, BpeTokenizer.encode_chunk</strong>: the trap is merging the leftmost pair instead of the lowest rank, or stopping after one round. Kunal will ask: why do GPTs use BPE tokens instead of characters, or instead of whole words?</li></ul>\n<p>Start the API with <code>python -m app</code> and send \"Tokenize a note (BPE)\", \"The same note in characters\", \"The tokenizer's merges\" and \"A tokenizer that does not exist\" (422). Run <code>python -m scripts.make_tokenizer</code> and check it prints 189 merges. Then press Check.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokenizer.py: one id per character",
+          "interview": false,
+          "body": [
+            "In gpt/tokenizer.py write CharTokenizer.encode(text): one id per character, from self.stoi, with the id of UNKNOWN (\"?\") for a character the tokenizer has never seen. Then decode(ids): the characters of the ids (self.itos), joined into one string.",
+            "The Check encodes \"dal\" and \"dal Q\" with CharTokenizer(\"dal chawal\"), decodes back, then calls POST /tokenize with \"tokenizer\": \"char\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tokenizer.py: learn the merges",
+          "interview": false,
+          "body": [
+            "In gpt/tokenizer.py write pair_counts(words): words maps a chunk's ids (a tuple) to how often the chunk appears; return how often each pair of neighbours appears, each chunk counted as often as it appears. Then merge(ids, pair, new_id): the tuple with every pair, left to right and never overlapping, replaced by new_id. Then train_bpe(text, vocab_size): start from CharTokenizer(text); words are the counted chunks (chunks(text)) as tuples of char ids; while characters plus merges are fewer than vocab_size, take the most common pair (a tie: the smallest pair), give it the id len(chars) + len(merges), add it to merges and merge it in every word; stop early if no pair is left. Return (chars, merges).",
+            "The Check tries pair_counts and merge on small tuples, train_bpe on \"aaab aaab\" up to 6 tokens, and on 20,000 characters of the notes."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: tokenizer.py, encode with the merges",
+          "interview": true,
+          "body": [
+            "In gpt/tokenizer.py write BpeTokenizer.encode_chunk(chunk): the chunk's characters as ids (the id of UNKNOWN for a character it has never seen), then rounds of merging until none applies: each round, among the neighbouring pairs that have a merge (self.ranks), apply the one learned first (the lowest rank) everywhere, as the id self.base + its rank. Return a list of ids.",
+            "The Check encodes with hand-made tokenizers (merges ab then bc on \"abc\"; aa then aaaa on \"aaaaa\"; an unknown character), then a note with ChotaGPT's own tokenizer, then calls POST /tokenize.",
+            "Kunal will ask: why do GPTs use BPE tokens instead of characters, or instead of whole words?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Text to numbers: what a vocabulary is, and why the model only ever sees ids.",
+        "A character tokenizer: one id per character, and what to do with a character it has never seen.",
+        "Byte pair encoding (BPE): learn new tokens by gluing the most common pair of neighbours, again and again.",
+        "Why ties and order matter: two runs must learn the same tokens, and encoding must repeat training's order.",
+        "Characters, words or BPE: the trade, in DabbaDrop's numbers."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/what-a-language-model-does",
+          "text": "1. What a language model does"
+        },
+        {
+          "href": "/learn/chota-gpt/the-bigram-model",
+          "text": "3. A bigram model and its loss"
+        }
+      ],
+      "metaDescription": "Learn to turn any note into a list of numbers and back, you have taught a tokenizer ChotaGPT's own vocabulary of 256 tokens from the notes, and you can say…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/tokenizers",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "the-bigram-model",
+      "partNumber": 2,
+      "partTitle": "Learning from mistakes",
+      "title": "A bigram model and its loss",
+      "eyebrow": "Build your own GPT project · Chapter 3 of 12",
+      "lead": "By the end of this chapter you can turn a row of scores into probabilities without numpy overflowing, you can measure any model with one number (its loss), and you have built and scored the first real model of ChotaGPT's project: a table that guesses the next character from the one before it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a row of scores into probabilities without numpy overflowing, you can measure any model with one number (its loss), and you have built and scored the first real model of ChotaGPT's project: a table that guesses the next character from the one before it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Learning from mistakes",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1's counting model looked up the whole context in the notes. It answered <code>Pizza</code> with a 404, and almost every long context is new. A model must give a probability to <strong>every</strong> possible next token, always, even after text it has never seen.</p>\n<p>And there is a second need. Kunal will build five models in this project, each better than the last. \"Better\" must be a number, measured the same way every time, on the validation text. <strong>Farah</strong> asks: \"How will we know ChotaGPT is improving, and not just looking busy?\" That number is the <strong>loss</strong>, and this chapter defines it.</p>\n<p>The first model to measure is the smallest one that is still a real language model: the <strong>bigram</strong> model, which guesses the next character from the one before it and nothing else. This chapter uses characters (67 tokens), not chapter 2's BPE tokens, so that a row of the table is a row you can read.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "functional.py: scores to probabilities",
+          "interview": false,
+          "body": [
+            "In gpt/functional.py write softmax(x): for every row of x (its last axis, whatever the shape), e to the power of each score divided by the row's sum. Subtract each row's largest score first (keepdims=True), so np.exp never overflows.",
+            "The Check tries [1, 2, 3], a (2, 2) array, [1000, 1000, 999] and a (2, 3, 4) array."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "functional.py: the loss",
+          "interview": false,
+          "body": [
+            "In gpt/functional.py write cross_entropy(logits, targets): logits is (..., V), targets has the same shape without V. The loss is the mean, over every guess, of minus the log of the probability its row gives its target, as a Python float. Compute log-softmax directly (the shifted scores minus the log of the sum of their exps), never log(softmax(...)).",
+            "The Check tries 10 equal scores (ln 10), a small example, scores of 800 and 900, and (2, 5, 7) logits with (2, 5) targets."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: bigram.py, a model by counting",
+          "interview": true,
+          "body": [
+            "In gpt/bigram.py write count_bigram(ids, vocab_size, smoothing=1.0): a (vocab_size, vocab_size) float table where every cell starts at smoothing, then row a, column b gets 1 more for every time id b comes right after id a (np.add.at); then each row is divided by its sum. Then bigram_loss(probs, ids): the mean over every neighbouring pair (a, b) of ids of minus the log of probs[a, b], as a float.",
+            "The Check counts small sequences with and without smoothing, scores a 2 x 2 table, then calls GET /bigram/loss and GET /bigram/next?char=Q (422).",
+            "Kunal will ask: a model that guesses every character equally has a loss of ln 67, about 4.20. Why is the loss a log at all, and what would a loss of 0 mean?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Logits and softmax: a score for every token, turned into probabilities that add up to 1.",
+        "Why softmax subtracts the largest score, and what np.exp(1000) does without it.",
+        "The loss (cross-entropy): minus the log of the probability the model gave to what really came next.",
+        "Why log-softmax, and never the log of softmax's answer.",
+        "The bigram table: counting what follows what with np.add.at, and why every cell starts at 1.",
+        "ln 67 = 4.2047: the loss of guessing, and what the bigram scores against it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/tokenizers",
+          "text": "2. A tokenizer: characters, then BPE"
+        },
+        {
+          "href": "/learn/chota-gpt/training-by-hand",
+          "text": "4. Training by hand: gradients"
+        }
+      ],
+      "metaDescription": "Learn to turn a row of scores into probabilities without numpy overflowing, you can measure any model with one number (its loss), and you have built and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/the-bigram-model",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "training-by-hand",
+      "partNumber": 2,
+      "partTitle": "Learning from mistakes",
+      "title": "Training by hand: gradients",
+      "eyebrow": "Build your own GPT project · Chapter 4 of 12",
+      "lead": "By the end of this chapter you know what a gradient is and can measure one by nudging, you have written the gradient of the loss by hand and proved it right, and you have trained your first model: a table of numbers that starts knowing nothing and learns, step by step, to guess the next character as well as chapter 3's counting did. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you know what a gradient is and can measure one by nudging, you have written the gradient of the loss by hand and proved it right, and you have trained your first model: a table of numbers that starts knowing nothing and learns, step by step, to guess the next character as well as chapter 3's counting did. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Learning from mistakes",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 3's bigram table was <strong>counted</strong>: no learning, just a tally. That works for one table and stops working the moment the model has layers. Nobody can count what a GPT's 169,792 numbers should be. They have to be <strong>learned</strong>: start from numbers that know nothing, measure the loss, and change every number a little in the direction that makes the loss smaller. Repeat a thousand times.</p>\n<p>To do that, for every number in the model you need to know which way is \"smaller loss\", and how strongly. That is the <strong>gradient</strong>, and this chapter computes it two ways: by hand with a short formula, and by nudging, to prove the formula right.</p>\n<p><strong>Farah</strong> asks: \"If counting already gives 2.2461, why learn the same table?\" <strong>Kunal</strong>: because the learning loop you write today is the one that trains ChotaGPT in chapter 10. On a table you can check it against the counted answer.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "grad.py: the gradient of the loss",
+          "interview": false,
+          "body": [
+            "In gpt/grad.py write cross_entropy_backward(logits, targets): the gradient of cross_entropy (the mean loss) with respect to every logit: softmax of each row, minus 1 at the row's target, all divided by the number of guesses N, in the shape of logits. Work on the flattened (N, V) rows and reshape back; do not change logits.",
+            "The Check compares your gradient with finite differences on (4, 5) and (2, 3, 6) logits."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "grad.py: finite differences",
+          "interview": false,
+          "body": [
+            "In gpt/grad.py write numerical_grad(f, w, eps=1e-5): f() computes a loss from the current numbers in the array w. For every element of w (np.ndindex(w.shape)): set it to old + eps and call f, set it to old - eps and call f, put the old value back; the gradient there is (plus - minus) / (2 * eps). Return an array shaped like w; w ends exactly as it started.",
+            "The Check runs it on sum(w**2) + w[0,1] * w[1,0] at [[1, -2], [0.5, 3]], whose gradient is [[2, -3.5], [-1, 6]], and on sum(sin(v))."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: grad.py, one step of gradient descent",
+          "interview": true,
+          "body": [
+            "In gpt/grad.py write bigram_step(W, x, y, lr): W is a table of logits, one row per token. The batch's logits are W[x]; the loss is cross_entropy of them and y; dlogits comes from cross_entropy_backward. dW is zeros like W with each dlogits row ADDED to row x[i] (np.add.at: a token may appear many times in x). Change W in place (W -= lr * dW) and return the loss from before the step.",
+            "The Check runs one step on a 4 x 4 table where one token appears twice, then calls POST /bigram/train for 60 steps.",
+            "Kunal will ask: numerical_grad needs no calculus and is always right. Why not train with it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A gradient: how much the loss changes when one number grows a little, measured by nudging.",
+        "Gradient descent: the loop of loss, gradient, small step, and what the learning rate does.",
+        "The gradient of cross-entropy: probabilities minus 1 at the right token, from the chain rule in two steps.",
+        "Finite differences: checking a hand-written gradient, and why the check uses central differences.",
+        "The bigram as a table of logits, trained from zeros, and why np.add.at again.",
+        "Why nobody trains with finite differences, in measured seconds."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/the-bigram-model",
+          "text": "3. A bigram model and its loss"
+        },
+        {
+          "href": "/learn/chota-gpt/embeddings-and-an-mlp",
+          "text": "5. Embeddings and a tiny MLP"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you know what a gradient is and can measure one by nudging, you have written the gradient of the loss by hand and proved it right…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/training-by-hand",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "embeddings-and-an-mlp",
+      "partNumber": 2,
+      "partTitle": "Learning from mistakes",
+      "title": "Embeddings and a tiny MLP",
+      "eyebrow": "Build your own GPT project · Chapter 5 of 12",
+      "lead": "By the end of this chapter you have written the three layers every neural network in this project is built from (an embedding table, a linear layer and a GELU), each with its forward and its backward, and you have watched them train a small network that reads three characters and beats the bigram model by a wide margin. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have written the three layers every neural network in this project is built from (an embedding table, a linear layer and a GELU), each with its forward and its backward, and you have watched them train a small network that reads three characters and beats the bigram model by a wide margin. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Learning from mistakes",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4 trained the bigram model by gradient descent: 2.32 after 100 steps, close to the counted table's validation loss of 2.2461. That is about as good as a model can get when it sees <strong>one character</strong>. It cannot do much better, because after <code>a</code> it always gives the same guess, whether the <code>a</code> is in \"Dal\", \"Kal\" or \"aur\".</p>\n<p>Chapter 1 showed the fix: more context, fewer choices. But the bigram table cannot simply grow. A table for three characters would need one row for every run of three: 67 x 67 x 67 = 300,763 rows of 67 numbers, and most of those runs never appear in the notes, so their rows would never learn anything.</p>\n<p><strong>Kunal</strong> wants a model that reads three characters with only a few thousand numbers, and that can use what it learned about one character for another. That model is a small <strong>neural network</strong>, and this chapter builds its pieces.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "layers.py: the embedding table",
+          "interview": false,
+          "body": [
+            "In gpt/layers.py write embedding_forward(E, ids): the rows E[ids], so out has the shape of ids plus E.shape[1]; return (out, cache) with the cache your backward needs. Then embedding_backward(dout, cache): dE, zeros shaped like E, with each dout row ADDED to the row of its id (np.add.at).",
+            "The Check looks up (2, 3) ids in a (6, 3) table where id 1 appears twice and compares dE with finite differences."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "layers.py: a linear layer",
+          "interview": false,
+          "body": [
+            "In gpt/layers.py write linear_forward(x, W, b): x @ W, plus b when b is not None; return (out, cache). Then linear_backward(dout, cache): (dx, dW, db) where dx = dout @ W.T (shaped like x), dW = x2.T @ d2 with x and dout flattened to 2-D (reshape(-1, last axis)), and db = d2 summed over rows, or None when the forward had no bias.",
+            "The Check runs (2, 3, 4) inputs through a (4, 5) layer, with and without a bias, and compares each gradient with finite differences."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: layers.py, GELU",
+          "interview": true,
+          "body": [
+            "In gpt/layers.py write gelu_forward(x): with t = tanh(GELU_C * (x + 0.044715 * x**3)), gelu(x) = 0.5 * x * (1 + t); return (out, cache). Then gelu_backward(dout, cache): dout times the derivative of gelu at x, by the chain rule (the derivative of tanh(u) is 1 - tanh(u)**2, and u's derivative is GELU_C * (1 + 3 * 0.044715 * x**2)).",
+            "The Check tries five values, compares the backward with finite differences, then calls POST /mlp/train for 300 steps: the MLP must beat the bigram.",
+            "Kunal will ask: why put a GELU between the two linear layers? What would two linear layers in a row be without it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Embeddings: a short list of numbers for every token, looked up by id, and changed by training.",
+        "Why an id used twice collects two gradients, and how np.add.at adds them.",
+        "A linear layer: x @ W + b, the weighted sums that hold most of a network's numbers.",
+        "Its backward: which gradient goes to the input, which to the weights, and why the weights' gradient is a sum over the batch.",
+        "GELU: the smooth bend between two linear layers, its derivative by the chain rule, and why a network needs a bend at all.",
+        "A tiny MLP language model (MLP: multi-layer perceptron, layers in a row) trained on the notes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/training-by-hand",
+          "text": "4. Training by hand: gradients"
+        },
+        {
+          "href": "/learn/chota-gpt/self-attention",
+          "text": "6. Self-attention, step by step"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have written the three layers every neural network in this project is built from (an embedding table, a linear layer and a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/embeddings-and-an-mlp",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "self-attention",
+      "partNumber": 3,
+      "partTitle": "Attention",
+      "title": "Self-attention, step by step",
+      "eyebrow": "Build your own GPT project · Chapter 6 of 12",
+      "lead": "By the end of this chapter you have written the idea at the heart of every GPT: self-attention, where each token looks back at the tokens before it and takes a mix of what they carry, with a mask so that it can never look ahead. You run one head of it on a DabbaDrop note and read its weights. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have written the idea at the heart of every GPT: self-attention, where each token looks back at the tokens before it and takes a mix of what they carry, with a mask so that it can never look ahead. You run one head of it on a DabbaDrop note and read its weights. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Attention",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 5's MLP reads three characters and scores 1.54, far better than the bigram's 2.25. To read more, the obvious move is to join more rows: 64 tokens of 64 numbers each would be 4,096 numbers going into the first layer. That plan has three problems:</p>\n<ul><li>the first layer's matrix grows with the context: 4,096 rows of weights where the MLP had 48;</li><li>every position has its <strong>own</strong> weights, so \"Thane\" at position 5 and \"Thane\" at position 40 are learned separately;</li><li>the context is fixed: a text of 10 tokens and a text of 64 need different networks.</li></ul>\n<p>Bhavna's notes need more than three characters. \"Kal ka dabba (Tue 3 Nov), Thane kitchen: Rajma...\" only makes sense if the tokens after \"kitchen:\" can see which kitchen it was, more than three characters back. ChotaGPT reads a block of <strong>64 tokens</strong>.</p>\n<p><strong>Kunal</strong>'s answer is attention: the same small set of weights, used at every position, letting each token choose which earlier tokens matter to it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "attention.py: the causal mask",
+          "interview": false,
+          "body": [
+            "In gpt/attention.py write causal_mask(T): a (T, T) array of booleans, True where position i may look at position j, which is when j &lt;= i (itself and every earlier position), False above the diagonal.",
+            "The Check tries T = 4 and T = 1."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "attention.py: scaled dot-product attention",
+          "interview": false,
+          "body": [
+            "In gpt/attention.py write attention(q, k, v), each (..., T, d): the scores are q times k with its last two axes swapped (np.swapaxes(k, -1, -2)), divided by sqrt(d); where causal_mask(T) is False the score becomes -np.inf (np.where); weights = softmax(scores) over the last axis; return (weights @ v, weights).",
+            "The Check compares with its own attention on (5, 4) arrays and (2, 3, 6, 8) arrays, and looks for a lookahead, rows that do not add up to 1, and missing scaling."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: attention.py, one head of self-attention",
+          "interview": true,
+          "body": [
+            "In gpt/attention.py write self_attention(x, Wq, Wk, Wv): one head. q, k and v are x times Wq, Wk and Wv; return what attention(q, k, v) returns.",
+            "The Check runs a (6, 8) input through (8, 4) matrices, then calls POST /attention, where the first token may only look at itself.",
+            "Kunal will ask: why divide the scores by sqrt(d)? What happens to softmax without it when d is 64?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "The causal mask: a table of which positions may look at which, and why a GPT must never see the future.",
+        "Queries, keys and values: what each token asks, offers as a label, and passes on.",
+        "Dot products as matches, and softmax turning matches into weights.",
+        "Masking with minus infinity, before softmax and not after.",
+        "Why the scores are divided by sqrt(d).",
+        "Self-attention: q, k and v all made from the same tokens."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/embeddings-and-an-mlp",
+          "text": "5. Embeddings and a tiny MLP"
+        },
+        {
+          "href": "/learn/chota-gpt/multi-head-attention",
+          "text": "7. Multi-head attention"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have written the idea at the heart of every GPT: self-attention, where each token looks back at the tokens before it and takes…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/self-attention",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "multi-head-attention",
+      "partNumber": 3,
+      "partTitle": "Attention",
+      "title": "Multi-head attention",
+      "eyebrow": "Build your own GPT project · Chapter 7 of 12",
+      "lead": "By the end of this chapter you can cut a token's numbers into several smaller heads, run attention in all of them at once with one call to chapter 6's function, join them back, and read what the newest token looks at in each head. That is the attention layer ChotaGPT really uses. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can cut a token's numbers into several smaller heads, run attention in all of them at once with one call to chapter 6's function, join them back, and read what the newest token looks at in each head. That is the attention layer ChotaGPT really uses. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Attention",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 6's head gives every token <strong>one</strong> mix of the tokens before it: one softmax row, one set of weights adding up to 1. But a token in Bhavna's notes needs several things at once. To write the next dish after \"Thane kitchen: Rajma, \", ChotaGPT wants to know:</p>\n<ul><li>which kitchen this note is about (a few tokens back);</li><li>what the last dish was (just before);</li><li>that this is a menu line at all (\"Kal ka dabba\" at the start).</li></ul>\n<p>One softmax row can put its weight on all three, but then it <strong>blends</strong> them into one average and the separate facts are lost. Put most of the weight on one, and the others are missed.</p>\n<p><strong>Kunal</strong>'s answer is what every GPT does: run several smaller attentions side by side, each with its own weights, so each one can look for something different. ChotaGPT's final model has a width of 64 numbers per token, cut into <strong>4 heads of 16</strong>. GPT-2 small has 768 numbers cut into 12 heads of 64.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "multihead.py: split into heads and merge back",
+          "interview": false,
+          "body": [
+            "In gpt/multihead.py write split_heads(x, n_head): (B, T, C) to (B, n_head, T, C // n_head): reshape to (B, T, n_head, D) first, then swap the T and head axes. Then merge_heads(x): (B, H, T, D) back to (B, T, H * D). merge_heads(split_heads(x, h)) gives x back.",
+            "The Check splits a (2, 3, 8) array into 4 heads, checks where position 2's numbers went, and merges back."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "multihead.py: all the heads at once",
+          "interview": false,
+          "body": [
+            "In gpt/multihead.py write multi_head_attention(x, p, n_head): q, k and v are x times p[\"wq\"], p[\"wk\"], p[\"wv\"], each split into heads; attention(q, k, v) (chapter 6's, given) runs every head at once; merge the heads' outputs, then times p[\"wo\"]. Return (out, cache) with cache {\"x\", \"q\", \"k\", \"v\", \"weights\", \"merged\"}: q, k, v and weights split into heads, merged BEFORE wo. The given gpt/multihead_grad.py reads that cache.",
+            "The Check runs (2, 4, 6) inputs with 2 heads, checks the shapes and the cache, and feeds your cache to the given backward: its gradients must match finite differences of your forward."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: multihead.py, what the last token looks at",
+          "interview": true,
+          "body": [
+            "In gpt/multihead.py write top_attended(weights, pieces, k=3): weights is (H, T, T). For each head, take the LAST position's row and return its k largest weights, largest first (equal weights: the earlier position first), each as {\"position\": j, \"piece\": pieces[j], \"weight\": round(float(w), 3)}. One list per head.",
+            "The Check tries two hand-made heads with ties, k = 1, then calls POST /attention (4 random heads).",
+            "Kunal will ask: four heads of 16 numbers cost the same as one head of 64. Why do GPTs use many small heads?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Heads: a token's numbers cut into groups, one group per head.",
+        "reshape and transpose: moving numbers into a heads axis without mixing positions.",
+        "All heads in one call: why chapter 6's attention already works with a heads axis.",
+        "The output matrix wo, which mixes what the heads found back together.",
+        "The cache a forward keeps for a given backward.",
+        "Reading the weights: the top few tokens the last token looks at, head by head."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/self-attention",
+          "text": "6. Self-attention, step by step"
+        },
+        {
+          "href": "/learn/chota-gpt/the-transformer-block",
+          "text": "8. A transformer block"
+        }
+      ],
+      "metaDescription": "Learn to cut a token's numbers into several smaller heads, run attention in all of them at once with one call to chapter 6's function, join them back, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/multi-head-attention",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "the-transformer-block",
+      "partNumber": 3,
+      "partTitle": "Attention",
+      "title": "A transformer block",
+      "eyebrow": "Build your own GPT project · Chapter 8 of 12",
+      "lead": "By the end of this chapter you have built the unit a GPT is made of: a layer norm that puts every token's numbers on the same scale, a small network that works on each token alone, and a block that joins them with chapter 7's attention, each part adding its result onto the token's numbers instead of replacing them. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built the unit a GPT is made of: a layer norm that puts every token's numbers on the same scale, a small network that works on each token alone, and a block that joins them with chapter 7's attention, each part adding its result onto the token's numbers instead of replacing them. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Attention",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 7's multi-head attention lets every token gather information from the tokens before it. That is one move. A GPT makes many: GPT-2 small stacks 12 blocks, and ChotaGPT's long run stacks 3. Stacking raw attention layers does not work well, for three reasons you can measure:</p>\n<ul><li><strong>The numbers drift.</strong> Fresh embeddings are tiny. On a note, the last token's 32 numbers have a standard deviation of 0.03 (you will see it in <code>POST /block</code>). Each layer would grow or shrink them, and after a few layers they are far too big or close to zero.</li><li><strong>Attention only mixes.</strong> It takes weighted averages of the tokens' values. Nothing yet does real work on what a token has gathered.</li><li><strong>Deep stacks are hard to train.</strong> The gradient has to travel back through every layer, and it fades on the way.</li></ul>\n<p>A <strong>transformer block</strong> fixes all three with three ideas: layer norm, a feed-forward network, and residuals. Kunal says it plainly: \"This is the whole GPT, minus the embeddings at the start and the scores at the end. Chapter 9 adds those.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "block.py: layer norm",
+          "interview": false,
+          "body": [
+            "In gpt/block.py write layer_norm(x, gamma, beta, eps=EPS): over the last axis of x, subtract each row's mean and multiply by inv_std = 1 / sqrt(var + eps); that is xhat. out = xhat * gamma + beta. Return (out, {\"xhat\": xhat, \"inv_std\": inv_std, \"gamma\": gamma}), the mean and inv_std with keepdims=True. The given gpt/block_grad.py reads that cache.",
+            "The Check normalises a (2, 3, 6) array (every row: mean 0, std 1 with gain 1 and shift 0), checks the cache's shapes, and feeds it to the given backward."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "block.py: the feed-forward network",
+          "interview": false,
+          "body": [
+            "In gpt/block.py write feed_forward(x, p): linear_forward with p[\"fc_w\"], p[\"fc_b\"] (C to 4C), gelu_forward, then linear_forward with p[\"proj_w\"], p[\"proj_b\"] (4C back to C). Return (out, {\"fc\": ..., \"act\": ..., \"proj\": ...}), the three caches those functions returned.",
+            "The Check compares your output with its own and feeds your cache to the given feed_forward_backward."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: block.py, the block with residuals",
+          "interview": true,
+          "body": [
+            "In gpt/block.py write block_forward(x, p, n_head): x1 = x + multi_head_attention of layer_norm(x) with ln1_g, ln1_b; out = x1 + feed_forward of layer_norm(x1) with ln2_g, ln2_b. Return (out, {\"ln1\": ..., \"attn\": ..., \"ln2\": ..., \"ffn\": ...}): the four caches.",
+            "The Check compares with its own block, looks for missing residuals and swapped layer norms, feeds your caches to the given block_backward, then calls POST /block.",
+            "Kunal will ask: why add each part's output back onto its input, instead of just passing it on?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Layer norm: one mean and one spread per token, and why there is an eps.",
+        "Gain and shift (gamma, beta): how training can undo the normalising where it helps.",
+        "The feed-forward network: chapter 5's Linear, GELU, Linear, four times wider in the middle.",
+        "The residual stream: the row of numbers each token carries through the whole model.",
+        "Pre-norm: normalise a copy, run the part, add the result back.",
+        "Why residuals let a gradient reach the first block."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/multi-head-attention",
+          "text": "7. Multi-head attention"
+        },
+        {
+          "href": "/learn/chota-gpt/the-whole-model",
+          "text": "9. The whole model"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built the unit a GPT is made of: a layer norm that puts every token's numbers on the same scale, a small network that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/the-transformer-block",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "the-whole-model",
+      "partNumber": 4,
+      "partTitle": "The whole GPT",
+      "title": "The whole model",
+      "eyebrow": "Build your own GPT project · Chapter 9 of 12",
+      "lead": "By the end of this chapter ChotaGPT is one function: token ids go in, a score for every one of the 256 tokens comes out at every position. You add the embeddings that turn ids into numbers (with their place in the window), stack the blocks of chapter 8, score the next token with the same matrix that embedded it, and count every number the model has. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter ChotaGPT is one function: token ids go in, a score for every one of the 256 tokens comes out at every position. You add the embeddings that turn ids into numbers (with their place in the window), stack the blocks of chapter 8, score the next token with the same matrix that embedded it, and count every number the model has. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The whole GPT",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8's block takes rows of numbers and gives back rows of numbers. A language model has to start from <strong>token ids</strong> (chapter 2's BPE gives DabbaDrop's notes 256 tokens) and end with <strong>a probability for each of the 256 tokens</strong> at every position. Three pieces are missing:</p>\n<ul><li>a way to turn an id like 77 into a row of 64 numbers;</li><li>a way for the model to know <strong>where</strong> a token sits in the window;</li><li>a way to turn the last rows of numbers back into 256 scores.</li></ul>\n<p>Farah asks the plain question: \"Once it's put together, does it write notes?\" Not yet. With fresh random weights the whole model is exactly as good as guessing, and this chapter measures that: a loss of 5.5548, against ln 256 = 5.5452 for picking a token at random. Chapter 10 trains it. But you need the whole model first, and you need to know its size: 169,792 numbers.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "model.py: token and position embeddings",
+          "interview": false,
+          "body": [
+            "In gpt/model.py write embed(params, idx, config): idx holds token ids, (B, T) or (T,). If T (the last axis) is more than config.block_size, raise a ValueError. Otherwise each token's row of params[\"tok_emb\"] plus its position's row of params[\"pos_emb\"] (positions 0 to T - 1), shaped like idx plus C.",
+            "The Check embeds (2, 3) and (2,) ids with a small model and asks for 7 tokens with block_size 6."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "model.py: the forward pass",
+          "interview": false,
+          "body": [
+            "In gpt/model.py write forward(params, idx, config): x = embed(...), then every block in order (block_forward with block_params(params, i) and config.n_head), keeping each block's cache in a list; then layer_norm with lnf_g, lnf_b gives h; logits = h times params[\"tok_emb\"] transposed (weight tying). Return (logits, {\"idx\": idx, \"blocks\": [caches], \"lnf\": the last layer norm's cache, \"h\": h}).",
+            "The Check compares your logits with its own on a 2-layer model, checks the cache, then calls POST /model/next and GET /model/loss (fresh weights score about ln 256)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: model.py, count the parameters",
+          "interview": true,
+          "body": [
+            "In gpt/model.py write count_params(params): the number of numbers by group, as Python ints: {\"total\", \"embeddings\" (tok_emb, pos_emb), \"attention\" (every wq, wk, wv, wo), \"feed_forward\" (every fc_w, fc_b, proj_w, proj_b), \"layer_norms\" (everything else)}, total being the sum of the four.",
+            "The Check counts a small model (vocab 11, block_size 6, C 8, 2 layers), then calls GET /model.",
+            "Kunal will ask: where do most of ChotaGPT's numbers live, and what would an output matrix of its own cost without weight tying?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Token embeddings: a table with one row of numbers per token.",
+        "Position embeddings: one learned row per place in the window, and why attention needs them.",
+        "block_size: the longest input the model can read, and why a longer one is an error.",
+        "The forward pass: embed, every block in order, a last layer norm, the scores.",
+        "Weight tying: one matrix to read tokens and to score them.",
+        "Counting parameters: where ChotaGPT's 169,792 numbers live."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/the-transformer-block",
+          "text": "8. A transformer block"
+        },
+        {
+          "href": "/learn/chota-gpt/training-chotagpt",
+          "text": "10. Training ChotaGPT"
+        }
+      ],
+      "metaDescription": "By the end of this chapter ChotaGPT is one function: token ids go in, a score for every one of the 256 tokens comes out at every position. You add the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/the-whole-model",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "training-chotagpt",
+      "partNumber": 4,
+      "partTitle": "The whole GPT",
+      "title": "Training ChotaGPT",
+      "eyebrow": "Build your own GPT project · Chapter 10 of 12",
+      "lead": "By the end of this chapter ChotaGPT learns. You write the three pieces of its training: random batches of windows, Adam (the rule that moves every weight), and the loop that runs them and measures the loss as it falls. You train a tiny ChotaGPT in seconds, and you read the record of Kunal's long run, the one whose weights the API now uses. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter ChotaGPT learns. You write the three pieces of its training: random batches of windows, Adam (the rule that moves every weight), and the loop that runs them and measures the loss as it falls. You train a tiny ChotaGPT in seconds, and you read the record of Kunal's long run, the one whose weights the API now uses. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The whole GPT",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 9's model scores 5.5548 on the validation text: as good as guessing (ln 256 = 5.5452). Chapter 4 trained the bigram table with gradient steps, and the idea is the same here: measure the loss, find the gradient of every weight, step every weight downhill. What changes is the size. ChotaGPT has 169,792 weights in 16 kinds of arrays, and the training text is 60,390 tokens. Three things are needed that chapter 4 did not have:</p>\n<ul><li><strong>batches</strong>: a step cannot read all 60,390 tokens; it reads a few random windows;</li><li><strong>a better step rule</strong>: one learning rate for every weight is too fast for some and too slow for others;</li><li><strong>a record</strong>: the training loss and the validation loss, step by step, so you can see learning, and see when it stops helping.</li></ul>\n<p>The backward pass of the whole model is given (<code>gpt/model_grad.py</code>): it walks chapter 9's cache from the scores back to the embeddings. You write what drives it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "train.py: a batch of windows",
+          "interview": false,
+          "body": [
+            "In gpt/train.py write get_batch(ids, batch_size, block_size, rng): ONE call rng.integers(0, len(ids) - block_size, size=batch_size) gives the starts; x stacks ids[s : s + block_size] for each start s, y the same windows moved one token to the right. Return (x, y), both (batch_size, block_size).",
+            "The Check compares your windows with its own for a seeded rng and makes sure the last token can be reached."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "train.py: Adam",
+          "interview": false,
+          "body": [
+            "In gpt/train.py write adam_step(params, grads, state, lr, beta1=0.9, beta2=0.99, eps=1e-8), changing params in place: state[\"t\"] += 1 first (start at 0); per name, m = beta1 * m + (1 - beta1) * g and v = beta2 * v + (1 - beta2) * g * g (zeros the first time), kept in state[\"m\"][name] and state[\"v\"][name]; m_hat = m / (1 - beta1<strong>t), v_hat = v / (1 - beta2</strong>t); param -= lr * m_hat / (sqrt(v_hat) + eps).",
+            "The Check runs three steps on two arrays and compares every number with its own Adam."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: train.py, the training loop",
+          "interview": true,
+          "body": [
+            "In gpt/train.py write train(config, train_ids, val_ids, steps, batch_size=16, lr=3e-3, seed=0, eval_every=50, on_eval=None): params = init_params(config, seed); rng = np.random.default_rng(seed); state = {}. For step 1 to steps: get_batch, loss_and_grads (given), clip_grads (given), adam_step with lr_at(step, steps, lr) (given). At every eval_every-th step and the last, add {\"step\", \"train_loss\": round(loss, 4), \"val_loss\": round(evaluate(params, val_ids, config), 4), \"seconds\": round(time since the start, 2)} to history and call on_eval(row) when it is not None. Return (params, history).",
+            "The Check trains a small model for 7 steps and compares the weights and every row with its own loop, then calls POST /train.",
+            "Kunal will ask: the long run's training loss kept falling after step 1,100, but its validation loss went up. What was happening, and what would you do?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A batch: random windows of the token ids, as one array.",
+        "The learning rate schedule and gradient clipping (both given).",
+        "Adam: a step of about the same size for every weight, in a steady direction.",
+        "The training loop, and why the validation loss is the number to watch.",
+        "The tiny run and the long run: the same code with bigger numbers.",
+        "Overfitting: when the training loss falls and the validation loss rises."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/the-whole-model",
+          "text": "9. The whole model"
+        },
+        {
+          "href": "/learn/chota-gpt/sampling-and-perplexity",
+          "text": "11. Sampling and perplexity"
+        }
+      ],
+      "metaDescription": "By the end of this chapter ChotaGPT learns. You write the three pieces of its training: random batches of windows, Adam (the rule that moves every weight)…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/training-chotagpt",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "sampling-and-perplexity",
+      "partNumber": 4,
+      "partTitle": "The whole GPT",
+      "title": "Sampling and perplexity",
+      "eyebrow": "Build your own GPT project · Chapter 11 of 12",
+      "lead": "By the end of this chapter ChotaGPT writes DabbaDrop notes: you turn the model's probabilities into one chosen token, shape that choice with temperature, top-k and top-p, write the loop that adds token after token, and measure the model with a number Farah can understand: perplexity. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter ChotaGPT writes DabbaDrop notes: you turn the model's probabilities into one chosen token, shape that choice with temperature, top-k and top-p, write the loop that adds token after token, and measure the model with a number Farah can understand: perplexity. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The whole GPT",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 10 ended with the long run's weights: a validation loss of 0.494. That is a good number, but nobody at DabbaDrop has read a single line ChotaGPT wrote, because it has not written one yet. The model only ever answers one question: for each of the 256 tokens, how likely is it to come next? After <code>Rider update:</code> it says:</p>\n<pre><code>[(' Thane', 0.33), (' Dadar', 0.229), (' B', 0.106), (' Andheri', 0.101), (' M', 0.091)]</code></pre>\n<p>(the five likeliest of 256; the other 251 share what is left)</p>\n<p>Two things are missing. Something must <strong>pick</strong> one of those tokens, add it, and ask again, forty times, until the note ends. And Bhavna, who will judge the notes, and Farah, who asked for this project, need a number that means something to them. \"0.494\" does not. \"It hesitates between about 1.6 tokens\" does.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "sample.py: temperature, top-k and top-p",
+          "interview": false,
+          "body": [
+            "In gpt/sample.py write apply_temperature(logits, temperature): logits / temperature, a ValueError when temperature is 0 or less. top_k_filter(logits, k): keep the k highest scores (and any equal to the k-th highest), the rest -np.inf; k None or k &gt;= V gives an unchanged copy. top_p_filter(logits, p): p None or p &gt;= 1 gives an unchanged copy; else softmax, order the tokens from most to least likely (np.argsort(-probs, kind=\"stable\")), keep the fewest from the top whose probabilities add up to at least p (at least one), the rest -np.inf. None of them changes logits.",
+            "The Check tries each filter on small rows, with ties, None, unsorted scores, and checks the input is untouched."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sample.py: generate, one token at a time",
+          "interview": false,
+          "body": [
+            "In gpt/sample.py write generate(params, config, ids, max_new_tokens, temperature=1.0, top_k=None, top_p=None, seed=0) as a generator: rng = np.random.default_rng(seed) once; each round the context is the last config.block_size ids, forward on np.array([context]), the LAST position's logits, then temperature, top_k, top_p in that order, softmax, int(rng.choice(V, p=probs)); append it to a copy of the ids and yield it.",
+            "The Check compares 25 tokens with its own sampler for a seed, a 100-token prompt (only the last 64 count), and temperature 2.0 with top_p 0.5 (the order matters), then calls POST /generate.",
+            "Kunal will ask: nothing changes in the model between two runs. Why do two runs with different seeds write different notes?"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: sample.py, perplexity",
+          "interview": true,
+          "body": [
+            "In gpt/sample.py write perplexity(params, config, ids): for s = 0, block_size, 2 * block_size ... while s &lt; len(ids) - 1, x = ids[s : s + block_size] and y = ids[s + 1 : s + block_size + 1], x cut to len(y); add cross_entropy(logits, y) times len(y); divide by the number of targets for the mean loss per token, and return e to that power as a float.",
+            "The Check compares with its own on 150 validation tokens and on 2 tokens, then calls POST /perplexity on a rider's update and on an English office sentence.",
+            "Kunal will ask: the long run has a perplexity of about 1.6 on the validation notes. What does that number mean, and why is it so low?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Sampling: picking the next token at random, in proportion to its probability, and why not always the likeliest one.",
+        "Temperature: one number that makes the picks safer or bolder.",
+        "Top-k and top-p: cutting off the long tail of unlikely tokens.",
+        "The writing loop: a Python generator that yields each token as soon as it is picked.",
+        "Perplexity: the loss turned back into \"how many tokens was the model choosing between\"."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/training-chotagpt",
+          "text": "10. Training ChotaGPT"
+        },
+        {
+          "href": "/learn/chota-gpt/tests-and-the-take-home",
+          "text": "12. Tests and the take-home"
+        }
+      ],
+      "metaDescription": "By the end of this chapter ChotaGPT writes DabbaDrop notes: you turn the model's probabilities into one chosen token, shape that choice with temperature…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/sampling-and-perplexity",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "tests-and-the-take-home",
+      "partNumber": 5,
+      "partTitle": "Shipping it",
+      "title": "Tests and the take-home",
+      "eyebrow": "Build your own GPT project · Chapter 12 of 12",
+      "lead": "By the end of this chapter ChotaGPT has tests that catch real bugs: tests for the tokenizers, gradient checks for the backward passes you were given, and tests for the API, random generation included. Then you take the whole project home: run it on your laptop, train it longer, and see how each piece maps to a real GPT. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter ChotaGPT has tests that catch real bugs: tests for the tokenizers, gradient checks for the backward passes you were given, and tests for the API, random generation included. Then you take the whole project home: run it on your laptop, train it longer, and see how each piece maps to a real GPT. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shipping it",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>ChotaGPT is 169,792 numbers, trained by code you mostly did not write line by line: <code>gpt/block_grad.py</code> and <code>gpt/multihead_grad.py</code> were given, and every one of the 1,200 training steps trusted them. Farah wants the team to keep working on ChotaGPT after this project: a bigger model, more notes. The first person who changes a line of a backward pass needs to know, in seconds, whether they broke it.</p>\n<p>So Kunal asks for tests. But a test that passes on broken code is worse than no test: it makes you feel safe. How do you know your tests are good? You break the code on purpose and see whether they notice. That is how this chapter's Check works, and it is a habit worth keeping.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_tokenizer.py: test the tokenizers",
+          "interview": false,
+          "body": [
+            "In tests/test_tokenizer.py, write tests (functions named test_...): bpe.decode(bpe.encode(line)) == line for lines of the validation text (app.state.splits()[1]); CharTokenizer(\"dal chawal\") decodes encode(\"dal Q\") as \"dal ?\"; a hand-made BpeTokenizer([\"a\", \"b\", \"c\"], [(0, 1), (1, 2)]) encodes \"abc\" as [3, 2] and \"bc\" as [4]. Run pytest in the terminal.",
+            "The Check runs your file on our code, where every test must pass, and on two broken copies, where at least one test must fail: an encode that drops unknown characters, and an encode_chunk that applies the newest merge first."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_gradients.py: test the given backward passes",
+          "interview": false,
+          "body": [
+            "In tests/test_gradients.py, test layer_norm_backward (x (2, 3, 5)) and multi_head_attention_backward (x (2, 4, 6), 2 heads, four random (6, 6) matrices) against finite differences: with a random dout of the output's shape, the loss float((forward(...)[0] * dout).sum()) has the backward's gradients for that dout. Each gradient (dx, dgamma, dbeta; dx and each matrix's) with grad_check(loss, the array, gradient) &lt; 1e-6, the arrays from a seeded numpy Generator.",
+            "The Check runs your file on our code and on two broken copies: a layer norm backward that forgets one term, and an attention backward that forgets the 1/sqrt(d)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: test_api.py, test the API",
+          "interview": true,
+          "body": [
+            "In tests/test_api.py, test with the client fixture: POST /generate {\"prompt\": \"Kal ka dabba\", \"max_new_tokens\": 20, \"seed\": 3, \"stream\": false} answers 200, twice the same \"text\", which starts with the prompt; POST /generate with stream left out answers text/event-stream with an \"event: token\" line per token and an \"event: done\"; \"temperature\": 0 answers 422; POST /tokenize gives the text back as \"decoded\" and its \"pieces\" joined.",
+            "The Check runs your file on our code and on two broken copies: a /generate whose text leaves the prompt out, and one that lets a temperature of 0 through (a 500).",
+            "Kunal will ask: generation is random. How do you write a test for it that passes every time and still catches real bugs?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "pytest fixtures: values a test asks for by name.",
+        "Tests that fail for one reason you can name, on cases small enough to work out by hand.",
+        "Gradient checks as tests: one number whose slope proves a whole backward pass.",
+        "TestClient: the whole API in a test, with no server and no port.",
+        "Testing randomness: what a seed pins down, and what stays true for every seed.",
+        "Mutation testing: how the Check judges tests, by breaking the code."
+      ],
+      "pager": [
+        {
+          "href": "/learn/chota-gpt/sampling-and-perplexity",
+          "text": "11. Sampling and perplexity"
+        }
+      ],
+      "metaDescription": "By the end of this chapter ChotaGPT has tests that catch real bugs: tests for the tokenizers, gradient checks for the backward passes you were given, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/chota-gpt/tests-and-the-take-home",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:40.854Z"
+}

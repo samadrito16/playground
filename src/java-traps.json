@@ -1,0 +1,1113 @@
+{
+  "title": "Java traps",
+  "description": "Sixteen Java bugs from production, from == on strings and the Integer cache to BigDecimal, time zones and a thread race.",
+  "story": "Tapri Counter runs on Java, and Kabir, its senior developer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in Java. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen Java bugs from production, from == on strings and the Integer cache to BigDecimal, time zones and a thread race. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Everyday traps",
+      "chapters": [
+        "string-equals",
+        "integer-cache",
+        "null-unboxing",
+        "equals-without-hashcode",
+        "mutable-map-key",
+        "remove-while-iterating",
+        "arrays-aslist",
+        "integer-overflow"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Money",
+      "chapters": [
+        "double-money",
+        "bigdecimal-equals",
+        "lost-exception",
+        "optional-orelse",
+        "stream-laziness",
+        "static-state",
+        "time-zones",
+        "check-then-act-race"
+      ]
+    }
+  ],
+  "id": "java-traps",
+  "source": "https://labs.chaicode.com/learn/java-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "string-equals",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "== versus equals on strings",
+      "eyebrow": "Java traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "Free chapter"
+      ],
+      "why": "<p>A test that calls a method with the literal <code>\"SBC\"</code> hands it the same interned object the method compares with. The test passes, the bug ships, and only real input, built at run time, shows it. Nothing throws and nothing is logged as an error: the comparison is simply <code>false</code>.</p>\n<p>The usual fix is <code>equals</code>. Which side you call it on matters, because plenty of values are <code>null</code>. A seat lookup that finds no coach, in a small program run with <code>java Codes.java</code>:</p>\n<pre><code>static String coachOf(String ticket) {\n  return null;\n}\n\nSystem.out.println(\"B2\".equals(coachOf(\"PNR 4521\")));\nSystem.out.println(coachOf(\"PNR 4521\").equals(\"B2\"));</code></pre>\n<pre><code>false\nException in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.equals(Object)\" because the return value of \"Codes.coachOf(String)\" is null\n\tat Codes.main(Codes.java:8)</code></pre>\n<p><code>\"B2\".equals(x)</code>, or <code>Objects.equals(x, \"B2\")</code>, is safe for <code>null</code>. A <code>switch</code> on a String compares with <code>equals</code> too, but it throws on <code>null</code>.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell <code>==</code> on strings from its symptoms, make it happen on purpose with a String built at run time, fix it with <code>equals</code> the null-safe way, and pin it down with a JUnit test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>TC-512: The CHAI10 poster gives nobody a discount.</strong> Assigned to you by Kabir. Priority: high. Since: the poster campaign went live on Monday.</p>\n<p>Anjali, in the counters group at 9:40 am: \"We put CHAI10 posters on every platform at SBC. Passengers scan the QR, the code shows on the till, and they still pay ₹40 for a masala chai, not ₹36. Two of them argued with Lakshmi at counter 3. When the counter staff type the code in the demo app, it works. I tried it myself.\"</p>\n<p>The till's log for the first scans at SBC this morning:</p>\n<pre><code>06:12:31  till  bill SBC-10421: offer CHAI10, 0% off, pay 40\n06:14:02  till  bill SBC-10422: offer CHAI10, 0% off, pay 80\n06:15:47  till  bill SBC-10423: no offer, 0% off, pay 25</code></pre>\n<p>Kabir: \"The offer code in <code>Offers.java</code> has unit tests and they are green. The only new thing is where the code comes from: the till used to get it from a button, now it cuts it out of the QR text. Same letters, different journey. Reproduce it first, then fix it, then make sure it never comes back. You are in <code>Offers.java</code>.\"</p>\n<h3>Two ways to ask \"the same?\"</h3><p>For objects, <code>==</code> asks <strong>is it the very same object?</strong> It compares references. <code>equals</code> asks <strong>do they hold the same value?</strong> <code>String</code> overrides <code>equals</code> to compare the characters. A station code read from a timetable line shows the difference (run with <code>run-app</code> in a scratch folder):</p>\n<pre><code>String typed = \"SBC\";\nString fromLine = \"SBC,07:45,Udyan Express\".split(\",\")[0];\nSystem.out.println(typed == \"SBC\");\nSystem.out.println(fromLine == \"SBC\");\nSystem.out.println(fromLine.equals(\"SBC\"));</code></pre>\n<pre><code>true\nfalse\ntrue</code></pre>\n<p>Why is the first one <code>true</code>? Java <strong>interns</strong> string literals: every <code>\"SBC\"</code> written in the program is one shared object. So <code>==</code> between two literals works by accident. <code>split</code>, <code>substring</code>, a <code>StringBuilder</code>, a line read from a file or a request: each makes a <strong>new</strong> String, and <code>==</code> is <code>false</code> even though the letters match.</p>\n<h3>Making it happen on purpose</h3><p>You <strong>reproduce</strong> a bug before you fix it, every time. Your repro is a method, <code>Repro.reproduce()</code>, that runs the ticket's steps against the real code and <strong>returns what the code gave</strong>. It never asserts and never decides the answer itself. Here that means a code that arrives the way the station gets it: cut out of the QR text.</p>\n<p>The check runs your <code>reproduce()</code> twice: beside the original <code>Offers.java</code>, where it must give the bug's value, and beside a fixed one, where it must give the healthy value. A repro that returns the answer without calling the code fails the second run. In the terminal, <code>cd chapters/01-string-equals</code> and run <code>run-app</code>: it prints what <code>reproduce()</code> returned.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. In JUnit, a method marked <code>@Test</code> is one test, and <code>assertEquals(expected, actual)</code> or <code>assertTrue(...)</code> checks a value. For a station lookup with the same bug:</p>\n<pre><code>@Test\nvoid codeFromATimetableLineIsHome() {\n  String code = \"SBC,07:45,Udyan Express\".split(\",\")[0];\n  assertTrue(Stations.isHome(code));\n}</code></pre>\n<p><code>run-app test</code> runs every <code>*Test.java</code> file in the folder. Beside the buggy lookup, with a second test that passes the literal:</p>\n<pre><code>PASS  literalCodeIsHome()\nFAIL  codeFromATimetableLineIsHome()\n      AssertionError: expected: &lt;true&gt; but was: &lt;false&gt;\n2 tests, 1 failed</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix, and it covers the edges a hurried fix breaks: here, a bill with no offer at all.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>Repro.java</code>, make a scanned CHAI10 get no discount on purpose, and run it with <code>run-app</code>. In <code>Offers.java</code>, fix the comparison. In <code>OffersTest.java</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that calls <code>code.equals(\"CHAI10\")</code>. Then answer Kabir's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a scanned CHAI10 that gets no discount",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Take the text a passenger's phone reads from the offer poster's QR, \"OFFER:CHAI10\", get the code out of it with Offers.codeFromQr, and return Offers.discountPercent of that code.",
+            "The check runs your reproduce() twice: beside the original Offers.java it must return 0 (a code that should give 10% gets nothing), and beside a fixed Offers.java it must return 10. So it must really scan the QR text and ask for the discount. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Offers.java: a scanned code gets its discount",
+          "interview": false,
+          "body": [
+            "Fix discountPercent(String code) in Offers.java so that it compares the code's text, wherever the String came from: CHAI10 gives 10, STAFF50 gives 50, any other code gives 0, and null (a bill with no offer) gives 0 without an exception.",
+            "Keep codeFromQr, payable and payable's log line (bill &lt;id&gt;: offer &lt;code&gt;, &lt;percent&gt;% off, pay &lt;amount&gt;) as they are. The check uses its own bills and builds its codes at run time (from QR text, a StringBuilder, a line it splits), not only as literals, and a fix that throws on a null code is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "OffersTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, OffersTest.java, that would have caught this bug before it reached the stations. The check runs your file three times: beside the original Offers.java, where at least one test must fail; beside the fixed Offers.java, where every test must pass; and beside a wrong fix that calls code.equals(\"CHAI10\"), where at least one test must fail.",
+            "So test both sides: a code built at run time (from QR text, as the poster's code is) gets its discount, and a bill with no offer (a null code) gets 0 without an exception. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a scanned CHAI10 that gets no discount",
+        "Offers.java: a scanned code gets its discount",
+        "OffersTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/integer-cache",
+          "text": "2. == on boxed Integers"
+        }
+      ],
+      "metaDescription": "== versus equals on strings: chapter 1 of Java traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/java-traps/string-equals",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "integer-cache",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "== on boxed Integers",
+      "eyebrow": "Java traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "Free chapter"
+      ],
+      "why": "<p>Boxing calls <code>Integer.valueOf</code>, which keeps a <strong>cache</strong> of the objects for -128 to 127. Box 72 twice and you get the same cached object, so <code>==</code> happens to be true. Box 1100 twice and you get two new objects:</p>\n<pre><code>Integer a = 127, b = 127;\nInteger c = 128, d = 128;\nSystem.out.println(a == b);\nSystem.out.println(c == d);\nSystem.out.println(c.equals(d));</code></pre>\n<pre><code>true\nfalse\ntrue</code></pre>\n<p>So every test with small counts passes, and nothing throws: the comparison is just wrong for big numbers.</p>\n<p>The fix is to compare the numbers. <code>equals</code> does, but it throws when the left side is <code>null</code>, and a map gives <code>null</code> for a key it does not have. <code>Objects.equals(a, b)</code> handles that. Unboxing by hand with <code>intValue()</code> throws on <code>null</code> too (the next case is about that trap):</p>\n<pre><code>System.out.println(Objects.equals(BOOKED.get(\"12627\"), SEATS.get(\"12627\")));\nSystem.out.println(Objects.equals(BOOKED.get(\"12658\"), SEATS.get(\"12658\")));\nSystem.out.println(BOOKED.get(\"12658\").intValue() == SEATS.get(\"12658\"));</code></pre>\n<pre><code>true\nfalse\nException in thread \"main\" java.lang.NullPointerException: Cannot invoke \"java.lang.Integer.intValue()\" because the return value of \"java.util.Map.get(Object)\" is null\n\tat Fix.main(Fix.java:11)</code></pre>\n<p>(<code>BOOKED</code> has no train 12658; <code>SEATS</code> has 980 seats for it.)</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell <code>==</code> on boxed numbers from its symptoms (small values fine, big ones wrong), make it happen on purpose with two counts boxed on their own, fix it with a null-safe <code>equals</code>, and guard it with a test that uses a number above 127.</p>\n<h3>The ticket</h3><p><strong>TC-515: The night count flags every big item.</strong> Assigned to you by Kabir. Priority: high. Since: the new stock check went live on Thursday.</p>\n<p>Ravi, in the operations group at 11:55 pm: \"Arjun at NDLS counted 500 cups, the till expects 500 cups, and the night check says cups do not match. Same with milk and sugar sachets. Bun maska and samosa are never flagged. Every counter is recounting the big items by hand, and that is an hour gone every night.\"</p>\n<p>The stock check's log for NDLS last night:</p>\n<pre><code>23:41:07  night-count  stock NDLS: cups counted 500, expected 500\n23:41:07  night-count  stock NDLS: milk counted 240, expected 240\n23:41:07  night-count  stock NDLS: sugar sachets counted 1200, expected 1200</code></pre>\n<p>Kabir: \"The old check compared two <code>int</code> columns. Thursday's version keeps the counts in a <code>Map&lt;String, Integer&gt;</code>, so a counter can count any item. Look at which items get flagged: 36 and 48 pass, 240 and 500 do not. The size of a number should never matter to an equality check. Reproduce it, fix it, and make sure it never comes back. You are in <code>StockCheck.java</code>.\"</p>\n<h3>A boxed number is an object</h3><p>A <code>Map</code> cannot hold an <code>int</code>, so Java <strong>boxes</strong> each number into an <code>Integer</code> object when you put it in. Two <code>Integer</code>s compared with <code>==</code> or <code>!=</code> are compared as objects: <strong>the same object?</strong>, not the same number. Seat counts for a coach and for a whole train, in a small program run with <code>java Seats.java</code>:</p>\n<pre><code>Map&lt;String, Integer&gt; booked = new HashMap&lt;&gt;();\nMap&lt;String, Integer&gt; seats = new HashMap&lt;&gt;();\nbooked.put(\"B2\", 72);\nseats.put(\"B2\", 72);\nbooked.put(\"12627\", 1100);\nseats.put(\"12627\", 1100);\nSystem.out.println(booked.get(\"B2\") == seats.get(\"B2\"));\nSystem.out.println(booked.get(\"12627\") == seats.get(\"12627\"));\nSystem.out.println(booked.get(\"12627\").equals(seats.get(\"12627\")));</code></pre>\n<pre><code>true\nfalse\ntrue</code></pre>\n<h3>Making it happen on purpose</h3><p>Your <code>reproduce()</code> counts cups at 500 and expects 500, with <strong>each count boxed on its own</strong>, as the till does when it reads two sheets. One <code>Integer</code> put in both maps is one object, and <code>!=</code> would say they match. The check runs it beside the original <code>StockCheck.java</code> (<code>[\"cups\"]</code>) and beside a fixed one (<code>[]</code>).</p>\n<h3>A test that would have caught it</h3><p>The numbers you pick decide whether a test can see this bug. A test with <code>samosa</code> at 48 passes on the bug. Use a count <strong>above 127</strong>, and an item nobody counted, which a hurried fix turns into a crash. A test that throws an exception fails, so you need no <code>try</code> for that.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>Repro.java</code>, flag cups that match on purpose (<code>cd chapters/02-integer-cache</code>, then <code>run-app</code>). In <code>StockCheck.java</code>, fix the comparison. In <code>StockCheckTest.java</code>, write the guard (<code>run-app test</code>): the check runs it beside the original code, the fix and a wrong fix that unboxes with <code>intValue()</code>. Then answer Kabir's interview question at the bottom of the case.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: cups that match and still get flagged",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make two maps of item to count, one counted and one expected, each with cups at 500, boxing each count on its own (for example Integer.valueOf of the text \"500\" for each map, not one Integer shared by both). Call StockCheck.mismatches with any station and the two maps, and return the list it gives back.",
+            "The check runs your reproduce() twice: beside the original StockCheck.java it must return [\"cups\"] (500 and 500 flagged as different), and beside a fixed StockCheck.java it must return []. So it must really count cups and call mismatches. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "StockCheck.java: a matching count is not a mismatch",
+          "interview": false,
+          "body": [
+            "Fix mismatches(station, counted, expected) in StockCheck.java so that it compares the counts as numbers, however big: an item counted the same as expected is not a mismatch, a different number is, and an item in expected that nobody counted (no entry in counted) is a mismatch without an exception. It looks only at the items in expected and gives the mismatches A to Z.",
+            "Keep its log lines as they are, one per mismatch: stock &lt;station&gt;: &lt;item&gt; counted &lt;n&gt;, expected &lt;m&gt;, and stock &lt;station&gt;: &lt;item&gt; counted nothing, expected &lt;m&gt; for an item nobody counted. The check uses its own stations and items and boxes every count at run time, small and big (127, 128, 500, 1200), and a fix that throws on a missing count is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "StockCheckTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, StockCheckTest.java, that would have caught this bug before it reached the stations. The check runs your file three times: beside the original StockCheck.java, where at least one test must fail; beside the fixed StockCheck.java, where every test must pass; and beside a wrong fix that compares counted.get(item).intValue() with the expected count, where at least one test must fail.",
+            "So test both sides: an item whose count is above 127 and matches is not a mismatch, and an item nobody counted is a mismatch, without an exception. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: cups that match and still get flagged",
+        "StockCheck.java: a matching count is not a mismatch",
+        "StockCheckTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/string-equals",
+          "text": "1. == versus equals on strings"
+        },
+        {
+          "href": "/learn/java-traps/null-unboxing",
+          "text": "3. Auto-unboxing null"
+        }
+      ],
+      "metaDescription": "== on boxed Integers: chapter 2 of Java traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/java-traps/integer-cache",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "null-unboxing",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Auto-unboxing null",
+      "eyebrow": "Java traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a new passenger's balance that crashes",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a map of phone to points with one passenger in it (say 98450 12345 with 12 points), and ask Points.balance for a phone that is not in the map, a passenger who has never earned points. Return the balance as a String (String.valueOf), or, if balance throws, the simple name of the exception you caught (getClass().getSimpleName()).",
+            "The check runs your reproduce() twice: beside the original Points.java it must return \"NullPointerException\", and beside a fixed Points.java it must return \"0\". So it must really ask for an unknown phone's balance. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Points.java: a new passenger's balance is 0",
+          "interview": false,
+          "body": [
+            "Fix balance(balances, phone) in Points.java so that a phone with points gets its points, a phone that is not in the map gets 0 without an exception, no phone (null, a cash bill) gets 0, and a phone stored with 0 gets 0. balance only reads the map. earn(balances, phone, billAmount) must work for a passenger's first bill too: it adds 1 point for every ₹10 (rounded down) to the phone's balance, stores it and returns it.",
+            "Keep earn's log line as it is: pass &lt;phone&gt;: +&lt;earned&gt; points, balance &lt;total&gt;. The check uses its own phones and maps and asks for phones that are not in the map at all."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "PointsTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, PointsTest.java, that would have caught this bug before it reached the stations. The check runs your file twice: beside the original Points.java, where at least one test must fail, and beside the fixed Points.java, where every test must pass.",
+            "So ask for the balance of a phone that is not in the map (a test with phones that have points passes on the bug too), and check that a phone with points still gets them. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a new passenger's balance that crashes",
+        "Points.java: a new passenger's balance is 0",
+        "PointsTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/integer-cache",
+          "text": "2. == on boxed Integers"
+        },
+        {
+          "href": "/learn/java-traps/equals-without-hashcode",
+          "text": "4. equals without hashCode"
+        }
+      ],
+      "metaDescription": "Auto-unboxing null: chapter 3 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/null-unboxing",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "equals-without-hashcode",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "equals without hashCode",
+      "eyebrow": "Java traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: an order and its retry, both kept",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a seat order for train 12627, coach B2, seat 34, masala chai, placed at 1792908000000L (6:00 am UTC on 25 October 2026), and its retry: the same train, coach, seat and item, placed 4 seconds later. Give both, in a list, to SeatOrder.dedupe and return the size of the list it gives back.",
+            "The check runs your reproduce() twice: beside the original SeatOrder.java it must return 2 (the retry was not dropped), and beside a fixed SeatOrder.java it must return 1. So it must really make two separate orders and call dedupe. No real waiting and no reading input: a retry 4 seconds later is a later placedAt, and reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "SeatOrder.java: a retry is dropped",
+          "interview": false,
+          "body": [
+            "Fix SeatOrder.java so that equal orders have equal hash codes: an order and its retry (the same train, coach, seat and item, placed later) are found as the same order by a HashSet or a HashMap, and dedupe keeps the first of each order, in the order they came, and drops every retry. Orders that differ in train, coach, seat or item are all kept.",
+            "Keep equals as it is (placedAt does not matter), the constructor, the getters, toString, and dedupe's log lines: seat delivery: &lt;order&gt; for each order kept, and seat delivery: &lt;n&gt; orders, &lt;m&gt; retries dropped. The check uses its own orders, built at run time, and its retries are always placed later than the order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SeatOrderTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SeatOrderTest.java, that would have caught this bug before it reached the stations. The check runs your file three times: beside the original SeatOrder.java, where at least one test must fail; beside the fixed SeatOrder.java, where every test must pass; and beside a wrong fix whose hashCode uses placedAt too, where at least one test must fail.",
+            "So test what a real retry looks like: the same order placed a few seconds later is dropped by dedupe (or has the same hash code), and orders for different seats are both kept. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: an order and its retry, both kept",
+        "SeatOrder.java: a retry is dropped",
+        "SeatOrderTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/null-unboxing",
+          "text": "3. Auto-unboxing null"
+        },
+        {
+          "href": "/learn/java-traps/mutable-map-key",
+          "text": "5. A mutable key in a HashMap"
+        }
+      ],
+      "metaDescription": "equals without hashCode: chapter 4 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/equals-without-hashcode",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "mutable-map-key",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "A mutable key in a HashMap",
+      "eyebrow": "Java traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: an order lost when its coach is renumbered",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a SeatBoard, place masala chai at coach B2, seat 34, renumber coach B2 to B3 with renumberCoach, and return what orderAt gives for coach B3, seat 34.",
+            "The check runs your reproduce() twice: beside the original SeatBoard.java it must return null (the order is on the board but cannot be found), and beside a fixed SeatBoard.java it must return \"masala chai\". So it must really place the order, renumber the coach and look it up. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "SeatBoard.java: orders follow a renumbered coach",
+          "interview": false,
+          "body": [
+            "Fix renumberCoach(from, to) in SeatBoard.java so that afterwards every order of the old coach is found by orderAt at the new coach and the same seat, orderAt at the old coach gives null, orders in other coaches are as they were, pending() lists the same number of orders as before (each once, under its new coach), and placing an order at a renumbered seat replaces the order there instead of adding a second one. Renumbering a coach with no orders changes nothing.",
+            "Keep place, orderAt and pending as they are, and the log lines: seat board: &lt;coach&gt;-&lt;seat&gt; &lt;item&gt;, and seat board: coach &lt;from&gt; is now &lt;to&gt;, &lt;n&gt; orders moved. The check uses its own coaches and seats, renumbers some twice, and counts the orders after renumbering."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SeatBoardTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SeatBoardTest.java, that would have caught this bug before it reached the stations. The check runs your file three times: beside the original SeatBoard.java, where at least one test must fail; beside the fixed SeatBoard.java, where every test must pass; and beside a wrong fix that renames the seat in place and puts the order in again, where at least one test must fail.",
+            "So test both sides after renumbering a coach: an order is found at its new coach (and not at the old one), and the board holds the same number of orders as before. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: an order lost when its coach is renumbered",
+        "SeatBoard.java: orders follow a renumbered coach",
+        "SeatBoardTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/equals-without-hashcode",
+          "text": "4. equals without hashCode"
+        },
+        {
+          "href": "/learn/java-traps/remove-while-iterating",
+          "text": "6. Removing while iterating"
+        }
+      ],
+      "metaDescription": "A mutable key in a HashMap: chapter 5 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/mutable-map-key",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "remove-while-iterating",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Removing while iterating",
+      "eyebrow": "Java traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a cancelled order left in the handover",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make an ArrayList of three Sweep.Order records, in this order: SBC-10431 with status \"ready\", SBC-10432 \"cancelled\", SBC-10433 \"cancelled\". Give the list to Sweep.dropCancelled, then return the ids of the orders left in your list, in order, as a List&lt;String&gt;.",
+            "The check runs your reproduce() twice: beside the original Sweep.java it must return [\"SBC-10431\", \"SBC-10433\"] (SBC-10433, cancelled, left in the list), and beside a fixed Sweep.java it must return [\"SBC-10431\"]. So it must really sweep your list and then look at it. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Sweep.java: every cancelled order leaves the handover",
+          "interview": false,
+          "body": [
+            "Fix dropCancelled(orders) in Sweep.java so that it removes every order whose status is \"cancelled\" from the list it was given, the same list object (the handover screen holds it), keeps the other orders in their order, never throws, and returns how many it removed. It must work with cancelled orders side by side, three in a row, the first, the last, every order, none, and an empty list.",
+            "Keep the log lines: sweep: dropped &lt;id&gt;, once for each order removed, and sweep: &lt;n&gt; cancelled removed, &lt;m&gt; handed over at the end. The check uses its own orders and looks at the list it passed in: a fix that builds a new list and leaves the caller's list as it was is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SweepTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SweepTest.java, that would have caught this bug before a cancelled order reached the morning shift. The check runs your file three times: beside the original Sweep.java, where at least one test must fail; beside the fixed Sweep.java, where every test must pass; and beside a wrong fix that loops by index and calls remove(i), where at least one test must fail.",
+            "So put two cancelled orders side by side, sweep the list, and check the list you passed in: no cancelled order is left in it and the others are, in order. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a cancelled order left in the handover",
+        "Sweep.java: every cancelled order leaves the handover",
+        "SweepTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/mutable-map-key",
+          "text": "5. A mutable key in a HashMap"
+        },
+        {
+          "href": "/learn/java-traps/arrays-aslist",
+          "text": "7. Arrays.asList: fixed size and a shared array"
+        }
+      ],
+      "metaDescription": "Removing while iterating: chapter 6 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/remove-while-iterating",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "arrays-aslist",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Arrays.asList: fixed size and a shared array",
+      "eyebrow": "Java traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a PUNE special that crashes the menu",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Ask Menu.menuFor for a menu with one special, poha, and return what came back as text (the list's toString()). If menuFor throws instead, catch the exception and return its simple name.",
+            "The check runs your reproduce() twice: beside the original Menu.java it must return \"UnsupportedOperationException\", and beside a fixed Menu.java it must return \"[masala chai, cutting chai, elaichi chai, bun maska, samosa, vada pav, poha]\". So it must really ask menuFor for a menu with poha in it. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Menu.java: specials on the menu, house order kept",
+          "interview": false,
+          "body": [
+            "Fix menuFor(List&lt;String&gt; specials) and board() in Menu.java. menuFor gives the house items in house order, then the specials in their order (with no specials, just the house items); board() gives the house items A to Z. Call them in any order, as often as you like: HOUSE never changes, and every list they return is the caller's own, so a caller that changes it changes no other menu or board.",
+            "Keep HOUSE as it is, and leave the specials list you are given alone. The check uses its own specials, built at run time, calls board() twice before it asks for a menu, and reverses the lists it gets back to see whether anything else changes."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "MenuTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, MenuTest.java, that would have caught both bugs before they reached the counters. The check runs your file three times: beside the original Menu.java, where at least one test must fail; beside the fixed Menu.java, where every test must pass; and beside a wrong fix that copies the list in menuFor but still sorts HOUSE in board(), where at least one test must fail.",
+            "So test both sides: a menu with a special has the house items in house order, then the special; and after board() has run, menuFor still gives the house order (call board() first in the same test). No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a PUNE special that crashes the menu",
+        "Menu.java: specials on the menu, house order kept",
+        "MenuTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/remove-while-iterating",
+          "text": "6. Removing while iterating"
+        },
+        {
+          "href": "/learn/java-traps/integer-overflow",
+          "text": "8. Integer overflow"
+        }
+      ],
+      "metaDescription": "Arrays.asList: fixed size and a shared array: chapter 7 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/arrays-aslist",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "integer-overflow",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Integer overflow",
+      "eyebrow": "Java traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>bytes</code> is a <code>long</code>, so why the second line? Java works out the right side first, with the types it finds there: <code>gb</code> and every number are <code>int</code>, so every multiplication is an <code>int</code> multiplication, and the result has already wrapped when it is widened to <code>long</code> for the assignment. A cast in front of the brackets (the third line) is the same thing: too late.</p>\n<p>The fix is to make the <strong>first</strong> step a <code>long</code>: <code>1024L</code>, so <code>gb * 1024L</code> is <code>long</code> and every step after it too. <code>Math.multiplyExact</code> and <code>Math.addExact</code> throw instead of wrapping, which turns a silent wrong answer into a loud one. For time, <code>Duration.ofDays(n).toMillis()</code> does the arithmetic in <code>long</code> for you.</p>\n<p>Why did a week work? Small numbers fit: the overflow only starts past the limit, so every test with small values passes.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a monthly pass that expires before it is sold",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Take the moment the first monthly pass was sold, 2026-10-25T06:00:00Z, as epoch milliseconds, ask ChaiPass.expiresAt when a 30-day pass sold then expires, and return how long the pass lasts: the expiry minus the sale time, a long.",
+            "The check runs your reproduce() twice: beside the original ChaiPass.java it must return -1702967296 (a pass that ends before it starts), and beside a fixed ChaiPass.java it must return 2592000000 (30 days in milliseconds). So it must really ask expiresAt. Use that fixed sale time, never the clock. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ChaiPass.java: a monthly pass that lasts a month",
+          "interview": false,
+          "body": [
+            "Fix expiresAt(long issuedAtMillis, int days) in ChaiPass.java so that a pass of any length, from 1 day to 365, expires exactly that many days of 24 hours after it was sold, in epoch milliseconds, without an exception. isValid then works for every pass: true from the sale up to, not including, the expiry.",
+            "Keep isValid's rule, sell and sell's log line (pass &lt;id&gt;: &lt;days&gt; days, sold &lt;time&gt;, expires &lt;time&gt;) as they are. The check sells its own passes at its own times, for 1, 7, 24, 25, 30, 90 and 365 days, and asks isValid at the sale, the day after it, just before and at the expiry, and the day after the expiry."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ChaiPassTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, ChaiPassTest.java, that would have caught this bug before the monthly pass went on sale. The check runs your file three times: beside the original ChaiPass.java, where at least one test must fail; beside the fixed ChaiPass.java, where every test must pass; and beside a wrong fix that casts to long after multiplying in int, where at least one test must fail.",
+            "So test both sides: a short pass still lasts its days, and a pass of 25 days or more lasts exactly its days and is valid the day after it is sold. Use fixed times, never the clock, and write expected values that cannot overflow themselves. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a monthly pass that expires before it is sold",
+        "ChaiPass.java: a monthly pass that lasts a month",
+        "ChaiPassTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/arrays-aslist",
+          "text": "7. Arrays.asList: fixed size and a shared array"
+        },
+        {
+          "href": "/learn/java-traps/double-money",
+          "text": "9. Floating-point money"
+        }
+      ],
+      "metaDescription": "Integer overflow: chapter 8 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/integer-overflow",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "double-money",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "Floating-point money",
+      "eyebrow": "Java traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a ₹90.30 bill whose GST is a paisa short",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Ask Gst.gst for the GST on a bill of \"90.30\" and return what it gives. 5% of 90.30 is exactly 4.515, which rounds half up to 4.52.",
+            "The check runs your reproduce() twice: beside the original Gst.java it must return \"4.51\" (a paisa short), and beside a fixed Gst.java it must return \"4.52\". So it must really ask gst. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Gst.java: GST and totals to the paisa",
+          "interview": false,
+          "body": [
+            "Fix gst, receipt and total in Gst.java so that every amount is exact to the paisa. gst(amount) is 5% of the amount rounded half up to the paisa (\"90.30\" gives \"4.52\", \"70.10\" gives \"3.51\", \"40.00\" gives \"2.00\"); receipt(billId, amount) gives the amount plus its GST (\"80.30\" gives \"84.32\"); total(paid) gives the exact sum of the amounts (ten \"0.10\" give \"1.00\", no bills give \"0.00\"). Every result is text with exactly two decimals.",
+            "Keep the log lines as they are: receipt's (bill &lt;id&gt;: &lt;amount&gt; + GST &lt;gst&gt;, pay &lt;total&gt;) and total's (day total: &lt;n&gt; bills, &lt;total&gt;). The check uses its own bills: every amount from 0.01 to 500.00, many with a 5% that ends in exactly half a paisa, and a day of 300 bills."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "GstTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, GstTest.java, that would have caught this bug before the GST return was filed. The check runs your file three times: beside the original Gst.java, where at least one test must fail; beside the fixed Gst.java, where every test must pass; and beside a wrong fix that builds its BigDecimals from doubles, where at least one test must fail.",
+            "So test both sides: amounts whose 5% ends in exactly half a paisa get it rounded up, \"90.30\" (4.52) and also \"70.10\" (3.51, where the wrong fix gives 3.50), and the total of many small amounts is exact (ten \"0.10\" are \"1.00\"). Compare the text, two decimals and all. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a ₹90.30 bill whose GST is a paisa short",
+        "Gst.java: GST and totals to the paisa",
+        "GstTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/integer-overflow",
+          "text": "8. Integer overflow"
+        },
+        {
+          "href": "/learn/java-traps/bigdecimal-equals",
+          "text": "10. BigDecimal equals versus compareTo"
+        }
+      ],
+      "metaDescription": "Floating-point money: chapter 9 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/double-money",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "bigdecimal-equals",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "BigDecimal equals versus compareTo",
+      "eyebrow": "Java traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a paid bill that comes back unmatched",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make one bill, SBC-10421, that the till stored as new BigDecimal(\"40\"), and the bank's payment for it, new BigDecimal(\"40.00\"), each in a map of bill id to amount, and return what Settlement.unmatched gives for them.",
+            "The check runs your reproduce() twice: beside the original Settlement.java it must return [\"SBC-10421\"] (a bill paid in full, unmatched), and beside a fixed Settlement.java it must return [] (an empty list). So it must really ask unmatched. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Settlement.java: paid bills match the bank's amounts",
+          "interview": false,
+          "body": [
+            "Fix unmatched(Map&lt;String, BigDecimal&gt; bills, Map&lt;String, BigDecimal&gt; bank) in Settlement.java so that a bill is unmatched only when the bank paid a different amount (by even a paisa) or never paid it: till 40 and bank 40.00 match, 0 and 0.00 match, 40.50 against 40.00 is unmatched, 40.01 against 40.00 is unmatched, and a bill missing from the bank's map is unmatched. A bank payment for a bill the till never had is ignored.",
+            "Keep the rest as it is: the ids come back sorted, and each unmatched bill prints its log line (unmatched &lt;id&gt;: till &lt;amount&gt;, bank &lt;amount or nothing&gt;). The check uses its own bills, with amounts written with no decimals, one or two, and differences of a single paisa."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SettlementTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SettlementTest.java, that would have caught this bug before the first night's settlement. The check runs your file three times: beside the original Settlement.java, where at least one test must fail; beside the fixed Settlement.java, where every test must pass; and beside a wrong fix that compares whole rupees with intValue(), where at least one test must fail.",
+            "So test both sides: the same amount written with a different number of decimals (40 and 40.00) is matched, and a bill paid a few paise short (40.50 against 40.00) is unmatched. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a paid bill that comes back unmatched",
+        "Settlement.java: paid bills match the bank's amounts",
+        "SettlementTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/double-money",
+          "text": "9. Floating-point money"
+        },
+        {
+          "href": "/learn/java-traps/lost-exception",
+          "text": "11. An exception lost in finally"
+        }
+      ],
+      "metaDescription": "BigDecimal equals versus compareTo: chapter 10 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/bigdecimal-equals",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "lost-exception",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "An exception lost in finally",
+      "eyebrow": "Java traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a rejected line that the log never sees",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a fake Upload.Link (an anonymous class) whose send throws new IOException(\"rejected line 2: total does not add up\") for the second line, and whose close throws new IOException(\"connection reset\"). Upload three lines over it with Upload.upload, catch the IOException that upload throws, and return its message.",
+            "The check runs your reproduce() twice: beside the original Upload.java it must return \"connection reset\" (the rejection is lost), and beside a fixed Upload.java it must return \"rejected line 2: total does not add up\". So both of your fake's methods must fail, and you must return what upload really threw. No real waiting, no network and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Upload.java: the real reason an upload failed",
+          "interview": false,
+          "body": [
+            "Fix upload(List&lt;String&gt; lines, Upload.Link link) in Upload.java. When send and close both fail, it throws the send's exception with the close's attached as suppressed (getSuppressed); when only send fails, it throws the send's exception; when only close fails, after every line was sent, it throws the close's exception (head office never committed the file); when nothing fails, it returns how many lines it sent. In every case it closes the link exactly once.",
+            "Keep the Link interface, what upload returns and its log line (upload: sent &lt;n&gt; lines) as they are. The check passes its own fake links, with their own messages, that count how often they are closed."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "UploadTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, UploadTest.java, that would have caught this bug before the night shift's uploads. The check runs your file three times: beside the original Upload.java, where at least one test must fail; beside the fixed Upload.java, where every test must pass; and beside a wrong fix that catches and ignores the close's exception, where at least one test must fail.",
+            "So test both sides with assertThrows and fake links: when send and close both fail, upload throws the send's exception; and when only close fails, after every line was sent, upload still throws. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a rejected line that the log never sees",
+        "Upload.java: the real reason an upload failed",
+        "UploadTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/bigdecimal-equals",
+          "text": "10. BigDecimal equals versus compareTo"
+        },
+        {
+          "href": "/learn/java-traps/optional-orelse",
+          "text": "12. Optional's eager orElse"
+        }
+      ],
+      "metaDescription": "An exception lost in finally: chapter 11 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/lost-exception",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "optional-orelse",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "Optional's eager orElse",
+      "eyebrow": "Java traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "<p>The method returns the right value: the found id wins. Nothing throws and nothing in the return value is wrong. Only the side effect is, and a test that checks the returned id alone passes on the bug.</p>\n<p>A hurried fix often reaches for <code>get()</code>, which has its own trap: on an empty Optional it throws (<code>java Empty.java</code>, a lookup of HWH):</p>\n<pre><code>Exception in thread \"main\" java.util.NoSuchElementException: No value present\n\tat java.base/java.util.Optional.get(Unknown Source)\n\tat Empty.main(Empty.java:11)</code></pre>\n<p><code>get()</code> is only safe right after a check, and an Optional you looked up before you created something is still empty afterwards.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a regular who is signed up again",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a fake Loyalty.Customers that knows one regular (findByPhone gives their id for their phone and an empty Optional for any other phone) and counts how many times create is called (create gives a new id). Check the regular in with Loyalty.checkIn, and return how many times create ran.",
+            "The check runs your reproduce() twice: beside the original Loyalty.java it must return 1 (a regular the till found was signed up again), and beside a fixed Loyalty.java it must return 0. So it must really check a known phone in through checkIn and count the calls. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Loyalty.java: a regular is found, never signed up again",
+          "interview": false,
+          "body": [
+            "Fix checkIn(String phone, Customers customers) in Loyalty.java so that it calls create only when findByPhone has no one for that phone: for a phone the customers service knows, it returns that customer's id and never calls create; for a phone it does not know, it calls create once and returns the id create gave.",
+            "Keep the Customers interface and the log line, check-in &lt;phone&gt;: customer &lt;id&gt;, as they are. The check uses its own fake customers service, which counts every call to create, and checks in regulars, new passengers and a new passenger who scans again. A fix that stops the duplicates but throws for a passenger the service has never seen is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "LoyaltyTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, LoyaltyTest.java, that would have caught this bug before it reached the tills. The check runs your file three times: beside the original Loyalty.java, where at least one test must fail; beside the fixed Loyalty.java, where every test must pass; and beside a wrong fix that calls create when the phone is unknown and then get() on the empty Optional it found before, where at least one test must fail.",
+            "So test both sides with a fake Customers that counts its create calls: a regular is checked in and create is never called, and a new passenger is signed up once and gets the new id back. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a regular who is signed up again",
+        "Loyalty.java: a regular is found, never signed up again",
+        "LoyaltyTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/lost-exception",
+          "text": "11. An exception lost in finally"
+        },
+        {
+          "href": "/learn/java-traps/stream-laziness",
+          "text": "13. A stream that never runs its side effect"
+        }
+      ],
+      "metaDescription": "Optional's eager orElse: chapter 12 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/optional-orelse",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "stream-laziness",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "A stream that never runs its side effect",
+      "eyebrow": "Java traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "<p>The third line shows <code>peek</code> running again once a <code>filter</code> is in front of <code>count</code>: now the stream cannot know the size without looking. That is an accident of how this stream is built today, not a promise. <code>peek</code> exists mainly for debugging, and its documentation says it may not be called for elements the stream can skip. Code that only works because of a <code>filter</code> breaks the day someone removes the filter.</p>\n<p>A <strong>side effect</strong> (changing a map, writing a row, sending a message) belongs in a plain <code>for</code> loop, or in <code>forEach</code>, which is a terminal step and runs for every element. Two arriving trains, announced with <code>map</code> and then with <code>forEach</code> (<code>java Board.java</code>):</p>\n<pre><code>List&lt;String&gt; arrivals = List.of(\"12627\", \"16526\");\nList&lt;String&gt; announced = new ArrayList&lt;&gt;();\nlong n = arrivals.stream().map(t -&gt; { announced.add(t); return t; }).count();\nSystem.out.println(n + \" trains, announced \" + announced);\n\nList&lt;String&gt; announced2 = new ArrayList&lt;&gt;();\narrivals.forEach(t -&gt; announced2.add(t));\nSystem.out.println(arrivals.size() + \" trains, announced \" + announced2);</code></pre>\n<pre><code>2 trains, announced []\n2 trains, announced [12627, 16526]</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: settled orders that leave the stock as it was",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a stock map that settle can change (a HashMap) with 100 masala chai, settle three orders of masala chai (2, 1 and 3 cups) with Settle.settle, and return how many masala chai the stock has left.",
+            "The check runs your reproduce() twice: beside the original Settle.java it must return 100 (six cups settled, and the stock never went down), and beside a fixed Settle.java it must return 94. So it must really settle the orders and read the stock afterwards. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Settle.java: settled orders come out of the stock",
+          "interview": false,
+          "body": [
+            "Fix settle(Collection&lt;Order&gt; orders, Map&lt;String, Integer&gt; stock) in Settle.java so that every order's quantity is taken out of the stock (item to how many are left) and it returns how many orders it settled: three orders of masala chai of 2, 1 and 3 cups take a stock of 100 to 94 and return 3, and no orders leave the stock as it was and return 0.",
+            "The orders may come in a List or a Set. Keep the Order record and the log line, settled &lt;n&gt; orders, as they are. The check uses its own orders and stock, in Lists and Sets, and looks at the stock afterwards, not only at the count."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SettleTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SettleTest.java, that would have caught this bug before it reached the counters. The check runs your file twice: beside the original Settle.java, where at least one test must fail, and beside the fixed Settle.java, where every test must pass.",
+            "So check the stock after settling, not only the number settle returns (that number is right on the bug too): every order's quantity comes out of the stock. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: settled orders that leave the stock as it was",
+        "Settle.java: settled orders come out of the stock",
+        "SettleTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/optional-orelse",
+          "text": "12. Optional's eager orElse"
+        },
+        {
+          "href": "/learn/java-traps/static-state",
+          "text": "14. Static state shared between receipts"
+        }
+      ],
+      "metaDescription": "A stream that never runs its side effect: chapter 13 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/stream-laziness",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "static-state",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "Static state shared between receipts",
+      "eyebrow": "Java traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "<p>With one till, a bill was built and printed before the next one began. If the shared list is emptied after each print, every receipt looks right, and the sharing never shows. It shows the moment two objects are alive at once and both use the field: here, two tills with a bill open each.</p>\n<p>In a web server it is worse: every request runs on its own thread in one JVM, and every static field is shared by all of them, so one user's data can end up in another's response.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a receipt that lists the other till's items",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Open two receipts the way two tills at one counter do, one after the other on this one thread: receipt A (bill SBC-10431) gets a masala chai at ₹40, then receipt B (bill SBC-10432) gets a samosa at ₹20. Return B's lines().",
+            "The check runs your reproduce() twice: beside the original Receipt.java it must return [\"masala chai ₹40\", \"samosa ₹20\"] (A's chai on B's receipt), and beside a fixed Receipt.java it must return [\"samosa ₹20\"]. So it must really keep both receipts open and ask B for its lines. No threads are needed. No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Receipt.java: each receipt has its own lines",
+          "interview": false,
+          "body": [
+            "Fix Receipt in Receipt.java so that every receipt keeps its own lines, however many receipts are open at once: when receipt A gets a masala chai and receipt B a samosa, B's lines() is [\"samosa ₹20\"] and A's is [\"masala chai ₹40\"]. Printing one receipt must not change another.",
+            "Keep the constructor, add, lines, total and the text print gives (bill &lt;id&gt;, a line per item as &lt;item&gt; ₹&lt;price&gt;, then total ₹&lt;total&gt;, one per line) as they are. The check keeps several receipts open at the same time, adds to them in turn and looks at every one of them, not only the newest. A fix that makes a new receipt look right but empties the one still open is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ReceiptTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, ReceiptTest.java, that would have caught this bug before it reached the counters. The check runs your file three times: beside the original Receipt.java, where at least one test must fail; beside the fixed Receipt.java, where every test must pass; and beside a wrong fix that empties the shared lines whenever a new receipt is made, where at least one test must fail.",
+            "So keep two receipts open at once, add to both, and check both of them: the newer one has only its own items, and the older one still has all of its own. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a receipt that lists the other till's items",
+        "Receipt.java: each receipt has its own lines",
+        "ReceiptTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/stream-laziness",
+          "text": "13. A stream that never runs its side effect"
+        },
+        {
+          "href": "/learn/java-traps/time-zones",
+          "text": "15. LocalDateTime versus Instant"
+        }
+      ],
+      "metaDescription": "Static state shared between receipts: chapter 14 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/static-state",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "time-zones",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "LocalDateTime versus Instant",
+      "eyebrow": "Java traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "<p>The JVM has a <strong>default time zone</strong>, the machine's. The server runs in UTC; a laptop in India runs in IST. Code that converts with <code>ZoneId.systemDefault()</code> gives a different date in each place (<code>java -Duser.timezone=... Server.java</code>, which prints the default zone and <code>LocalDate.ofInstant</code> of the same arrival):</p>\n<pre><code>UTC: 2026-10-23\nAsia/Kolkata: 2026-10-24</code></pre>\n<p>Name the zone the business lives in, <code>ZoneId.of(\"Asia/Kolkata\")</code>, and the answer is the same everywhere.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: a sale after midnight that counts in yesterday",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Take the time the payment gateway sent for a chai paid at 12:30 am in India on 24 October, \"2026-10-23T19:00:00Z\" (UTC), parse it with OffsetDateTime.parse, and return Sales.businessDay of it as a String (its toString()).",
+            "The check runs your reproduce() twice, with the default time zone set to UTC as on the server: beside the original Sales.java it must return \"2026-10-23\" (yesterday's report), and beside a fixed Sales.java it must return \"2026-10-24\". So it must really ask businessDay about that time. Never call now(). No real waiting and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Sales.java: sales count on India's day",
+          "interview": false,
+          "body": [
+            "Fix businessDay(OffsetDateTime paidAt) and isOpen(OffsetDateTime now) in Sales.java so that they go by the clock in India (the zone Asia/Kolkata), whatever offset the time comes with and wherever the server runs: 2026-10-23T19:00:00Z is the 24th (12:30 am in India), 2026-10-23T18:29:59Z is the 23rd, 2026-10-23T20:00+05:30 is the 23rd, and isOpen is true from 6:00 am (open) to 11:00 pm (closed) India time.",
+            "Keep record and its log line, bill &lt;id&gt; ₹&lt;amount&gt; paid &lt;time&gt;, counted on &lt;day&gt;, as they are. The check sends its own times in UTC, in +05:30 and in other offsets, tests either side of midnight and of opening and closing, and runs everything with the default time zone set to UTC and then to Asia/Kolkata: the answers must be the same. Adding 5 hours 30 to the time is right only for times in UTC."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SalesTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, SalesTest.java, that would have caught this bug before it reached the reports. The check runs your file three times: beside the original Sales.java, where at least one test must fail; beside the fixed Sales.java, where every test must pass; and beside a wrong fix that adds 5 hours 30 to every time as if it were in UTC, where at least one test must fail.",
+            "So test both kinds of input: a UTC time just after midnight in India counts on India's day, and a time that already comes in +05:30, late in the evening, stays on its own day. Never call now(). No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: a sale after midnight that counts in yesterday",
+        "Sales.java: sales count on India's day",
+        "SalesTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/static-state",
+          "text": "14. Static state shared between receipts"
+        },
+        {
+          "href": "/learn/java-traps/check-then-act-race",
+          "text": "16. A race on a shared set"
+        }
+      ],
+      "metaDescription": "LocalDateTime versus Instant: chapter 15 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/time-zones",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "check-then-act-race",
+      "partNumber": 2,
+      "partTitle": "Money",
+      "title": "A race on a shared set",
+      "eyebrow": "Java traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Money",
+        "3 tasks",
+        "Java",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Repro.java: two tills, one pass, two free chais",
+          "interview": false,
+          "body": [
+            "Write reproduce() in Repro.java. Make a FreeChai with a fake log that holds the first redemption inside the log call until a second redemption reaches the log too: on its first call it counts down one CountDownLatch (it has arrived) and waits on a second latch, at most 200 ms; on its second call it counts down that second latch. Start one thread that redeems pass CP-20931, wait until it is inside the log, start a second thread that redeems the same pass, join both with a timeout, and return how many redemptions returned true.",
+            "The check runs your reproduce() twice: beside the original FreeChai.java it must return 2 (both tills gave the free chai), and beside a fixed FreeChai.java it must return 1. So it must really race two threads on one pass, with the latches deciding the order: no sleeps. Count each thread's latch down in a finally too, so nothing waits for a thread that never reached the log. No real waiting beyond that 200 ms and no reading input: reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "FreeChai.java: one free chai per pass, whatever the timing",
+          "interview": false,
+          "body": [
+            "Fix redeem(String passId) in FreeChai.java. However the tills' threads interleave: for a pass not yet used today it calls the log once with free chai for pass &lt;id&gt; and returns true; for a pass already used it returns false and logs nothing. Each pass gets at most one free chai, and different passes never stop each other getting theirs.",
+            "Keep new FreeChai(Consumer&lt;String&gt; log) and the log line, called once for each free chai given. The check uses its own fake log, which holds the first redemption inside the log call until a second redemption has also got past the check (or 200 ms), so the race happens every run; it also redeems different passes at once, the same pass several times in a row and from eight threads, and joins every thread with a timeout, so a lock that is never released fails. A set that is safe for threads does not help on its own: both threads still pass the check before either adds the pass."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "FreeChaiTest.java: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a JUnit test class, FreeChaiTest.java, that would have caught this race before it reached the counters. The check runs your file three times: beside the original FreeChai.java, where at least one test must fail; beside the fixed FreeChai.java, where every test must pass; and beside a wrong fix that only swaps the HashSet for a concurrent set, where at least one test must fail.",
+            "So force the race the way your repro does, with a fake log that holds the first redemption until the second reaches the log too (at most 200 ms), and assert in the test itself, after joining the threads, that exactly one redemption of the same pass returned true. Join every thread with a timeout. Two threads started without that fake collide only by luck, so such a test may pass the bug one run and not the next. No other real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Repro.java: two tills, one pass, two free chais",
+        "FreeChai.java: one free chai per pass, whatever the timing",
+        "FreeChaiTest.java: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/java-traps/time-zones",
+          "text": "15. LocalDateTime versus Instant"
+        }
+      ],
+      "metaDescription": "A race on a shared set: chapter 16 of Java traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/java-traps/check-then-act-race",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:05:12.751Z"
+}

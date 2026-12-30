@@ -1,0 +1,1732 @@
+{
+  "title": "Fine-tuning basics (TypeScript)",
+  "description": "Fine-tune a model you can see inside, in TypeScript: when to fine-tune, clean data, a fine-tuning job, full fine-tuning and LoRA on a tiny transformer, overfitting, forgetting and evaluation.",
+  "story": "Chulha, a Nagpur startup, tags WhatsApp messages for 40 LPG gas agencies, and a missed gas leak is not an option. You fine-tune chota, a tiny transformer, until it beats the best prompt while forgetting little.",
+  "summary": "20 chapters and 80 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Fine-tune a model you can see inside, in TypeScript: when to fine-tune, clean data, a fine-tuning job, full fine-tuning and LoRA on a tiny transformer, overfitting, forgetting and evaluation. 20 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Decide between prompting, few-shot, retrieval and fine-tuning with measurements",
+    "Clean, deduplicate, split and format data, then run and read a fine-tuning job",
+    "Train full and LoRA fine-tunes, stop early, measure forgetting and evaluate before and after"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Should you fine-tune?",
+      "chapters": [
+        "meet-chulha",
+        "prompt-few-shot-rag-or-fine-tune"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "The data",
+      "chapters": [
+        "cleaning-the-export",
+        "deduplicating",
+        "splitting-without-leaks",
+        "the-chat-jsonl-format",
+        "tokens-and-cost"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "A fine-tuning job",
+      "chapters": [
+        "a-fine-tuning-job",
+        "checkpoints-and-failed-jobs"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Inside",
+      "chapters": [
+        "inside-chota-base",
+        "full-fine-tuning",
+        "lora-adapters",
+        "training-with-lora",
+        "overfitting-and-early-stopping",
+        "learning-rate-and-epochs",
+        "catastrophic-forgetting",
+        "merging-adapters"
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Proof",
+      "chapters": [
+        "evaluating-before-and-after",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "finetune-ts",
+  "source": "https://labs.chaicode.com/learn/finetune-ts",
+  "chapterCount": 20,
+  "taskCount": 80,
+  "chapters": [
+    {
+      "slug": "meet-chulha",
+      "partNumber": 1,
+      "partTitle": "Should you fine-tune?",
+      "title": "Meet Chulha, and two ways to tag a message",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 1 of 20",
+      "lead": "By the end of this chapter you can say what fine-tuning is and what it is not, call a model through an OpenAI-style API from TypeScript, measure a model on a held-out set with three numbers instead of one, and compare a prompted big model with a small fine-tuned one on quality and on cost. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what fine-tuning is and what it is not, call a model through an OpenAI-style API from TypeScript, measure a model on a held-out set with three numbers instead of one, and compare a prompted big model with a small fine-tuned one on quality and on cost. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Should you fine-tune?",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Chulha</strong>, in Nagpur, runs WhatsApp booking and support for forty LPG gas agencies across Vidarbha. Customers write the way they talk: \"cylinder kab aayega\", \"gas cha vaas yetoy\", \"delivery boy ne 50 rupaye extra maange\". About 30,000 messages a month. Each one needs one of six codes so it lands in the right queue: <strong>REFILL</strong>, <strong>DELIVERY</strong>, <strong>LEAK</strong>, <strong>CONNECTION</strong>, <strong>PAYMENT</strong> or <strong>OTHER</strong>.</p>\n<p><strong>Mangala</strong>, who leads the desk, wrote the tagging guide and has tagged more messages than anyone. One code matters more than the rest: a LEAK that lands in the billing queue is a kitchen full of gas that nobody calls back about. <strong>Rashmi</strong>, Chulha's founder, wants the tagging done by a model so her agents can spend their time answering. Her first plan is the obvious one: rent a big general model and tell it the six codes.</p>\n<p><strong>Irfan</strong>, Chulha's ML engineer, will work with you. Before anyone argues about models, he wants numbers. Here is the first one: that big model, asked the obvious way, tags <strong>60.5%</strong> of the desk's validation messages right and catches <strong>13 of 24 leaks</strong>. Last week Irfan also fine-tuned a tiny model on Mangala's tagged messages, as an experiment. It tags <strong>90.8%</strong> right, every reply is a code, it costs a fraction of the big one per message, and it still misses <strong>8 of 24 leaks</strong>.</p>\n<p>So fine-tuning helped a lot, and it is not done. This lab is about the space between those two facts: what fine-tuning really is, when it beats prompting and when it does not, how to prepare the data, how to run a job, what happens inside one, and how to prove the result is good enough for Mangala.</p>",
+      "lesson": "<h3>Chulha's data</h3><p>Mangala's desk exported two months of tagged messages, and Irfan cleaned them. They are in <code>/workspace/chulha</code> (read-only), split three ways: the split names are the ones every fine-tuning project uses.</p>\n<ul><li><strong>train.jsonl</strong>: 1,000 messages to learn from.</li><li><strong>val.jsonl</strong>: 195 messages to check on while you work (validation).</li><li><strong>test.jsonl</strong>: 186 messages to score on at the end, and never to learn from.</li></ul>\n<p><code>lab data</code> in the terminal counts them by tag:</p>\n<pre><code>train 1000  REFILL 284  DELIVERY 263  LEAK 94  CONNECTION 123  PAYMENT 190  OTHER 46\nval    195  REFILL 56  DELIVERY 49  LEAK 24  CONNECTION 22  PAYMENT 37  OTHER 7\ntest   186  REFILL 55  DELIVERY 57  LEAK 18  CONNECTION 28  PAYMENT 19  OTHER 9</code></pre>\n<p>Each line is one conversation in the <strong>chat format</strong> fine-tuning APIs expect: a system message, the customer's message, and the reply the model should give. Chapter 6 is about this format; for now, read one:</p>\n<pre><code>{\"messages\":[{\"role\":\"system\",\"content\":\"Tag this Chulha customer message with one code: REFILL, DELIVERY, LEAK, CONNECTION, PAYMENT or OTHER. Reply with the code only.\"},{\"role\":\"user\",\"content\":\"regulator se sss awaaz aa rahi hai\"},{\"role\":\"assistant\",\"content\":\"LEAK\"}]}</code></pre>\n<p><code>shared/data.ts</code> (given) reads them: <code>examples('test')</code> is the list, <code>messageOf(e)</code> the customer's words, <code>tagOf(e)</code> the right code, and <code>PROMPT</code> the system message.</p>\n<h3>What fine-tuning is</h3><p>A language model is trained once, on a lot of text, to predict what comes next. That training sets its <strong>weights</strong>: the numbers inside it. After that you can change what it does in two very different ways.</p>\n<ul><li><strong>Prompting</strong> changes the <strong>input</strong>. You write instructions and examples in the request, and the model reads them every time. Nothing inside it changes.</li><li><strong>Fine-tuning</strong> changes the <strong>weights</strong>. You show the model many examples of your exact job (a message in, the right code out) and train it a little more, so the job is built in. After that a short request is enough.</li></ul>\n<p>Fine-tuning is good at <strong>behaviour</strong>: a fixed format, a narrow task done the same way every time, a house style, rules that are too many or too subtle to write in a prompt. It is poor at <strong>facts that change</strong>: a model does not reliably learn this month's prices from a training file, and next month they are wrong anyway. Chapter 2 measures both sides.</p>\n<h3>The lab's API</h3><p>The lab has no internet, so it brings its own model provider at <code>$OPENAI_BASE_URL</code>, with the same API as OpenAI's. The official <code>openai</code> package works unchanged. <code>lab models</code> lists what it sells:</p>\n<pre><code>lab-chat                                       window 128000  ₹250 in, ₹1000 out (per million tokens)\nchota-base                                     window     32  ₹2 in, ₹8 out, ₹250 to train (per million tokens)\nft:chota-base:chulha:tags-v1:c0ffee01          window     32  ₹4 in, ₹16 out (per million tokens)</code></pre>\n<p>(trimmed: the ready model's checkpoints are listed too)</p>\n<ul><li><strong>lab-chat</strong> is the big general model Rashmi wants to rent. In this lab it is a <strong>predictable stand-in</strong>, not a neural network: it reads what you send and answers the same way every time, the way a general model does with words it knows, which is what lets this lab measure prompting exactly.</li><li><strong>chota-base</strong> is a <strong>real</strong> tiny transformer, 45,152 numbers, trained by Chulha on two years of customers' messages to guess the next word as someone types. It is the model you fine-tune. Chapter 10 opens it up.</li><li><strong>ft:chota-base:chulha:tags-v1:c0ffee01</strong> is Irfan's experiment: chota-base after a fine-tuning job on <code>train.jsonl</code>. The name says what it is: fine-tuned, from chota-base, by Chulha, the suffix he chose, an id.</li></ul>\n<p><code>OPENAI_API_KEY</code> is set to a dummy key. Point the two variables at a real provider with your own key, on a machine with internet, and the same code calls a real model.</p>\n<h3>Asking a model to tag</h3><p>A tagging request is the system prompt and one customer message:</p>\n<pre><code>const r = await client.chat.completions.create({\n  model: 'lab-chat',\n  messages: [\n    { role: 'system', content: PROMPT },\n    { role: 'user', content: 'regulator se sss awaaz aa rahi hai' },\n  ],\n});\nconsole.log(r.choices[0].message.content, r.usage);</code></pre>\n<pre><code>CONNECTION { prompt_tokens: 51, completion_tokens: 2, total_tokens: 53 }</code></pre>\n<p>A hissing regulator is a leak. Mangala's guide says so, but the prompt did not, and a general model files \"regulator\" under equipment. The same message to Irfan's fine-tuned model:</p>\n<pre><code>LEAK { prompt_tokens: 9, completion_tokens: 2, total_tokens: 11 }</code></pre>\n<p>It learned the rule from Mangala's examples. Look at the tokens too: 51 against 9. chota-base's chat template drops the system message (it has no system role, like some open models), and the fine-tuned model does not need it: the job is in its weights. Every token is paid for.</p>\n<p>The plain chota-base, before any fine-tuning, answers with nothing at all: it was trained to finish customers' messages, never to reply to one.</p>\n<h3>Format is a number too</h3><p>The prompt says \"Reply with the code only\". Leave that sentence out and lab-chat explains itself:</p>\n<pre><code>The customer wants to book a refill, so the code is REFILL.</code></pre>\n<p>A person reads that fine. The code that routes messages to queues does not: it compares the reply with six exact strings. So Irfan counts <strong>format</strong> on its own: the share of replies that are exactly one of the six codes. Even with the sentence in, lab-chat adds a few words to about one reply in ten. A fine-tuned model replies the way its examples did, every time.</p>\n<h3>Three numbers</h3><p>\"It is 90% accurate\" is one number, and Mangala does not trust one number. Irfan scores every model on the same held-out messages, the same way:</p>\n<ul><li><strong>Accuracy</strong>: replies exactly equal to the right code.</li><li><strong>Format</strong>: replies that are one of the six codes at all.</li><li><strong>LEAK caught</strong>: of the messages that are leaks, how many were tagged LEAK.</li></ul>\n<p>Five validation messages through lab-chat, one at a time:</p>\n<p>On the validation set, with the prompt above:</p>\n<table><thead><tr><th>Model</th><th>Accuracy</th><th>Format</th><th>LEAK caught</th></tr></thead><tbody><tr><td>lab-chat</td><td>60.5%</td><td>89.2%</td><td>13/24</td></tr><tr><td>tags-v1 (fine-tuned chota)</td><td>90.8%</td><td>100.0%</td><td>16/24</td></tr></tbody></table>\n<p>The test set is for the final word, so your tasks score on it, once each. <strong>Why held out</strong>: a model scored on messages it trained on looks better than it is (it may remember them). The test messages also come from customers the training set never saw: chapter 5 is about why that matters.</p>\n<h3>What a message costs</h3><p>Cost is tokens times price. A request's <code>usage</code> says how many tokens went in and came out, and <code>lab models</code> (or <code>client.models.retrieve(id)</code>) gives the prices in rupees per million tokens. For the 195 validation messages, lab-chat read 10,085 tokens and wrote 549:</p>\n<pre><code>(10,085 × ₹250 + 549 × ₹1000) / 1,000,000 = ₹3.07, or ₹15.74 per 1,000 messages</code></pre>\n<p>At 30,000 messages a month that is ₹472. Not much, until the prompt grows: chapter 2 adds Mangala's guide and examples to it, and the price grows with every word. The fine-tuned model reads 9 to 15 tokens per message at ₹4 per million.</p>\n<h3>Your turn</h3><p>Tag one test message with lab-chat in task 1. Write <code>scoreModel</code> in task 2 and score lab-chat on the test set. Put the two ways side by side with their cost in task 3. In the interview question, Mangala asks the one thing the accuracy hides: which leaks did each of them miss?</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first-tag.ts: ask lab-chat for a tag",
+          "interview": false,
+          "body": [
+            "Take the first message of the test set (examples('test')[0], from ../../shared/data.ts) and send it to the model 'lab-chat' with PROMPT as the system message and the customer's words (messageOf) as the user message. Print four lines, in this order:",
+            "message: MESSAGE",
+            "lab-chat: REPLY        (the reply's text)",
+            "expected: TAG          (tagOf: the right code)",
+            "tokens: P in, C out    (the reply's usage: prompt_tokens and completion_tokens)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "score.ts: three numbers for a model",
+          "interview": false,
+          "body": [
+            "Write and export scoreModel(model, set): send every example of set to model, one request each, with PROMPT as the system message and messageOf(e) as the user message. Return { accuracy, format, leaksCaught, leaks, promptTokens, completionTokens }:",
+            "accuracy: the share of replies exactly equal to tagOf(e) (0 to 1); format: the share of replies that are exactly one of the six TAGS; leaks: how many examples are tagged LEAK; leaksCaught: how many of those got the reply LEAK; promptTokens and completionTokens: the usage of every request added up.",
+            "Under if (import.meta.main), score 'lab-chat' on examples('test') and print one line:",
+            "lab-chat: accuracy A%, format F%, LEAK C/L   (percentages with one decimal, like 64.5%)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two-ways.ts: prompted or fine-tuned?",
+          "interview": false,
+          "body": [
+            "Score 'lab-chat' and the ready fine-tuned model 'ft:chota-base:chulha:tags-v1:c0ffee01' on examples('test') with your scoreModel (import it from ./score.ts). For each, work out what 1,000 messages cost: the model's prices come from client.models.retrieve(id) as price_inr_per_million { input, output } (rupees per million tokens); the set cost (promptTokens × input + completionTokens × output) / 1,000,000 rupees. Print one line per model, lab-chat first:",
+            "lab-chat: accuracy A%, format F%, LEAK C/L, ₹R per 1,000 messages",
+            "fine-tuned: accuracy A%, format F%, LEAK C/L, ₹R per 1,000 messages",
+            "(percentages with one decimal, rupees with two)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: leaks-missed.ts, which leaks got away?",
+          "interview": true,
+          "body": [
+            "Mangala asks: \"95% sounds good. Which leaks did it miss?\" Send every test example whose tag is LEAK to 'lab-chat', then to 'ft:chota-base:chulha:tags-v1:c0ffee01' (system PROMPT, user messageOf). For each model, in that order, print one line per leak it did not tag LEAK:",
+            "NAME: MESSAGE -&gt; REPLY      (NAME is lab-chat or fine-tuned)",
+            "then NAME missed M of L leaks"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What fine-tuning is: more training of a model that is already trained, on examples of your exact job.",
+        "The lab's API: the same API as OpenAI's, with a big general model and a tiny one you can fine-tune.",
+        "A held-out set: messages the model never learned from, so its score means something.",
+        "Three numbers: accuracy, format, and the LEAK messages caught.",
+        "Cost per message: tokens times price, and why a small fine-tuned model is cheap."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/prompt-few-shot-rag-or-fine-tune",
+          "text": "2. Prompt, few-shot, RAG or fine-tune?"
+        }
+      ],
+      "metaDescription": "Learn to say what fine-tuning is and what it is not, call a model through an OpenAI-style API from TypeScript, measure a model on a held-out set with three…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/meet-chulha",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "prompt-few-shot-rag-or-fine-tune",
+      "partNumber": 1,
+      "partTitle": "Should you fine-tune?",
+      "title": "Prompt, few-shot, RAG or fine-tune?",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 2 of 20",
+      "lead": "By the end of this chapter you can improve a prompted model the three usual ways (rules in the prompt, examples in the prompt, and facts retrieved into the prompt), measure each one on accuracy, format, leaks caught and rupees a month, and say plainly when fine-tuning is the right tool and when it is not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can improve a prompted model the three usual ways (rules in the prompt, examples in the prompt, and facts retrieved into the prompt), measure each one on accuracy, format, leaks caught and rupees a month, and say plainly when fine-tuning is the right tool and when it is not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Should you fine-tune?",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1 the big model, asked the obvious way, tagged 60.5% of the validation messages right and caught 13 of 24 leaks. Irfan's fine-tuned chota did far better and was cheaper. So should Chulha fine-tune?</p>\n<p>Not so fast, says Irfan. That prompt was one line. Nobody told lab-chat Mangala's rules, and nobody showed it a single tagged message. A fair comparison gives prompting its best shot first: <strong>prompting is quicker to change, needs no training data, and is often good enough</strong>. Fine-tuning costs a dataset, a job and a model to look after. You should only pay that when you know what prompting cannot do.</p>\n<p><strong>Rashmi</strong> has her own question, the one she asks about everything: \"what does it cost a month?\" A longer prompt is read, and paid for, with every one of 30,000 messages.</p>",
+      "lesson": "<h3>Tokens, once more</h3><p>Models read <strong>tokens</strong>: pieces of words. \"regulator se sss awaaz aa rahi hai\" is a handful of them. A request's <code>usage</code> counts them, and the price is per million. Everything in the request counts: the system message, every example, the customer's words. So every line you add to a prompt is paid for again on every message.</p>\n<h3>The guide in the prompt</h3><p>Mangala's guide (<code>guide.md</code> in Chulha's data, 181 words) has the six codes and six rules the desk learned the hard way, like \"A regulator or pipe that makes a hissing sound or smells is LEAK\". Put it after the instructions in the system message:</p>\n<pre><code>const guide = readText('guide.md');\nconst messages = [\n  { role: 'system', content: `${PROMPT}\\n\\n${guide}` },\n  { role: 'user', content: 'regulator se sss awaaz aa rahi hai' },\n];</code></pre>\n<pre><code>without the guide: CONNECTION  (51 prompt tokens)\nwith the guide:    LEAK        (299 prompt tokens)</code></pre>\n<p>The rule turned a missed leak into a caught one. It also made the request six times longer. On the 195 validation messages, the guide lifts lab-chat from 60.5% to <strong>79.5%</strong> and from 13 to <strong>22 of 24 leaks</strong>. Format does not move (89.2%): the guide says nothing new about how to reply.</p>\n<p><strong>A reminder about lab-chat</strong>: it is the lab's predictable stand-in for a big model, not a neural network. It applies a rule when the rule's words are in the prompt, and it knows English and Hindi words but no Marathi. Real models are fuzzier, but they follow the same pattern: rules you write help, and words they have rarely seen stay hard.</p>\n<h3>Few-shot: show, do not tell</h3><p>Instead of describing the job, show it. <strong>Few-shot</strong> prompting puts tagged examples in the request, so the model can copy the pattern. The cleanest way is as earlier turns of the conversation: each example is a user message (what a customer wrote) and an assistant message (the code), as if the model had already answered them.</p>\n<pre><code>[\n  { role: 'system', content: PROMPT },\n  { role: 'user', content: 'hello cylinder khatam ho gaya naya bhejo' },\n  { role: 'assistant', content: 'REFILL' },\n  { role: 'user', content: 'rasta band hai kya, delivery nhi aayi' },\n  { role: 'assistant', content: 'DELIVERY' },\n  // ... one or more examples for each code ...\n  { role: 'user', content: 'regulator se sss awaaz aa rahi hai' },\n]</code></pre>\n<p>Two things happen. The model sees <strong>what the answers look like</strong>, so it replies with a bare code every time: format goes to 100%. And it sees <strong>which messages get which code</strong>: lab-chat copies the tag of the example that shares the most words with the new message (models do something fuzzier, called in-context learning, with the same effect).</p>\n<p>On the validation set, k examples per tag:</p>\n<table><thead><tr><th>Few-shot</th><th>Accuracy</th><th>Format</th><th>LEAK caught</th><th>Prompt tokens per message</th></tr></thead><tbody><tr><td>2 per tag (12 examples)</td><td>72.3%</td><td>100.0%</td><td>14/24</td><td>267</td></tr><tr><td>5 per tag (30)</td><td>74.4%</td><td>100.0%</td><td>16/24</td><td>594</td></tr><tr><td>10 per tag (60)</td><td>84.6%</td><td>100.0%</td><td>18/24</td><td>1,108</td></tr></tbody></table>\n<p>More examples, better tags, longer requests. The examples help only the messages that look like one of them; the rest fall back to general word sense.</p>\n<h3>Both together</h3><p>The guide and the examples do different jobs, so they add up:</p>\n<table><thead><tr><th>Prompt</th><th>Accuracy</th><th>Format</th><th>LEAK caught</th><th>Prompt tokens per message</th></tr></thead><tbody><tr><td>guide + 2 per tag</td><td>89.7%</td><td>100.0%</td><td>24/24</td><td>515</td></tr><tr><td>guide + 10 per tag</td><td><strong>93.3%</strong></td><td>100.0%</td><td><strong>24/24</strong></td><td>1,356</td></tr></tbody></table>\n<p>That is a strong prompt: every leak caught on the validation set, every reply a code. Irfan's fine-tuned chota scored 90.8% and caught 16 of 24. So far prompting wins on the number Mangala reads first.</p>\n<h3>What no prompt reached</h3><p>Some messages beat every prompt here. Marathi for \"it smells of gas\":</p>\n<pre><code>gas cha vaas yetoy\n  zero-shot      OTHER\n  guide          OTHER\n  few-shot 10    OTHER\n  fine-tuned     LEAK</code></pre>\n<p>No rule in the guide has these words, and no example shares enough of them. The fine-tuned model learned from Mangala's tagged messages, which include Marathi ones. That is the core of what fine-tuning is for: <strong>behaviour you can show with many examples but cannot write down</strong>, built into the weights so the request stays short.</p>\n<h3>RAG: facts that change</h3><p>Customers also ask prices: \"laxmi gas ka rate kitna hai\". A refill's price changes every month. lab-chat answers from what it learned, which is a month old:</p>\n<pre><code>Laxmi Gas: a 14.2 kg refill is Rs 880.</code></pre>\n<p>That was October's price. November's is ₹905. Fine-tuning would not fix this: a model does not reliably learn a number from a training file, and next month the number is wrong again. The fix is <strong>retrieval</strong>: before the request, look up the fact in your own data and put it in the prompt.</p>\n<pre><code>function retrieve(question: string): string  // one line from prices.json\n// system: 'Laxmi Gas: ₹905 per 14.2 kg refill (November 2026)'</code></pre>\n<pre><code>Laxmi Gas: a 14.2 kg refill is Rs 905 now.</code></pre>\n<p>That is RAG (retrieval-augmented generation) at its smallest: one lookup, one line of context. The RAG lab does it properly, with search over many documents. And the fine-tuned tagger? Asked the price, it replies <code>PAYMENT</code>. It was trained to tag, and it does exactly that, nothing more.</p>\n<h3>What a month costs</h3><p>Each request's usage times the model's prices, per message, times 30,000. On the validation set:</p>\n<table><thead><tr><th>System</th><th>Accuracy</th><th>LEAK caught</th><th>₹ a month</th></tr></thead><tbody><tr><td>lab-chat, zero-shot</td><td>60.5%</td><td>13/24</td><td>₹472</td></tr><tr><td>lab-chat, guide</td><td>79.5%</td><td>22/24</td><td>₹2,333</td></tr><tr><td>lab-chat, 10 per tag</td><td>84.6%</td><td>18/24</td><td>₹8,365</td></tr><tr><td>lab-chat, guide + 10 per tag</td><td>93.3%</td><td>24/24</td><td>₹10,226</td></tr><tr><td>fine-tuned chota</td><td>90.8%</td><td>16/24</td><td>₹2</td></tr></tbody></table>\n<p>The best prompt costs about 5,000 times as much a month as the fine-tuned model, because it sends 1,356 tokens to a big model to tag a message of ten. Irfan's training job cost ₹9.80, once: 39,207 tokens trained at ₹250 per million (chapter 7 works this out).</p>\n<h3>So when do you fine-tune?</h3><ul><li><strong>Prompt first</strong> when it is good enough: it is quick, and you change it in a minute.</li><li><strong>Retrieve</strong> facts that change: prices, stock, a customer's booking.</li><li><strong>Fine-tune</strong> for behaviour and format at volume: a narrow job done the same way every time, rules too many or too subtle to write, a language the big model is weak in, and when a long prompt costs too much per message.</li></ul>\n<p>For Chulha today, the measurements say: the best prompt catches every leak and costs ₹10,226 a month; the fine-tuned model costs ₹2 and misses leaks. The rest of this lab is about the data and the training that make a fine-tuned model good enough for Mangala.</p>\n<h3>Your turn</h3><p>Put the guide in the prompt in task 1 and few-shot examples in task 2, each measured on the test set. Retrieve this month's price in task 3. In the interview question, Rashmi wants a decision: four systems, their numbers, their cost a month, and the one Mangala's rule picks.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "with-guide.ts: put the guide in the prompt",
+          "interview": false,
+          "body": [
+            "Score 'lab-chat' on examples('test') with Mangala's guide in the prompt: two messages a request, a system message that is PROMPT, a blank line, then the whole of readText('guide.md'), and the user message. Use the given scoreModel (score.ts) with its third argument, which builds each request's messages. Print one line:",
+            "guide: accuracy A%, format F%, LEAK C/L, P prompt tokens per message",
+            "(P: the prompt tokens of every request added up, divided by the number of test messages, one decimal)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "few-shot.ts: show lab-chat examples",
+          "interview": false,
+          "body": [
+            "Export shots(k): for each tag in TAGS order, the first k examples of examples('train') with that tag, each as two messages, a user message (the customer's words) then an assistant message (the tag). shots(2) is 24 messages.",
+            "Under if (import.meta.main), for k = 2, 5 and 10, score 'lab-chat' on examples('test') with each request built as the system message PROMPT, then shots(k), then the user message. Print one line per k:",
+            "few-shot K per tag: accuracy A%, format F%, LEAK C/L, P prompt tokens per message"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "rag.ts: retrieve this month's price",
+          "interview": false,
+          "body": [
+            "Export retrieve(question): find the agency the question names (its name without \" Gas\", like \"laxmi\" or \"shree ram\", as a whole word of the question, in any case) and return one line with its November price from prices.json (months['2026-11']), like Laxmi Gas: ₹905 per 14.2 kg refill (November 2026). No agency named: return ''.",
+            "Under if (import.meta.main), ask 'aaj sai gas ka rate kya hai' three times: lab-chat with the question alone, lab-chat with retrieve(question) as the system message, and 'ft:chota-base:chulha:tags-v1:c0ffee01' with the question alone. Print:",
+            "without context: REPLY",
+            "with retrieval: REPLY",
+            "fine-tuned: REPLY"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: monthly.ts, which one and what does it cost?",
+          "interview": true,
+          "body": [
+            "Rashmi: \"Which one, and what does it cost a month?\" Score four systems on examples('test'), in this order: zero-shot (lab-chat, system PROMPT), guide (lab-chat, the system message of task 1), guide + 10 per tag (lab-chat, the guide's system message, then shots(10), then the message), fine-tuned ('ft:chota-base:chulha:tags-v1:c0ffee01', system PROMPT). A month is 30,000 messages: the set's cost (promptTokens × input + completionTokens × output) / 1,000,000 rupees, with the prices from client.models.retrieve(id) (price_inr_per_million), per message, times 30,000, rounded to whole rupees. Print one line per system:",
+            "NAME: accuracy A%, LEAK C/L, ₹R a month",
+            "then pick: NAME, Mangala's rule: of the systems that caught every leak, the most accurate (the cheaper on a tie)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Rules in the prompt: Mangala's guide as part of the system message.",
+        "Few-shot: tagged examples sent as earlier turns, and why the model copies them.",
+        "RAG (retrieval-augmented generation): look up a fact that changes, and put it in the prompt.",
+        "What each costs: prompt tokens per message, and rupees a month.",
+        "When to fine-tune: behaviour and format; not facts that change."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/meet-chulha",
+          "text": "1. Meet Chulha, and two ways to tag a message"
+        },
+        {
+          "href": "/learn/finetune-ts/cleaning-the-export",
+          "text": "3. Cleaning the export"
+        }
+      ],
+      "metaDescription": "Learn to improve a prompted model the three usual ways (rules in the prompt, examples in the prompt, and facts retrieved into the prompt), measure each one…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/prompt-few-shot-rag-or-fine-tune",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "cleaning-the-export",
+      "partNumber": 2,
+      "partTitle": "The data",
+      "title": "Cleaning the export",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 3 of 20",
+      "lead": "By the end of this chapter you can look at a raw export before you train on it, turn every way a tag was typed into one code, clean messages into the form the model will read (with personal data masked), and account for every row you drop. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can look at a raw export before you train on it, turn every way a tag was typed into one code, clean messages into the form the model will read (with personal data masked), and account for every row you drop. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 2 ended with a plain fact: the fine-tuned model is cheap and good, and it still misses leaks. Irfan's first question is not about the model. It is about the data: \"a fine-tuned model learns exactly what its examples show it, mistakes included.\"</p>\n<p>So far you used <code>train.jsonl</code>, which Irfan prepared. Now Mangala's desk sends the raw export of September and October, 2,600 rows, the way agents actually typed them, and you make the training data yourself. Chapters 3 to 7 are that pipeline: clean, remove duplicates, split without leaks, write the chat format, count tokens and cost. At the end your files will be byte for byte the ones the lab gave you, so you will know every decision inside them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tag-spellings.ts: how did the desk type the tags?",
+          "interview": false,
+          "body": [
+            "Read export.csv with readCsv (../../shared/data.ts) and count the rows of each tag exactly as typed (' REFILL' and 'Refill' are different tags here). Print, in this order:",
+            "N rows",
+            "\"TAG\" COUNT   (one line per tag, the tag written with JSON.stringify, most rows first; the same count keeps the order of first appearance)",
+            "K spellings   (how many different tags)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "normal-tag.ts: one code for every way of typing it",
+          "interview": false,
+          "body": [
+            "Export normalTag(tag): trim the tag, turn runs of spaces into one, uppercase it. If that is one of the six TAGS, return it; if it is in Mangala's fixes table (REFIL, BOOKING to REFILL; LATE DELIVERY, DELIVRY to DELIVERY; LEAKAGE, GAS LEAK to LEAK; NEW CONNECTION, KYC, CONECTION to CONNECTION; PAYMNT, SUBSIDY to PAYMENT; OTHERS, MISC to OTHER), return the code it maps to; anything else ('', '?', 'spam') returns null.",
+            "Trap: ' late  delivery ' has spaces at both ends and two inside."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "clean.ts: clean a message the way chota reads it",
+          "interview": false,
+          "body": [
+            "Export clean(message), in this order: NFKC-normalize, lowercase and trim; return '' for '&lt;media omitted&gt;' or 'this message was deleted'; replace every match of /(\\+91[\\s-]?)?[6-9]\\d{9}/g with [phone]; turn every character other than a to z, 0 to 9, the space and . , ? ! ' - / : ( ) [ ] &amp; + @ # % into a space; turn runs of spaces into one and trim. clean('Mera number 9876543210 hai 🙏') is 'mera number [phone] hai'.",
+            "Trap: a 10-digit number that starts with 5 is not a mobile number and stays."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: drop-report.ts, what did cleaning throw away?",
+          "interview": true,
+          "body": [
+            "Irfan: \"Tell me what you dropped and why.\" Go through the export with your clean and normalTag: a row is \"no text\" when clean(message) is '', otherwise \"no tag\" when normalTag(tag) is null, otherwise kept. Print five lines:",
+            "raw N",
+            "no text N",
+            "no tag N",
+            "kept N",
+            "phone numbers masked in N   (kept rows whose cleaned text has [phone] in it)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Look first: count what is really in a column before you change it.",
+        "Normalise labels: one code for every way of typing it, and null when there is none.",
+        "Clean text: the same message always in the same form, with phone numbers masked.",
+        "A drop report: what you threw away, and why, as numbers."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/prompt-few-shot-rag-or-fine-tune",
+          "text": "2. Prompt, few-shot, RAG or fine-tune?"
+        },
+        {
+          "href": "/learn/finetune-ts/deduplicating",
+          "text": "4. Duplicates and conflicts"
+        }
+      ],
+      "metaDescription": "Learn to look at a raw export before you train on it, turn every way a tag was typed into one code, clean messages into the form the model will read (with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/cleaning-the-export",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "deduplicating",
+      "partNumber": 2,
+      "partTitle": "The data",
+      "title": "Duplicates and conflicts",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 4 of 20",
+      "lead": "By the end of this chapter you can find messages that say the same thing, keep one copy of each with the tag most of the desk agreed on, set aside the ones the desk disagreed about, and show with a number what duplicates do to a test score. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can find messages that say the same thing, keep one copy of each with the tag most of the desk agreed on, set aside the ones the desk disagreed about, and show with a number what duplicates do to a test score. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>After chapter 3 every message is clean, and many of them are the same. Customers send a message twice when the first one seems stuck. They send it again a minute later with <code>??</code> after it. Hundreds of customers write the same short things: \"ho gaya thanks\", \"office ka number kya hai\". And Chulha's own WhatsApp broadcast comes back, forwarded by customers who did not read it.</p>\n<p>Irfan has two worries. The first is about <strong>training</strong>: a message seen twenty times counts twenty times, so the model leans towards whatever is common, and a slip of the desk repeated is a slip learned. The second is about <strong>testing</strong>, and it is worse: if a test message is also in training, the test score measures memory, not skill. Mangala does not want a number that looks good because the exam paper was in the textbook.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "dedupe-key.ts: one key for the same message",
+          "interview": false,
+          "body": [
+            "Export dedupeKey(text): from a cleaned message, keep only a to z, 0 to 9 and spaces (every other character becomes a space), turn runs of spaces into one, and trim. dedupeKey('cylinder kab aayega ??') is 'cylinder kab aayega'; dedupeKey('rasta band hai kya, delivery nhi aayi') is 'rasta band hai kya delivery nhi aayi'.",
+            "Trap: a mark between two words must leave a space, not glue them together."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "dedupe.ts: one row per message, with the majority's tag",
+          "interview": false,
+          "body": [
+            "Export dedupe(rows) returning { kept, conflicts, removed }: group the rows by dedupeKey(row.text), groups in the order their first row appears. In each group count the votes per tag. If the top two tags have the same count, the group is a conflict: add its key to conflicts and keep none of its rows. Otherwise keep the group's first row, with its tag set to the tag most rows had. removed is rows.length minus kept.length.",
+            "Under if (import.meta.main), dedupe cleanRows() (given in cleaned.ts) and print:",
+            "N rows: K kept, R removed, C conflicts dropped"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "conflicts.ts: the conflicts, for Mangala",
+          "interview": false,
+          "body": [
+            "Dedupe cleanRows() with your dedupe. For each conflict key, in the order dedupe returns them, count the tags of the cleaned rows whose dedupeKey(text) is that key, and print one line:",
+            "KEY: TAG N, TAG N   (most rows first; the same count keeps the order of first appearance)",
+            "then one line: C conflicts for Mangala"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: open-book.ts, what do duplicates do to a test score?",
+          "interview": true,
+          "body": [
+            "Irfan: \"If a test message is also in training, the test is an open-book exam. How open was ours?\" Export overlap(train, test): the number of test rows whose dedupeKey(text) some train row has.",
+            "Under if (import.meta.main), split twice the same way, test as every fifth row (index i % 5 === 0) and train the rest: first the rows of cleanRows(), then the kept rows of dedupe(cleanRows()). Print:",
+            "before dedupe: N of T test messages are also in train (P%)",
+            "after dedupe: N of T test messages are also in train (P%)",
+            "(P with one decimal)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A dedupe key: when two messages count as the same.",
+        "Majority tags: duplicates as votes, and the tag most of them have.",
+        "Conflicts: messages tagged two ways, equally; dropped, and listed for a person.",
+        "Open-book tests: how duplicates inflate a score, measured."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/cleaning-the-export",
+          "text": "3. Cleaning the export"
+        },
+        {
+          "href": "/learn/finetune-ts/splitting-without-leaks",
+          "text": "5. Splitting without leaks"
+        }
+      ],
+      "metaDescription": "Learn to find messages that say the same thing, keep one copy of each with the tag most of the desk agreed on, set aside the ones the desk disagreed about…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/deduplicating",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "splitting-without-leaks",
+      "partNumber": 2,
+      "partTitle": "The data",
+      "title": "Splitting without leaks",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 5 of 20",
+      "lead": "By the end of this chapter you can split a dataset into train, validation and test so that the test really is unseen: by customer, with a hash that never changes its mind, checked by a leak detector you wrote. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can split a dataset into train, validation and test so that the test really is unseen: by customer, with a hash that never changes its mind, checked by a leak detector you wrote. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4 made sure no message is in two places. Irfan's next question is about people: \"Our test score should say how the model will do next month. Next month's messages come from customers it has never seen. Do ours?\"</p>\n<p>A customer writes in their own way. Their messages share their spelling, their area (\"koradi\", \"sadar\"), their booking ids, and sometimes the same complaint twice with a word changed. If one of those messages is in training and another in test, the test is a little open-book again: the model has met this customer. And the score you report is for \"customers we already know\", which is not the question Rashmi is asking.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "split-of.ts: the same customer, always the same split",
+          "interview": false,
+          "body": [
+            "Export fnv1a(s): start with h = 0x811c9dc5; for each character, h = h XOR its code (s.charCodeAt(i)), then h = Math.imul(h, 0x01000193) &gt;&gt;&gt; 0; return h &gt;&gt;&gt; 0.",
+            "Export splitOf(phone): the bucket fnv1a(phone) % 20; 0 to 13 is 'train', 14 to 16 'val', 17 to 19 'test'."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "split.ts: split the rows by customer",
+          "interview": false,
+          "body": [
+            "Export splitRows(rows) returning { train, val, test }: each row goes to the split splitOf(row.phone) names, keeping the rows in the order they came.",
+            "Under if (import.meta.main), split readyRows() (given in pipeline.ts: the export cleaned, deduplicated and cut to what chota can read) and print:",
+            "train N, val N, test N",
+            "Your three lists must hold exactly the messages of the given train.jsonl, val.jsonl and test.jsonl, in order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "find-leaks.ts: a leak detector",
+          "interview": false,
+          "body": [
+            "Export findLeaks(splits) for { train, val, test } of rows, returning { customers, messages }: customers is how many phone numbers have rows in more than one split; messages is how many dedupeKey(text)s (from pipeline.ts) have rows in more than one split. Each phone or key counts once, however many splits it is in; one twice in the same split is no leak."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: three-splits.ts, which split leaks?",
+          "interview": true,
+          "body": [
+            "Irfan: \"A colleague split by row number. What leaks, and does deduplicating first fix it?\" A split by row number puts row i in train when i % 20 is below 14, in val when below 17, else in test. Run findLeaks on three splits, in this order, and print one line each:",
+            "split before dedupe: C customers and M messages in more than one split   (cleanRows() by row number)",
+            "split by row number: ...   (readyRows() by row number)",
+            "split by customer: ...   (splitRows(readyRows()))"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Three splits: train to learn from, validation to choose with, test to report once.",
+        "Group splits: keep everything of one customer on one side.",
+        "A stable hash: FNV-1a of the phone number, so a customer always lands in the same split.",
+        "A leak detector: customers and messages that sit in two splits, counted."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/deduplicating",
+          "text": "4. Duplicates and conflicts"
+        },
+        {
+          "href": "/learn/finetune-ts/the-chat-jsonl-format",
+          "text": "6. The chat JSONL format"
+        }
+      ],
+      "metaDescription": "Learn to split a dataset into train, validation and test so that the test really is unseen: by customer, with a hash that never changes its mind, checked by…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/splitting-without-leaks",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "the-chat-jsonl-format",
+      "partNumber": 2,
+      "partTitle": "The data",
+      "title": "The chat JSONL format",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 6 of 20",
+      "lead": "By the end of this chapter you can write training data in the chat format that fine-tuning APIs take, as JSONL files equal byte for byte to the lab's, and check a file the way the API does before you upload it, finding every bad line at once instead of one per failed job. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write training data in the chat format that fine-tuning APIs take, as JSONL files equal byte for byte to the lab's, and check a file the way the API does before you upload it, finding every bad line at once instead of one per failed job. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The rows are clean, deduplicated and split. A fine-tuning API does not take rows: it takes a <strong>file of conversations</strong>, one per line, in a fixed shape. Get the shape wrong and the job fails, usually after an upload and a wait, with a message about one line.</p>\n<p>Mangala's desk will add new tagged messages every month, typed by hand into the same format. Irfan wants two things: the pipeline to write the files itself, exactly, and a check that runs <strong>before</strong> the upload, says what is wrong in the API's own words, and lists every problem at once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "to-chat.ts: a row as a chat example",
+          "interview": false,
+          "body": [
+            "Export toChat(text, tag) returning one example in the chat format: { messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: text }, { role: 'assistant', content: tag }] }, with PROMPT from ../../shared/data.ts and no other fields."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "write-jsonl.ts: write the three files",
+          "interview": false,
+          "body": [
+            "Split readyRows() with splitRows (both given in pipeline.ts) and, for train, val and test in that order, write train.jsonl, val.jsonl and test.jsonl in this chapter's folder: one JSON.stringify(toChat(row.text, row.tag)) per row, in order, each line ending with \\n. Print one line per file:",
+            "NAME.jsonl: N lines, B bytes   (B: Buffer.byteLength of the text)",
+            "Your files must be byte for byte the given ones, and the lab API must accept your val.jsonl as a training file."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "validate.ts: check a file the way the API does",
+          "interview": false,
+          "body": [
+            "Export validateJsonl(text, what = 'training'): go through text.split('\\n') (N, a line's number from 1; blank lines skipped but counted) and return the first problem in the API's exact words: Line N: is not valid JSON. / Line N: has no \"messages\" list. / Line N: \"messages\" is empty. / Line N: message K has role \"bot\"; a role is system, user or assistant. / Line N: message K has no text content. / Line N: the last message must be the assistant's (the reply to learn). / Line N: has no user message. / Line N: the example is T tokens; chota-base reads at most 32. (T: chatIds(messages).ids.length). Then for the whole file with C good examples: for training and C below 10, The training file has C examples; at least 10 are needed. (1 example, not 1 examples); with C at 0, The WHAT file has no examples. Nothing wrong: null."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: all-problems.ts, every bad line at once",
+          "interview": true,
+          "body": [
+            "Mangala's desk fixes one bad line, uploads again, and the next job fails on the next one. Export allProblems(text): one message per bad line, in order, the message validateJsonl gives for that line with its real line number; blank lines skipped; the file-wide 10-example rule left out.",
+            "Under if (import.meta.main), read the file named on the command line (process.argv[2]), print each problem on its own line, then N problems."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The chat format: a training example is a whole conversation, ending with the reply to learn.",
+        "JSONL: one JSON value per line, and why fine-tuning uses it.",
+        "Validation rules: what a provider checks, line by line and for the whole file.",
+        "Byte for byte: why rebuilding the given files exactly is the proof your pipeline is right."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/splitting-without-leaks",
+          "text": "5. Splitting without leaks"
+        },
+        {
+          "href": "/learn/finetune-ts/tokens-and-cost",
+          "text": "7. Tokens, limits and cost"
+        }
+      ],
+      "metaDescription": "Learn to write training data in the chat format that fine-tuning APIs take, as JSONL files equal byte for byte to the lab's, and check a file the way the API…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/the-chat-jsonl-format",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "tokens-and-cost",
+      "partNumber": 2,
+      "partTitle": "The data",
+      "title": "Tokens, limits and cost",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 7 of 20",
+      "lead": "By the end of this chapter you can count an example the way the model reads it, keep only the examples a model can train on, work out what a fine-tuning job will read and what it will cost before you start it, and give a rare code more weight in training. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can count an example the way the model reads it, keep only the examples a model can train on, work out what a fine-tuning job will read and what it will cost before you start it, and give a rare code more weight in training. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The data",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The data is clean, deduplicated, split by customer and in the chat format. Before Irfan presses start on a job, two people want answers.</p>\n<p><strong>Rashmi</strong> asks what it will cost. Providers do not bill by examples or by megabytes: they bill by <strong>tokens</strong>, and so far you have counted neither. <strong>Mangala</strong> has a different worry. Of the 1,000 training examples, 94 are leaks. A model learns most from what it sees most, and leaks are one example in ten.</p>\n<p>There is a third problem nobody has asked about yet: some of Chulha's messages are too long for chota to read at all. A job given one of them does not skip it quietly. It fails.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokens.ts: count an example as chota reads it",
+          "interview": false,
+          "body": [
+            "Write and export tokensOf(e): how many of chota's tokens the example e is. Count the whole conversation the way chota-base reads it: chatIds(e.messages).ids (from ../../shared/chota.ts), which leaves the system message out and adds &lt;user&gt;, &lt;bot&gt; and &lt;end&gt;.",
+            "Under if (import.meta.main), count every example of examples('train') and print one line:",
+            "train: N examples, T tokens, longest L, average A      (T added up, L the largest, A = T / N with one decimal)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fits.ts: drop what chota cannot read",
+          "interview": false,
+          "body": [
+            "Write and export fits(e): true when the example is at most 32 tokens (tokensOf, from ./tokens.ts), chota-base's limit.",
+            "Under if (import.meta.main), turn every row of dedupedRows() (./pipeline.ts, given) into an example with toChat(r.text, r.tag) and print:",
+            "kept K of N, dropped D",
+            "then one line for each dropped example, in the rows' order:",
+            "TOKENS tokens: TEXT"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cost.ts: what a job trains, and what it costs",
+          "interview": false,
+          "body": [
+            "Write and export trainingCost(set, epochs, rupeesPerMillion): { tokens, rupees }. A job reads every example once per epoch, so tokens = every example's tokensOf added up, times epochs; rupees = tokens × rupeesPerMillion / 1,000,000.",
+            "Under if (import.meta.main), read chota-base's training price from the API (client.models.retrieve('chota-base'): price_inr_per_million.training) and print one line for each of 1, 2, 3 and 4 epochs on examples('train'):",
+            "1 epoch: T tokens, ₹R",
+            "2 epochs: T tokens, ₹R        (rupees with two decimals)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: oversample.ts, more leaks for the model to see",
+          "interview": true,
+          "body": [
+            "Mangala: \"Only one example in ten is a leak. Can the model see more of them, and what does that cost?\" Write and export oversample(set, tag, times): a new list, in order, where every example tagged tag is repeated times times and every other example appears once.",
+            "Under if (import.meta.main), print two lines, for examples('train') and for oversample(train, 'LEAK', 2):",
+            "before: N examples, LEAK L (S%), 3 epochs T tokens, ₹R",
+            "after: N examples, LEAK L (S%), 3 epochs T tokens, ₹R",
+            "(S is LEAK's share of N with one decimal; T and ₹R from trainingCost at ₹250 per million, two decimals)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Tokens: the pieces a model reads, and why the same message is a different number of tokens for different models.",
+        "The chat template: what the model actually reads, special pieces and all.",
+        "The window: the most tokens a model reads at once, and what to do with examples that do not fit.",
+        "Trained tokens: what a job reads (tokens times epochs), and what that costs.",
+        "Class balance: why a rare code is learned worst, and oversampling, the cheapest way to give it weight."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/the-chat-jsonl-format",
+          "text": "6. The chat JSONL format"
+        },
+        {
+          "href": "/learn/finetune-ts/a-fine-tuning-job",
+          "text": "8. A fine-tuning job"
+        }
+      ],
+      "metaDescription": "Learn to count an example the way the model reads it, keep only the examples a model can train on, work out what a fine-tuning job will read and what it will…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/tokens-and-cost",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "a-fine-tuning-job",
+      "partNumber": 3,
+      "partTitle": "A fine-tuning job",
+      "title": "A fine-tuning job",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 8 of 20",
+      "lead": "By the end of this chapter you can run a fine-tuning job the way you would on a real provider: upload the files, start the job, follow it to the end without hammering the API, read what its events say, and use the model it makes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a fine-tuning job the way you would on a real provider: upload the files, start the job, follow it to the end without hammering the API, read what its events say, and use the model it makes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: A fine-tuning job",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Irfan's tags-v1 is a model he trained last week, and on the validation set it still misses 8 of 24 leaks. Mangala wants better, and Irfan has an idea: train longer. To try it, you need to run a job yourself.</p>\n<p>A fine-tuning job is not a function call. You send files to a provider, ask it to train, and wait: seconds for chota, minutes or hours for a big model. Meanwhile your code must know what the job is doing, show its progress, notice when it fails, and pick up the new model when it is done. Nothing you have written so far does any of that.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "upload.ts: upload a training file",
+          "interview": false,
+          "body": [
+            "Write and export upload(path): upload the JSONL file at path with client.files.create({ file: createReadStream(path), purpose: 'fine-tune' }) and return the new file's id.",
+            "Under if (import.meta.main), upload train.jsonl, then val.jsonl, from Chulha's data folder (DATA in ../../shared/data.ts) and print one line for each:",
+            "train.jsonl: FILE_ID",
+            "val.jsonl: FILE_ID"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "start-job.ts: start a fine-tuning job",
+          "interview": false,
+          "body": [
+            "Write and export startJob(trainingFile, validationFile): create a job with client.fineTuning.jobs.create of model 'chota-base' on the two file ids, with suffix 'tags-v2' and method { type: 'supervised', supervised: { hyperparameters: { n_epochs: 4 } } }, and return the job's id.",
+            "Under if (import.meta.main), upload train.jsonl and val.jsonl with your upload, start the job, retrieve it and print:",
+            "started JOB_ID: STATUS"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "follow.ts: follow a job until it finishes",
+          "interview": false,
+          "body": [
+            "Write and export follow(jobId): until the job has finished, retrieve it, print the message of every event not printed yet, oldest first and each exactly once, and wait 500 ms; return the job once its status is succeeded, failed or cancelled. Events come newest first, at most 100 a page: when page.has_more is true, ask again with after set to the last event's id.",
+            "Under if (import.meta.main), follow process.argv[2] (or the newest job when none is given) and then print:",
+            "status: STATUS, model: FINE_TUNED_MODEL"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: use-it.ts, is tags-v2 better, and what did it cost?",
+          "interview": true,
+          "body": [
+            "Rashmi: \"You trained four epochs where Irfan trained three. Is it better than tags-v1, and what did the training cost?\" In one script: upload train.jsonl and val.jsonl, start the job with your startJob, follow it to the end, then score 'ft:chota-base:chulha:tags-v1:c0ffee01' and your job's fine_tuned_model on examples('test') with scoreModel (./score.ts, given). After follow's lines, print:",
+            "tags-v1: accuracy A%, format F%, LEAK C/L",
+            "tags-v2: accuracy A%, format F%, LEAK C/L",
+            "tags-v2 trained T tokens, ₹R",
+            "(T is the job's trained_tokens; R = T × chota-base's training price per million / 1,000,000, two decimals)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Files: why a job trains on uploaded files, and the fine-tune purpose.",
+        "A job: the base model, the files, the suffix, and the hyperparameters (epochs, batch size, learning rate).",
+        "States: validating_files, queued, running, and how a job ends.",
+        "Polling and events: asking again and again, politely, and reading a list that comes newest first, a page at a time.",
+        "The model id: what ft:chota-base:chulha:... means and how to use it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/tokens-and-cost",
+          "text": "7. Tokens, limits and cost"
+        },
+        {
+          "href": "/learn/finetune-ts/checkpoints-and-failed-jobs",
+          "text": "9. Checkpoints, failures and cancelling"
+        }
+      ],
+      "metaDescription": "Learn to run a fine-tuning job the way you would on a real provider: upload the files, start the job, follow it to the end without hammering the API, read…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/a-fine-tuning-job",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "checkpoints-and-failed-jobs",
+      "partNumber": 3,
+      "partTitle": "A fine-tuning job",
+      "title": "Checkpoints, failures and cancelling",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 9 of 20",
+      "lead": "By the end of this chapter you can read a job's checkpoints and use any of them as a model, find out exactly why a job failed, stop a job you no longer want without losing what it made, and choose which checkpoint to ship the right way: by validation, never by test. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read a job's checkpoints and use any of them as a model, find out exactly why a job failed, stop a job you no longer want without losing what it made, and choose which checkpoint to ship the right way: by validation, never by test. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: A fine-tuning job",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8's jobs all succeeded, and the model you used was always the last one a job made. Real jobs are messier. Mangala's next export has one broken line in it, and the job fails after you have gone for tea. Irfan starts a twenty-epoch job by mistake and wants it stopped, but not thrown away. And the last model a job makes is not always its best: training can go too far.</p>\n<p><code>follow</code> from chapter 8 prints whatever happens, but it cannot tell you which of a job's models to keep, and it does nothing about a job that went wrong.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "checkpoints.ts: a job's checkpoints",
+          "interview": false,
+          "body": [
+            "Write and export checkpoints(jobId): the job's checkpoints from client.fineTuning.jobs.checkpoints.list(jobId, { limit: 100 }), oldest first (the API lists them newest first), each as { step, epoch, model, validLoss, tokenAccuracy } from step_number, metrics.epoch, fine_tuned_model_checkpoint, metrics.full_valid_loss and metrics.full_valid_mean_token_accuracy.",
+            "Under if (import.meta.main), print one line for each checkpoint of 'ftjob-c0ffee01tagsv1ready000':",
+            "step S (epoch E): valid loss L, token accuracy A%, MODEL      (L with 4 decimals, A with 1)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "failed-job.ts: why did the job fail?",
+          "interview": false,
+          "body": [
+            "Write and export trainOn(path): upload the file (upload, from ./jobs.ts, given), start a job of 'chota-base' on it with nothing else set, wait for it to finish (waitFor) and return { status, error }: the finished job's status and job.error?.message, or null.",
+            "Under if (import.meta.main), write the first 20 train examples to /tmp/broken.jsonl with line 5's reply given the role \"bot\", call trainOn on it and print:",
+            "STATUS: ERROR"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cancel.ts: cancel a job, keep what it made",
+          "interview": false,
+          "body": [
+            "Write and export cancelAfterCheckpoint(jobId): check the running job's checkpoints every 500 ms until it has one, cancel it with client.fineTuning.jobs.cancel(jobId), retrieve it, and return { status, checkpoints } (its status and how many checkpoints it has now).",
+            "Under if (import.meta.main), start a job of 'chota-base' on train.jsonl and val.jsonl with suffix 'long' and n_epochs 10, call cancelAfterCheckpoint on it, print STATUS with N checkpoint(s), then ask each checkpoint's model 'gas ki smell aa rahi hai' and print MODEL: REPLY for each, oldest first."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pick.ts, which checkpoint ships?",
+          "interview": true,
+          "body": [
+            "Irfan: \"Eight epochs at three times the learning rate, on only 200 examples. Which checkpoint do we ship?\" Write the first 200 train examples to /tmp/first-200.jsonl, start a job of 'chota-base' on it with val.jsonl as the validation file, suffix 'pick', n_epochs 8 and learning_rate_multiplier 3, and wait for it. Print each checkpoint oldest first as epoch E: valid loss L (4 decimals), then chosen: epoch E, MODEL for the one with the lowest validLoss, then score only that model on examples('test') with scoreModel:",
+            "test: accuracy A%, format F%, LEAK C/L"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Checkpoints: the model saved at the end of each epoch, with its validation numbers, and usable like any model.",
+        "Failed jobs: where a job says why it failed, and the line it stopped at.",
+        "Cancelling: stopping a job, and what you keep.",
+        "Choosing a checkpoint: by validation loss, and why the test set must play no part."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/a-fine-tuning-job",
+          "text": "8. A fine-tuning job"
+        },
+        {
+          "href": "/learn/finetune-ts/inside-chota-base",
+          "text": "10. Inside chota-base"
+        }
+      ],
+      "metaDescription": "Learn to read a job's checkpoints and use any of them as a model, find out exactly why a job failed, stop a job you no longer want without losing what it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/checkpoints-and-failed-jobs",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "inside-chota-base",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Inside chota-base",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 10 of 20",
+      "lead": "By the end of this chapter you can say what a language model is made of and count it, get its prediction for the next piece of text as probabilities, see exactly which predictions fine-tuning trains, and explain from the numbers why chota-base, before fine-tuning, answers a tagging request with nothing. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a language model is made of and count it, get its prediction for the next piece of text as probabilities, see exactly which predictions fine-tuning trains, and explain from the numbers why chota-base, before fine-tuning, answers a tagging request with nothing. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far a fine-tuning job has been a box: files in, a model id out, some losses in between. Irfan wants to stop guessing about what the box does. The next chapters change chota's weights with your own code, and you cannot change something you have never looked at.</p>\n<p>There is also Mangala's question from chapter 1, still unanswered. chota-base read two years of Chulha's customers' messages. Ask it to tag one and it says nothing at all. Why?</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "count.ts: what the 45,152 numbers are",
+          "interview": false,
+          "body": [
+            "Write and export paramGroups(model): add up the sizes (w.data.length) of model.params by name: embeddings ('tok', 'pos'), attention (names ending .wq, .wk, .wv, .wo), feedForward (.fc_w, .fc_b, .proj_w, .proj_b), layerNorm (every other name with 'ln' in it), and total (every weight). Return { embeddings, attention, feedForward, layerNorm, total }; work from the names, as the check also tries a model of another shape.",
+            "Under if (import.meta.main), print one line per group for chota-base, in that order:",
+            "embeddings: N"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "next-token.ts: what chota expects next",
+          "interview": false,
+          "body": [
+            "Write and export nextTokens(model, text, k): run forward(model, [[USER, ...encode(text)]]), take the last position's scores (logits.cols of them), turn them into probabilities with softmax (exp(score - max) divided by the sum over the row), and return the k most likely, most likely first, as { piece: pieces([id])[0], p }.",
+            "Under if (import.meta.main), print the 5 most likely pieces after 'delivery' for chota-base, one per line:",
+            "PIECE P%      (one decimal)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "template.ts: where the loss is taken",
+          "interview": false,
+          "body": [
+            "Write and export trainedPairs(messages): with row = chatIds(messages), every position t where makeBatch([row]).weights[0][t] is 1, as the pair [pieces(row.ids)[t], pieces(row.ids)[t + 1]].",
+            "Under if (import.meta.main), for user 'cylinder kab aayega' and assistant 'DELIVERY', print the pieces joined with spaces, then one line per pair:",
+            "PIECE -&gt; NEXT"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why-silent.ts, why does chota-base say nothing?",
+          "interview": true,
+          "body": [
+            "Mangala: \"Irfan says chota-base read two years of our customers' messages. Why does it answer nothing?\" For each of the first 3 test messages, take promptIds(messageOf(e)), the probabilities of the next piece at its last position, and print the most likely:",
+            "MESSAGE: after &lt;bot&gt;, PIECE P%      (one decimal)",
+            "Then answer every test message with generateMany(model, messages, 4) and print:",
+            "chota-base replied with nothing to N of M test messages"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Weights: what chota's 45,152 numbers are, by kind.",
+        "The next piece: scores for every piece in the vocabulary (logits), turned into probabilities (softmax).",
+        "Greedy decoding: how a reply is made one piece at a time.",
+        "What is trained: the chat template's marks, and which predictions the loss counts.",
+        "The loss: how wrong a prediction is, as one number, from the probability of the right piece."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/checkpoints-and-failed-jobs",
+          "text": "9. Checkpoints, failures and cancelling"
+        },
+        {
+          "href": "/learn/finetune-ts/full-fine-tuning",
+          "text": "11. Full fine-tuning"
+        }
+      ],
+      "metaDescription": "Learn to say what a language model is made of and count it, get its prediction for the next piece of text as probabilities, see exactly which predictions…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/inside-chota-base",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "full-fine-tuning",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Full fine-tuning",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 11 of 20",
+      "lead": "By the end of this chapter you can write the loop a fine-tuning job runs: batches, the loss, gradients, clipping, an optimizer step, epochs. You will run it on all 45,152 of chota's numbers, watch the loss curve, score the result on the test set with no API at all, and see what else a full fine-tune changes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the loop a fine-tuning job runs: batches, the loss, gradients, clipping, an optimizer step, epochs. You will run it on all 45,152 of chota's numbers, watch the loss curve, score the result on the test set with no API at all, and see what else a full fine-tune changes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8's jobs ran on the lab's API: you chose epochs and saw losses fall, but the training itself was the provider's. Irfan wants Chulha to be able to train on its own machine, where nothing is hidden and every setting is yours. And chapter 10 ended with a question: fine-tuning \"trains the predictions at <code>&lt;bot&gt;</code>\", but how, exactly?</p>\n<p>You have the model, the template and the loss. What you do not have yet is the loop that turns a loss into better weights.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "train.ts: the training loop",
+          "interview": false,
+          "body": [
+            "Write and export train(model, set, o): full fine-tuning in place, in this order: rows = each example's chatIds; one new Rng(o.seed) and one newAdam(); each epoch, order = rng.shuffle of the row indices, then for each slice of o.batch indices: makeBatch, lossAndGrads(model, batch), clipGrads(grads, o.clip), adamStep(model.params, grads, adam, o.lr), keeping the loss. After each epoch call o.onEpoch?.(epoch, that epoch's losses). Return every step's loss, in order."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "curve.ts: the loss curve",
+          "interview": false,
+          "body": [
+            "Write and export valLoss(model, set): the loss on the whole set with no training: lossOf(forward(model, batch.ids).logits, batch).loss for batch = makeBatch of every example's chatIds.",
+            "Under if (import.meta.main), print before: val V for chota-base on examples('val'), then train it on examples('train') (epochs 2, lr 0.001, batch 16, seed 0, clip 1) and after each epoch print:",
+            "epoch E: train T, val V      (T the mean of that epoch's step losses, V valLoss then; 4 decimals)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "evaluate.ts: before and after",
+          "interview": false,
+          "body": [
+            "Write and export evaluate(model, set): { accuracy, format, leaksCaught, leaks } from the replies of generateMany(model, set.map(messageOf), 4), as chapter 1 scored them.",
+            "Under if (import.meta.main), on examples('test'): print before: accuracy A%, format F%, LEAK C/L for chota-base, train it with your train (epochs 2, lr 0.001, batch 16, seed 0, clip 1), and print:",
+            "trained in S s",
+            "after: accuracy A%, format F%, LEAK C/L"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what-changed.ts, what else did it change?",
+          "interview": true,
+          "body": [
+            "Rashmi: \"The inbox's type-ahead runs on chota-base too. Can it use the fine-tuned model, so we keep one model?\" Train a copy of chota-base with your train (epochs 2, lr 0.001, batch 16, seed 0, clip 1) and keep another as it is. For 'gas ki', 'regulator' and 'booking kiye' print TEXT: BASE -&gt; FINE_TUNED, each the type-ahead generate(m, [USER, ...encode(text)], 8). Then print:",
+            "changed N of M numbers      (weight numbers that differ from chota-base's)",
+            "model file: B bytes         (saveModel(model).length)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A training step: a batch, the loss, the gradients, a small move of every weight.",
+        "Clipping and Adam: how big each move is, and why it is capped.",
+        "Epochs and shuffling: every example once per epoch, in a new order.",
+        "The loss curve: training and validation loss, epoch by epoch.",
+        "Full fine-tuning: every weight trains, and what that costs."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/inside-chota-base",
+          "text": "10. Inside chota-base"
+        },
+        {
+          "href": "/learn/finetune-ts/lora-adapters",
+          "text": "12. LoRA: two small matrices"
+        }
+      ],
+      "metaDescription": "Learn to write the loop a fine-tuning job runs: batches, the loss, gradients, clipping, an optimizer step, epochs. You will run it on all 45,152 of chota's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/full-fine-tuning",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "lora-adapters",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "LoRA: two small matrices",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 12 of 20",
+      "lead": "By the end of this chapter you can say what LoRA is and why most fine-tuning services use it, compute a layer with a LoRA adapter on it by hand, work out the gradients that train the adapter and test them by nudging, and count how many numbers LoRA trains for any rank and any model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what LoRA is and why most fine-tuning services use it, compute a layer with a LoRA adapter on it by hand, work out the gradients that train the adapter and test them by nudging, and count how many numbers LoRA trains for any rank and any model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 11 you fine-tuned all of chota: every one of its <strong>45,152</strong> numbers moved. Trained that way on the whole training set, chota tags <strong>97.3%</strong> of the test set right and catches <strong>18 of 18</strong> leaks. It worked. Irfan is still not happy with it as a habit, and Rashmi has a question.</p>\n<p>Rashmi's question first: \"If Mangala wants a second tagger next month, for complaints, do we keep a second copy of the whole model?\" With full fine-tuning, yes. Every job you run makes a new model the size of the old one. chota is 241,993 bytes, so that is fine here. A real model has billions of numbers, so each copy is many gigabytes.</p>\n<p>Irfan's worry is memory. To train a number, the training loop keeps three more numbers beside it: its gradient, and Adam's two running averages. On a model of seven billion numbers that is four copies of the model in memory at once. That is why most fine-tuning services, and the lab's own API, do not train every number. Look at the oldest events of the ready model's job, Irfan's <code>ftjob-c0ffee01tagsv1ready000</code>:</p>\n<pre><code>Validating training file: file-ready0train and validation file: file-ready0valid\nFiles validated, moving job to queued state\nFine-tuning job started: LoRA rank 8 on chota-base, 189 steps\nStep 1/189: training loss=9.8047</code></pre>\n<p>It trained <strong>LoRA adapters</strong>, rank 8, on chota's attention weights. This chapter opens that up.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "lora-forward.ts: x W + scale (x A) B",
+          "interview": false,
+          "body": [
+            "Write and export loraForward(x, W, A, B, scale): a new Matrix y = x W + scale × (x A) B, for x (n × dIn), W (dIn × dOut), A (dIn × r), B (r × dOut). Do not change the inputs.",
+            "Under if (import.meta.main): put an adapter on chota-base's h0.wq with newAdapters(model, ['h0.wq'], 8, 16, 0), run forward(model, [promptIds('gas cha vaas yetoy')], adapters), and take cache.layers[0] (n1 is the x h0.wq reads, q is chota's own y). Print three lines:",
+            "B = 0: largest change from x W: D        (D: the largest |difference| between loraForward(n1, W, A, B, scale) and matmul(n1, W))",
+            "B random: largest change from x W: D     (after filling B with new Rng(5).normal() × 0.1 and running forward again; 4 decimals)",
+            "largest difference from chota's own q: D"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "lora-backward.ts: the gradients of A and B",
+          "interview": false,
+          "body": [
+            "Write and export loraBackward(x, A, B, scale, dy) returning { dA, dB }: dB = scale × (x A)ᵀ dy (r × dOut) and dA = scale × xᵀ (dy Bᵀ) (dIn × r), where dy is the loss's gradient for y. New matrices; do not change the inputs.",
+            "Under if (import.meta.main): make x, W, A, B and dy with the starter's given Rng(7) block, take loss = the sum of y[i] × dy[i] for y = loraForward(x, W, A, B, 2), and compare your formulas with nudging (each number up and down by 1e-6, (loss up − loss down) / 2e-6). Print with 6 decimals:",
+            "dA[0]: formula F, nudging N",
+            "dB[5]: formula F, nudging N"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "lora-count.ts: how many numbers does LoRA train?",
+          "interview": false,
+          "body": [
+            "Write and export loraNumbers(dIn, dOut, rank, weights): how many numbers LoRA trains with one adapter (A dIn × rank, B rank × dOut) on each of <code>weights</code> matrices of dIn × dOut.",
+            "Under if (import.meta.main), print one line for each rank 1, 2, 4, 16 and 32 for chota (8 weights of 32 × 32), then one for a 4096-wide model with 32 layers, rank 8 on wq and wv (64 weights of 4096 × 4096):",
+            "chota, rank R on all attention: N numbers, P% of 45,152",
+            "a 4096-wide model, 32 layers, rank 8 on wq and wv: N numbers, P% of the T in those weights",
+            "Counts with commas (toLocaleString('en-US')); shares with one decimal for chota, two for the big model. T: how many numbers those 64 weights hold."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why-b-zero.ts, why does B start at zero?",
+          "interview": true,
+          "body": [
+            "Irfan asks: \"newAdapters fills A with random numbers and B with zeros. Why not both random? Show me.\" Read the first 50 lines of typeahead-val.txt, each on its own as [USER, ...encode(line)], with chota-base and no adapters; then with newAdapters(model, attentionNames(model.config), 8, 16, 0); then with those adapters' every B filled with new Rng(1).normal() × 0.1 (adapters in Object.values order). Compare each with chota-base and print:",
+            "B = 0: largest change C, top guess changed at K of N positions",
+            "B random: largest change C, top guess changed at K of N positions",
+            "C: the largest |difference| of any score from chota-base's (2 decimals); the top guess is the id with the highest score (the first on a tie); N: every position of the 50 lines."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Where LoRA goes: the attention weights, eight 32 × 32 matrices in chota.",
+        "The idea: keep a weight W frozen and learn its change as two thin matrices, A and B.",
+        "The forward: x W + scale (x A) B, and why B starts at zero.",
+        "The gradients: what a gradient of a weight is, the two formulas for A and B, and how to test any gradient by nudging.",
+        "Rank and alpha: the two settings every LoRA library asks for, and how many numbers they train."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/full-fine-tuning",
+          "text": "11. Full fine-tuning"
+        },
+        {
+          "href": "/learn/finetune-ts/training-with-lora",
+          "text": "13. Training with LoRA"
+        }
+      ],
+      "metaDescription": "Learn to say what LoRA is and why most fine-tuning services use it, compute a layer with a LoRA adapter on it by hand, work out the gradients that train the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/lora-adapters",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "training-with-lora",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Training with LoRA",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 13 of 20",
+      "lead": "By the end of this chapter you can fine-tune chota with LoRA, using the training loop you already have, and compare it fairly with full fine-tuning: accuracy, leaks caught, numbers trained, seconds and the size of what you ship. You can also choose a rank and the weights to put adapters on, from measurements rather than habit. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can fine-tune chota with LoRA, using the training loop you already have, and compare it fairly with full fine-tuning: accuracy, leaks caught, numbers trained, seconds and the size of what you ship. You can also choose a rank and the weights to put adapters on, from measurements rather than habit. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 12 built LoRA's two matrices. Now Irfan wants them trained, and he wants to know what LoRA costs. His own job on the lab's API was LoRA rank 8, and it tags <strong>95.2%</strong> of the test set right. Full fine-tuning, chapter 11's loop on the whole training set, gets <strong>97.3%</strong>. \"Is LoRA just a bit worse?\" asks Rashmi. \"Then why does every service use it?\"</p>\n<p>Mangala has a narrower question. Full fine-tuning caught all 18 test leaks; Irfan's LoRA model caught 14. Four kitchens.</p>\n<p>Your training loop from chapter 11 trains every number. To answer them you need a loop that trains only the adapters, and a fair comparison: same data, same validation set, same scoring, only the training different.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "train-lora.ts: the training loop with LoRA",
+          "interview": false,
+          "body": [
+            "Write and export trainLora(model, set, options) returning { adapters, losses }. options: { epochs, lr, rank?, alpha?, kinds?, batch?, seed?, clip? } with the defaults rank 8, alpha 2 × rank, kinds all four attention weights (ATTENTION), batch 16, seed 0, clip 1 (0 means none).",
+            "It is the given train with three changes: new adapters before the loop (newAdapters(model, attentionNames(model.config, kinds), rank, alpha, seed)); each step's gradients from lossAndGrads(model, batch, adapters, 'adapters'), named NAME.A and NAME.B; and Adam steps on adapterParams(adapters) only. Shuffle and batch exactly as train does. chota's own weights must not change. losses: every step's loss, in order.",
+            "Under if (import.meta.main), train LoRA on the first 200 training examples, 2 epochs, lr 0.004, and print two lines:",
+            "N steps: loss F at the first, L at the last      (4 decimals)",
+            "trained N numbers in K adapters"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "compare.ts: full fine-tuning or LoRA?",
+          "interview": false,
+          "body": [
+            "Train chota-base two ways on the first 400 training examples, each from a fresh baseModel(): full with train(model, set, { epochs: 3, lr: 0.001 }), LoRA with trainLora(model, set, { epochs: 3, lr: 0.004 }). Score each on the whole validation set with the given evaluate (pass the adapters for LoRA) and time each training. Print, full first:",
+            "full: trained N numbers, accuracy A%, format F%, LEAK C/L, file B bytes, S s",
+            "lora: trained N numbers, accuracy A%, format F%, LEAK C/L, file B bytes, S s",
+            "N: countParams of what trained (model.params, or the adapters). The middle is line(score). B: saveModel(model).length for full, saveAdapters(adapters).length for LoRA. S: seconds, one decimal."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ranks.ts: ranks and targets",
+          "interview": false,
+          "body": [
+            "Train LoRA four times, each on a fresh baseModel(), on the first 400 training examples, 3 epochs, lr 0.004 (alpha 2 × rank): rank 2, rank 4 and rank 8 on all four attention weights, then rank 8 on wq and wv only. Score each on the whole validation set and print one line per run, in that order:",
+            "rank R on KINDS: trained N numbers, accuracy A%, format F%, LEAK C/L",
+            "(KINDS joined with commas: wq,wk,wv,wo or wq,wv)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: frozen.ts, what did each way change?",
+          "interview": true,
+          "body": [
+            "Rashmi asks: \"Next month Mangala wants a second tagger, for complaints. Do we keep two copies of chota?\" On the first 200 training examples, train one fresh chota-base fully (train, 2 epochs, lr 0.001) and another with LoRA (trainLora, 2 epochs, lr 0.004). Compare each model's numbers, weight by weight, with a third fresh chota-base, and print:",
+            "full fine-tuning changed X of 45152 numbers",
+            "LoRA changed Y of 45152 numbers",
+            "files: adapters A bytes, the model M bytes      (saveAdapters(adapters).length, saveModel(model).length)",
+            "cylinder book karna hai: with the adapters \"R1\", without \"R2\"",
+            "R1 and R2: the LoRA model's reply, generate(model, promptIds(message), 4, adapters), then with no adapters, each written with JSON.stringify."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The LoRA loop: the same loop with three changes: adapters, their gradients, and steps on them only.",
+        "Frozen means frozen: chota-base does not change at all, and how to prove it.",
+        "A fair comparison: full fine-tuning against LoRA on accuracy, LEAK, numbers trained, seconds and file size.",
+        "Rank and targets: how many numbers the adapters have, and where they sit, both change the result.",
+        "What LoRA really saves, on chota and on a big model."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/lora-adapters",
+          "text": "12. LoRA: two small matrices"
+        },
+        {
+          "href": "/learn/finetune-ts/overfitting-and-early-stopping",
+          "text": "14. Overfitting and early stopping"
+        }
+      ],
+      "metaDescription": "Learn to fine-tune chota with LoRA, using the training loop you already have, and compare it fairly with full fine-tuning: accuracy, leaks caught, numbers…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/training-with-lora",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "overfitting-and-early-stopping",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Overfitting and early stopping",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 14 of 20",
+      "lead": "By the end of this chapter you can measure a model on held-out examples while it trains, read a training curve and a validation curve side by side, say when a model has stopped learning the job and started learning its training examples by heart, and stop training at the right moment with the right weights in hand. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure a model on held-out examples while it trains, read a training curve and a validation curve side by side, say when a model has stopped learning the job and started learning its training examples by heart, and stop training at the right moment with the right weights in hand. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mangala has a new request. Chulha is adding a seventh queue next month, and she will only have time to tag about <strong>sixty</strong> examples for it. \"Can chota learn from sixty?\" she asks. \"And if it trains longer, does it get better?\"</p>\n<p>Irfan's answer is \"measure it\". So far you have chosen the epochs (one epoch is one pass over the training examples) from a table someone else made. With a thousand examples, two or three epochs were right. With sixty, nobody knows, and the training loss will not tell you: it is measured on the very examples the model is learning, so it keeps going down whatever happens. You need a second number, measured on examples the model never trains on, after every epoch, and a rule for when to stop.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "val-loss.ts: the loss on held-out examples",
+          "interview": false,
+          "body": [
+            "Write and export valLoss(model, set, adapters = {}): the loss training uses, on set, without training: each example through chatIds (the train marks keep the loss on the reply), makeBatch, and lossOf(forward(model, batch.ids, adapters).logits, batch). Return the average over every trained position of the whole set (if you use several batches, weight each batch's loss by its count). Do not change the model.",
+            "Under if (import.meta.main), print chota-base's loss on examples('val').slice(64, 128) with 4 decimals:",
+            "chota-base, validation examples 65 to 128: loss L"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "curve.ts: a loss curve, epoch by epoch",
+          "interview": false,
+          "body": [
+            "Write and export trainCurve(model, set, val, { epochs, lr, seed? }) returning one { epoch, train, val } per epoch: train the model fully with the given train (seed default 0) and, in its onEpoch, record the epoch (from 1), the average of that epoch's step losses, and valLoss(model, val) right then.",
+            "Under if (import.meta.main), a fresh baseModel() on the first 60 training examples, measured on the first 64 validation examples, 15 epochs, lr 0.003. Print one line per epoch (3 decimals):",
+            "epoch E: train T, val V"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stop-at.ts: where early stopping stops",
+          "interview": false,
+          "body": [
+            "Write and export stopAt(val, patience) returning { best, stop }: val[i] is the validation loss after epoch i + 1. best is the epoch (from 1) with the lowest loss so far (an equal loss is not better); stop is the first epoch that is patience epochs past the best with no new low, or the last epoch if that never happens.",
+            "Under if (import.meta.main), for the curve [2.4, 1.1, 0.8, 0.82, 0.79, 0.81, 0.83, 0.9], print one line for each patience 1, 2 and 3:",
+            "patience P: best epoch B, stop after epoch S"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: best-or-last.ts, which weights do you ship?",
+          "interview": true,
+          "body": [
+            "Mangala asks: \"Training stopped. Is the model you have now the one to ship?\" Fully fine-tune a fresh baseModel() with the given train on the first 60 training examples, lr 0.003, up to 30 epochs. In onEpoch, measure valLoss on the first 64 validation examples; on a new low, keep the epoch, the loss and a copy of the weights (saveModel); once 2 epochs pass with no new low, return true. Restore the copy with loadModel. Print:",
+            "stopped after epoch S; best epoch B (val V)",
+            "last weights: val loss L, accuracy A%, LEAK C/N",
+            "best weights: val loss L, accuracy A%, LEAK C/N",
+            "V and L with 3 decimals; the last two lines measure each model on the whole validation set (valLoss, and the given evaluate). Never the test set."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Validation loss: the training loss, measured on held-out examples, with no step taken.",
+        "Overfitting: what it looks like on two curves, and why it happens.",
+        "Early stopping: stop when the validation loss has not improved for a few epochs (patience).",
+        "Keep the best, not the last: a copy of the weights at the best epoch, restored at the end.",
+        "Loss is not accuracy: what a rising validation loss means, and what it does not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/training-with-lora",
+          "text": "13. Training with LoRA"
+        },
+        {
+          "href": "/learn/finetune-ts/learning-rate-and-epochs",
+          "text": "15. Learning rate and epochs"
+        }
+      ],
+      "metaDescription": "Learn to measure a model on held-out examples while it trains, read a training curve and a validation curve side by side, say when a model has stopped…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/overfitting-and-early-stopping",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "learning-rate-and-epochs",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Learning rate and epochs",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 15 of 20",
+      "lead": "By the end of this chapter you can say what the learning rate, a step, an epoch and a batch are, count the steps of any run, sweep the learning rate and read what the losses say, explain what clipping does and what it cannot do, and choose a learning rate the way a careful engineer does: on the validation set. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what the learning rate, a step, an epoch and a batch are, count the steps of any run, sweep the learning rate and read what the losses say, explain what clipping does and what it cannot do, and choose a learning rate the way a careful engineer does: on the validation set. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every training run in this lab so far came with its settings given: LoRA at learning rate 0.004, full fine-tuning at 0.001, two or three epochs. Irfan chose them. Now he wants you to be able to choose them, and he has a reason.</p>\n<p>Last week a teammate trained a LoRA model at 0.02 \"because faster is better\". It tagged fewer than half of the test messages right. The same job at 0.004 tags 86.6%. Nothing else was different. Mangala does not care which number was typed into the job; she cares that one of them misses leaks. Rashmi cares that every failed run is ₹ and minutes thrown away.</p>\n<p>The lab's API takes these settings too: <code>n_epochs</code>, <code>batch_size</code> and <code>learning_rate_multiplier</code> (it multiplies the API's base rate, 0.004). So does every provider's fine-tuning job. A setting you do not understand is a setting you leave on auto and hope.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "steps.ts: epochs and steps",
+          "interview": false,
+          "body": [
+            "Write and export stepsPerEpoch(n, batch) (how many batches one pass over n examples takes; a last, smaller batch is a step too), totalSteps(n, batch, epochs) and autoBatch(n) (the lab API's batch size when a job sets none: 8 under 200 examples, 16 from 200 on).",
+            "Under if (import.meta.main), for the runs (120 examples, 3 epochs), (200, 2), (650, 4) and (5000, 2), with the batch from autoBatch, print one line each:",
+            "N examples, E epochs: batch B, S steps an epoch, T steps, each example seen E times"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sweep.ts: a learning-rate sweep",
+          "interview": false,
+          "body": [
+            "Write and export sweep(lrs, train, val, { epochs, clip }) returning one { lr, train, val } per learning rate, in order: each a fresh baseModel() trained with the given trainLora(model, train, { epochs, lr, clip }) (rank 8). train is the mean loss of the last epoch's steps (onEpoch gives them); val is the loss on val after training, over every trained id of the set, with no step taken.",
+            "Under if (import.meta.main), sweep 0.0003, 0.001, 0.004, 0.02 and 0.1 on the first 200 training examples and the first 64 validation examples, 2 epochs, clip 0, and print one line per rate (3 decimals):",
+            "lr L: train T, val V"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "clip.ts: clipping",
+          "interview": false,
+          "body": [
+            "On the first 200 training examples, train LoRA four times, each on a fresh baseModel(), 2 epochs: lr 0.004 with clip 0 then clip 1, and lr 0.1 with clip 0 then clip 1. After each, on the first 64 validation examples, work out the validation loss and the accuracy (the given evaluate, with the adapters). Print, in that order:",
+            "lr L, clip C: val V, accuracy A%      (val with 3 decimals, accuracy with 1)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: choose-lr.ts, which rate do you ship?",
+          "interview": true,
+          "body": [
+            "Irfan asks: \"Your sweep is done. Which rate do we use, and why that one?\" Write and export chooseLr(rows) for rows { lr, train, val, test? }: return the lr of the row with the lowest val (the first on a tie), never choosing by train or by test.",
+            "Under if (import.meta.main), choose from the starter's table and print one line:",
+            "chosen: lr L"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Steps, epochs and batches: what each means and how to count them.",
+        "The learning rate: how far each step moves the numbers; what too low and too high look like in the losses.",
+        "A sweep: one run per rate, the same in every other way, read side by side.",
+        "Clipping: a limit on the gradient's length; what it rescues and what it does not.",
+        "Choosing on validation: never on the training loss, never on the test set."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/overfitting-and-early-stopping",
+          "text": "14. Overfitting and early stopping"
+        },
+        {
+          "href": "/learn/finetune-ts/catastrophic-forgetting",
+          "text": "16. Catastrophic forgetting"
+        }
+      ],
+      "metaDescription": "Learn to say what the learning rate, a step, an epoch and a batch are, count the steps of any run, sweep the learning rate and read what the losses say…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/learning-rate-and-epochs",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "catastrophic-forgetting",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Catastrophic forgetting",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 16 of 20",
+      "lead": "By the end of this chapter you can measure what fine-tuning costs a model in what it could already do, explain why a model forgets, read why LoRA forgot more than full fine-tuning on chota, and fix it with replay: mixing the old job back into training. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure what fine-tuning costs a model in what it could already do, explain why a model forgets, read why LoRA forgot more than full fine-tuning on chota, and fix it with replay: mixing the old job back into training. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>chota-base had a job before you met it. Chulha trained it on two years of customers' messages to guess the next word as an agent types a reply: the inbox's <strong>type-ahead</strong>. That is still running, on chota-base, beside the tagger.</p>\n<p>Rashmi has an idea to save money: \"We fine-tuned chota to tag. Can the same model also do the type-ahead? Then we run one model, not two.\" Irfan does not guess. He measures the type-ahead on the fine-tuned models, and it is bad. Type \"booking kiye 4 din\" into the inbox with the fully fine-tuned model behind it, and it suggests:</p>\n<pre><code>ho gaye abhi AAYEGA</code></pre>\n<p>With the LoRA model, adapters on:</p>\n<pre><code>aaj delivery DELIVERY</code></pre>\n<p>chota-base suggested <code>ho gaye abhi tak</code>. Training on a new job made the model worse at its old one. That is <strong>catastrophic forgetting</strong>, and every fine-tuned model has some: a big model fine-tuned on a narrow task can lose some of its general skill the same way, so it is worth measuring every time.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "typeahead.ts: chota's first job, as a number",
+          "interview": false,
+          "body": [
+            "Write and export typeaheadRow(text): { ids: [USER, ...encode(text), END], train: false for &lt;user&gt;, true for every id after it }, and typeaheadLoss(model, texts, adapters = {}): lossOf(forward(model, batch.ids, adapters).logits, batch).loss for batch = makeBatch of the texts' rows.",
+            "Under if (import.meta.main), print chota-base's loss on lines 256 to 511 of typeahead-val.txt (lines('typeahead-val.txt').slice(256, 512)), 4 decimals:",
+            "chota-base, type-ahead loss on 256 messages: L"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "forgetting.ts: before and after",
+          "interview": false,
+          "body": [
+            "On the first 400 training examples, train one fresh chota-base fully (train, 3 epochs, lr 0.001) and another with LoRA (trainLora, 3 epochs, lr 0.004). Print the type-ahead loss on the 256 messages of task 1 (4 decimals) and, for the trained models, line(evaluate(...)) on the whole validation set:",
+            "chota-base: type-ahead T",
+            "full: type-ahead T, accuracy A%, format F%, LEAK C/L",
+            "LoRA, adapters on: type-ahead T, accuracy A%, format F%, LEAK C/L",
+            "LoRA, adapters off: type-ahead T"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "replay.ts: mix the old job back in",
+          "interview": false,
+          "body": [
+            "Write and export trainWithReplay(model, set, { epochs, lr, replay, batch?, seed?, clip? }) returning { losses }: full fine-tuning exactly like the given train (batch 16, seed 0, clip 1 by default), except that after taking each batch's examples you add <code>replay</code> rows typeaheadRow(corpus[rng.int(corpus.length)]) with the same rng, corpus = lines('corpus.txt'), and take the step on the mixed batch.",
+            "Under if (import.meta.main), train a fresh chota-base with replay 4 on the first 400 training examples, 4 epochs, lr 0.001, and print:",
+            "replay 4, 4 epochs: type-ahead T, accuracy A%, format F%, LEAK C/L",
+            "(type-ahead on the 256 messages of task 1, 4 decimals; the scores on the whole validation set)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: why-lora-forgot.ts, what is it guessing?",
+          "interview": true,
+          "body": [
+            "Irfan asks: \"LoRA trained 4,096 numbers and full fine-tuning all 45,152, yet LoRA's type-ahead is far worse. What is it guessing instead?\" On the 256 messages of task 1, in one batch of typeahead rows, count the positions the type-ahead scores (weight 1) whose top guess (the highest score, the first on a tie) is one of the six codes (TAGS.map((t) =&gt; encode(t)[0])). Do it for chota-base, for chota trained fully (3 epochs, lr 0.001) and with LoRA (3 epochs, lr 0.004, adapters on), both on the first 400 training examples:",
+            "chota-base: top guess is a code at K of N positions",
+            "full: top guess is a code at K of N positions",
+            "LoRA: top guess is a code at K of N positions"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Catastrophic forgetting: a model trained on a new job loses part of an old one, because nothing in the new training asks it to keep it.",
+        "How to measure it: the old job's loss on held-out text, before and after.",
+        "Full fine-tuning against LoRA: both forget; here LoRA forgets more, and its base stays untouched.",
+        "Why: what each way of training can change, and the rare code tokens.",
+        "Replay: mix a few rows of the old job into every batch."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/learning-rate-and-epochs",
+          "text": "15. Learning rate and epochs"
+        },
+        {
+          "href": "/learn/finetune-ts/merging-adapters",
+          "text": "17. Merging adapters"
+        }
+      ],
+      "metaDescription": "Learn to measure what fine-tuning costs a model in what it could already do, explain why a model forgets, read why LoRA forgot more than full fine-tuning on…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/catastrophic-forgetting",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "merging-adapters",
+      "partNumber": 4,
+      "partTitle": "Inside",
+      "title": "Merging adapters",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 17 of 20",
+      "lead": "By the end of this chapter you can fold a LoRA adapter into a model's weights by hand, prove that the merged model gives the same answers to the last rounding digit, take the adapter back out, and say when to merge and when to keep adapters apart. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can fold a LoRA adapter into a model's weights by hand, prove that the merged model gives the same answers to the last rounding digit, take the adapter back out, and say when to merge and when to keep adapters apart. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Inside",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Irfan's tagger works. Now it has to run somewhere. Chulha has one small server, and it already runs <strong>chota-base</strong> for the inbox's <strong>type-ahead</strong>: as an agent types a reply, chota guesses the next words. That was chota's first job, and the agents use it all day.</p>\n<p>Chulha's ops person asks for the simple thing: \"Give me <strong>one model file</strong>. I do not want two files and extra maths at serving time.\" Irfan knows the trick that does it: <strong>merging</strong>. A LoRA adapter is two small matrices beside a weight; merging adds their product into the weight itself, once, and throws the adapter away. Same answers, one file, a little faster.</p>\n<p>Rashmi asks the question that matters: \"And the type-ahead? Does it still work?\" So far you have trained adapters and used them with the adapter on. You have never looked at what merging does to the model underneath. This chapter does it by hand and measures both jobs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "merge-by-hand.ts: fold the adapters in",
+          "interview": false,
+          "body": [
+            "Export mergeByHand(model, adapters): a new model with every weight copied, and each weight named in adapters changed to W + scale × (A·B). Do not change the model or the adapters you were given, and do not call chota's merge or cloneModel.",
+            "Under if (import.meta.main), merge readyAdapters() (ready.ts, given) into baseModel() and print one line per adapter, in the adapters' order:",
+            "NAME: largest change X     (the largest |merged - base| of that weight, four decimals)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "same-answers.ts: the same answers, three ways",
+          "interview": false,
+          "body": [
+            "Merge readyAdapters() into baseModel() with mergeByHand. On the test messages print three lines:",
+            "same replies: N/186       (chota-base with the adapters against the merged model: C.generateMany with 16 tokens)",
+            "largest logit difference: X   (the first 20 messages, C.forward on C.promptIds(m), the largest |a - b|, toExponential(2))",
+            "same as the API's model: N/186   (ask 'ft:chota-base:chulha:tags-v1:c0ffee01' each message with system PROMPT, and compare with the merged model's reply)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "unmerge.ts: take the adapters back out",
+          "interview": false,
+          "body": [
+            "Export unmerge(merged, adapters): a new model where each weight with an adapter becomes W - scale × (A·B), the others copied.",
+            "Under if (import.meta.main), merge readyAdapters() into baseModel(), unmerge it, and print:",
+            "largest difference from chota-base: X     (over every weight, toExponential(2))",
+            "type-ahead: base B, merged M, unmerged U   (typeaheadLoss from ready.ts, four decimals)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: two-tasks.ts, merge it or keep it apart?",
+          "interview": true,
+          "body": [
+            "Rashmi: \"One small server runs the type-ahead on chota-base. Can the tagger run there too?\" Print five lines:",
+            "type-ahead, chota-base: B",
+            "type-ahead, merged tagger: M",
+            "type-ahead, adapters off: O       (the same chota-base after the tagger ran on it with the adapters)",
+            "tagger, adapters on: accuracy A%, LEAK C/L   (C.generateMany with 4 tokens on examples('test'))",
+            "files: chota-base X bytes, adapters Y bytes   (the lengths of C.saveModel and C.saveAdapters)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What merging is: W + scale × (A·B), and why it gives the same answers.",
+        "How close \"the same\" is: logits that differ by about 1e-14, which is rounding.",
+        "What a fine-tuned model on an API is: a base model plus an adapter.",
+        "Unmerging: subtracting it back, and what rounding leaves behind.",
+        "Merge or keep apart: one base for many jobs, or one file for one job."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/catastrophic-forgetting",
+          "text": "16. Catastrophic forgetting"
+        },
+        {
+          "href": "/learn/finetune-ts/evaluating-before-and-after",
+          "text": "18. Evaluating before and after"
+        }
+      ],
+      "metaDescription": "Learn to fold a LoRA adapter into a model's weights by hand, prove that the merged model gives the same answers to the last rounding digit, take the adapter…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/merging-adapters",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "evaluating-before-and-after",
+      "partNumber": 5,
+      "partTitle": "Proof",
+      "title": "Evaluating before and after",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 18 of 20",
+      "lead": "By the end of this chapter you can turn a model's replies into a confusion matrix, read recall and precision for each tag from it, score free-text replies with a model as a judge (and know where a judge goes wrong), and compare a prompted and a fine-tuned system honestly on the same held-out messages. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a model's replies into a confusion matrix, read recall and precision for each tag from it, score free-text replies with a model as a judge (and know where a judge goes wrong), and compare a prompted and a fine-tuned system honestly on the same held-out messages. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Proof",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Rashmi has one number from every chapter so far, and she likes the fine-tuned one: \"95% against 91%. The fine-tuned model is better. Done?\"</p>\n<p>Mangala does not answer with a number. She takes the desk's printout of the replies and starts making piles: the real leaks here, and next to each one, what the model called it. \"I do not care about 95. I care that a hissing cylinder went to the <strong>refill</strong> queue.\"</p>\n<p>Accuracy averages six codes into one number, and the six are not equally common or equally costly. You already counted LEAK caught on its own in chapter 1. This chapter makes that idea complete: <strong>every</strong> tag, both kinds of mistake, and a way to score replies that are not exact codes at all. Then you put four systems side by side, once, on the test set.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "confusion.ts: a confusion matrix",
+          "interview": false,
+          "body": [
+            "Export COLUMNS (the six TAGS, then 'not a code') and confusionMatrix(expected, got): a row for each of the six TAGS, a column for each of COLUMNS, every cell starting at 0, and each message adding 1 to row expected[i], column got[i] (or 'not a code' when the reply is not exactly one of the six codes).",
+            "Under if (import.meta.main), get the fine-tuned model's replies on examples('test') with repliesOf (replies.ts, given) and print one line per tag, in TAGS order, with the cells above 0 in COLUMNS order:",
+            "LEAK: REFILL 6, DELIVERY 2, LEAK 16      (the validation set's line; yours is the test set's)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "per-tag.ts: recall and precision for each tag",
+          "interview": false,
+          "body": [
+            "Export perTag(m): for each of the six TAGS, { precision, recall, support }: support is the row added up ('not a code' too); recall is m[tag][tag] / support; precision is m[tag][tag] divided by the column (every row's count for that tag). Shares 0 to 1, and 0 when the divisor is 0.",
+            "Under if (import.meta.main), the fine-tuned model on examples('test'), one line per tag in TAGS order:",
+            "TAG: recall R%, precision P%, N messages      (one decimal)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "judge.ts: a judge for replies that are not exact",
+          "interview": false,
+          "body": [
+            "Export judge(message, output, expected): one request to 'lab-chat' with a system message asking it to judge (or grade) a tagger's output and reply in JSON, and a user message of three lines, MESSAGE: ..., OUTPUT: ..., EXPECTED: ...; return the reply parsed, { verdict, reason }.",
+            "Under if (import.meta.main), tag examples('test') with 'lab-chat' and the system message PROMPT.replace(' Reply with the code only.', ''), judge every reply against tagOf(e), and print:",
+            "exact: X%",
+            "judged: Y%"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: before-after.ts, is 95.2% better than 90.9%?",
+          "interview": true,
+          "body": [
+            "Score four systems on examples('test'), in this order, with repliesOf: zero-shot ('lab-chat', plain), best prompt ('lab-chat', bestPrompt), chota-base ('chota-base', plain), fine-tuned ('ft:chota-base:chulha:tags-v1:c0ffee01', plain). Print a line each:",
+            "NAME: accuracy A%, format F%, LEAK recall L%, worst recall W% (TAG)     (worst: the lowest of the six recalls, the first in TAGS order on a tie)",
+            "then, message by message:",
+            "fine-tuned against best prompt: both right N, only fine-tuned F, only best prompt P, both wrong B"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A confusion matrix: a row for what the message was, a column for what the model said.",
+        "Recall and precision per tag: missed ones, and false alarms.",
+        "A judge: a model that scores replies exact match cannot, and how to check the judge.",
+        "Before and after: four systems on the same messages, and where two of them really differ."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/merging-adapters",
+          "text": "17. Merging adapters"
+        },
+        {
+          "href": "/learn/finetune-ts/capstone",
+          "text": "19. Capstone: a tagger Mangala trusts"
+        }
+      ],
+      "metaDescription": "Learn to turn a model's replies into a confusion matrix, read recall and precision for each tag from it, score free-text replies with a model as a judge (and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/evaluating-before-and-after",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 5,
+      "partTitle": "Proof",
+      "title": "Capstone: a tagger Mangala trusts",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 19 of 20",
+      "lead": "By the end of this chapter you have trained Chulha's tagger from the given splits with everything this lab built (LoRA, oversampling, replay, early stopping that keeps the best epoch), saved the adapters with the story of how they were chosen, and proved on the held-out test set, once, that they clear Mangala's bar. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have trained Chulha's tagger from the given splits with everything this lab built (LoRA, oversampling, replay, early stopping that keeps the best epoch), saved the adapters with the story of how they were chosen, and proved on the held-out test set, once, that they clear Mangala's bar. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Proof",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Irfan's ready model has been tagging Chulha's messages in a trial. It is accurate and cheap, and it missed <strong>4 of the 18 test leaks</strong>. Chapter 18 showed the best prompt catching every one of them. Chapter 17 showed the other cost: merged, the tagger wrecks the inbox's type-ahead.</p>\n<p>Mangala writes down what she will accept before she sees any result:</p>\n<table><thead><tr><th>Mangala's bar</th><th>Why</th></tr></thead><tbody><tr><td>accuracy <strong>above 90.9%</strong></td><td>better than the best prompt, or why fine-tune at all</td></tr><tr><td><strong>every leak</strong> caught (18/18)</td><td>a missed leak is a kitchen full of gas</td></tr><tr><td>format <strong>at least 98%</strong></td><td>the router compares exact codes</td></tr><tr><td>type-ahead loss <strong>at most 1.30</strong></td><td>chota-base is 1.1614: its first job must survive</td></tr></tbody></table>\n<p>Rashmi adds one line: \"And I want to know how you got it, so we can do it again next quarter.\" Every piece you need was built in an earlier chapter. This one puts them in order and proves the result.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "oversample.ts: more leaks to learn from",
+          "interview": false,
+          "body": [
+            "Export oversample(set, times): a new list with each example of set, in order, repeated times[its tag] times (1 when the tag is not named, 0 leaves it out), its copies right after it.",
+            "Under if (import.meta.main), print for examples('train') and oversample(train, { LEAK: 2 }) one line per tag in TAGS order, then the total:",
+            "LEAK 94 -&gt; 188",
+            "total 1000 -&gt; N"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tagger.ts: train the tagger, keep the best, save it",
+          "interview": false,
+          "body": [
+            "Export trainTagger(o) with o { train, val, epochs, patience, seed, times, replay, lr }, using the given pieces in lora.ts in this order: rows = oversample(o.train, o.times); run = startLora(o.seed); for each epoch from 1, train = trainEpoch(run, rows, o.replay, o.lr), val = valLoss(run, o.val), record { epoch, train, val }; a val lower than the best so far makes this the best epoch and snapshots copyAdapters(run.adapters); otherwise stop once o.patience epochs have passed since the best. Return { best, bestEpoch, epochs }.",
+            "Under if (import.meta.main), run Irfan's recipe on train and val (epochs 6, patience 2, seed 0, times { LEAK: 2 }, replay 8, lr 0.004), print each epoch and the best, and save C.saveAdapters(best, { base: 'chota-base', rank: 8, alpha: 16, bestEpoch, epochs }) to tagger-adapters.json. Run it once in the terminal (about half a minute): the check reads the file, and also runs trainTagger on small sets of its own."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "report.ts: Mangala's bar",
+          "interview": false,
+          "body": [
+            "Load tagger-adapters.json (C.loadAdapters) and measure it on chota-base with the given evaluate and typeaheadLoss (lora.ts) on examples('test'), once. Print:",
+            "accuracy A%, format F%, LEAK C/L, type-ahead T      (one decimal, and four for T)",
+            "Mangala's bar: met      (or: Mangala's bar: not met (accuracy, LEAK, format, type-ahead), only those that failed, in that order)",
+            "The bar: accuracy above 90.9% (the best prompt), every leak caught, format at least 98%, type-ahead at most 1.30. The check measures your saved adapters against it too."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A recipe from parts: which piece fixes which number, measured one piece at a time.",
+        "Early stopping that keeps the best: a snapshot, not the last weights.",
+        "Adapters with their story: the file says how it was chosen.",
+        "One honest test: the test set touched once, on adapters already chosen."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/evaluating-before-and-after",
+          "text": "18. Evaluating before and after"
+        },
+        {
+          "href": "/learn/finetune-ts/interview-round",
+          "text": "20. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have trained Chulha's tagger from the given splits with everything this lab built (LoRA, oversampling, replay, early stopping…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/capstone",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 5,
+      "partTitle": "Proof",
+      "title": "Interview round",
+      "eyebrow": "Fine-tuning basics (TypeScript) · Chapter 20 of 20",
+      "lead": "By the end of this chapter you have answered five timed questions a fine-tuning interviewer asks, each the way this lab taught you: say the answer in a sentence, then prove it with a small measurement. A split that leaks, a training file that passes and is still wrong, how many numbers LoRA trains, where to stop on a loss curve, and when to fine-tune and when to retrieve. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions a fine-tuning interviewer asks, each the way this lab taught you: say the answer in a sentence, then prove it with a small measurement. A split that leaks, a training file that passes and is still wrong, how many numbers LoRA trains, where to stop on a loss curve, and when to fine-tune and when to retrieve. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Proof",
+        "5 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The tagger is live. Mangala's leak queue gets every leak, Rashmi pays a few rupees a month to run it, and the type-ahead still finishes the agents' sentences. Chulha is hiring a second ML engineer, and <strong>Irfan</strong> runs the interview the way he ran this project: \"I do not want definitions. Anyone can say 'overfitting'. Tell me why something is true, then show me a run that proves it, in ten minutes.\"</p>\n<p>Each question takes one idea from the lab, with no hand-holding: the file has the question, and the check measures your proof. The ideas are below as a refresher, and as what an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: leaky-split.ts, a split that leaks",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export leaks(train, test): { customers, texts }, the test rows whose phone is also in train, and the test rows whose key(message) (given) is also a train message's key.",
+            "Under if (import.meta.main), take the rows of export.csv whose key is not empty, as { phone, message }, and for randomSplit(rows) then customerSplit(rows) (both given) print:",
+            "random split: C of N test rows share a customer with train, T share the words",
+            "split by customer: C of N test rows share a customer with train, T share the words"
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: bad-line.ts, lines that pass",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export lint(jsonl): a list of problems the API's validation does not catch, line by line (line numbers count every line, blank ones too):",
+            "line N: the reply \"Delivery\" is not one of the six codes      (the reply, the last message, is not exactly one of TAGS)",
+            "line N: the same message as line M with another reply        (M: the first line with that user message)",
+            "For one line, the reply problem first. Under if (import.meta.main), print each problem of lint(INTERN) (given), then train.jsonl: N problems."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: lora-count.ts, count LoRA's numbers",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export loraCount(shapes, rank): for weights given as [rows, cols], the numbers their adapters hold (A is rows × rank, B is rank × cols), added up.",
+            "Under if (import.meta.main), print:",
+            "chota, rank 8, wq wk wv wo of 2 layers: N of 45152 (P%)",
+            "7B model, rank 16, wq wv of 32 layers: N of 6738415616 (P%)       (64 weights of 4096 × 4096; P with two decimals)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: read-curve.ts, read a loss curve",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export stopAt(val, patience): { best, stop }, epochs numbered from 1: best is the epoch with the lowest loss so far (a tie is not lower), stop the first epoch at which patience epochs have passed since the best, or the last epoch.",
+            "Under if (import.meta.main), for patience 1, 2, 3 and 5 on CURVE (given), print:",
+            "patience P: best epoch B (val V), stops after epoch S      (V with four decimals)"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: rag-or-tune.ts, fine-tune or retrieve?",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export retrieve(question, month): the agency the question names (its name without \" Gas\", a whole word, any case) and its price that month from prices.json, as Laxmi Gas: ₹905 per 14.2 kg refill (November 2026) ('2026-10' is October 2026); '' when no agency is named.",
+            "Under if (import.meta.main), ask 'laxmi gas ka rate kitna hai' three times and print:",
+            "fine-tuned: REPLY             (the ready model, the question alone)",
+            "lab-chat, no context: REPLY   (the question alone)",
+            "lab-chat, retrieved: REPLY    (retrieve(question, '2026-11') as the system message)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to answer a fine-tuning question: the claim in one sentence, then the smallest run that proves it.",
+        "Five ideas again, at interview depth: leaks between splits (chapters 4 and 5), what validation does not catch (6), LoRA's size (12 and 13), early stopping (14), and fine-tuning against retrieval (2)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/finetune-ts/capstone",
+          "text": "19. Capstone: a tagger Mangala trusts"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions a fine-tuning interviewer asks, each the way this lab taught you: say the answer in a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/finetune-ts/interview-round",
+      "index": 19,
+      "number": 20
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:39.377Z"
+}

@@ -1,0 +1,1648 @@
+{
+  "title": "The Vercel AI SDK",
+  "description": "Ship a real AI feature with the Vercel AI SDK: streaming, tools, structured output, a React chat with useChat, generative UI, approval, middleware and fallbacks.",
+  "story": "HariBhari, a Bengaluru plant shop, wants Mali, a plant helper on its website. You build it end to end, from the first call to a chat that streams cards, asks before it adds to the cart and stays within budget.",
+  "summary": "21 chapters and 73 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Ship a real AI feature with the Vercel AI SDK: streaming, tools, structured output, a React chat with useChat, generative UI, approval, middleware and fallbacks. 21 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Stream text and objects, call tools over many steps and get typed output",
+    "Build a streaming React chat with useChat, tool cards, attachments and approval",
+    "Add middleware, guardrails, fallbacks, cost tracking and tests with mock models"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The SDK on the server",
+      "chapters": [
+        "meet-mali",
+        "streaming-text",
+        "tools",
+        "multi-step-tool-calls",
+        "structured-output",
+        "streaming-objects"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "The chat UI",
+      "chapters": [
+        "the-chat-route",
+        "use-chat",
+        "tools-in-the-chat",
+        "generative-ui",
+        "asking-before-acting",
+        "attachments",
+        "data-parts-and-metadata",
+        "saving-chats"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Ready for customers",
+      "chapters": [
+        "middleware",
+        "guardrails",
+        "providers-and-fallbacks",
+        "errors-retries-and-abort",
+        "usage-and-cost",
+        "testing-with-mock-models",
+        "capstone"
+      ]
+    }
+  ],
+  "id": "vercel-ai-ts",
+  "source": "https://labs.chaicode.com/learn/vercel-ai-ts",
+  "chapterCount": 21,
+  "taskCount": 73,
+  "chapters": [
+    {
+      "slug": "meet-mali",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Meet Mali, your first AI SDK call",
+      "eyebrow": "The Vercel AI SDK · Chapter 1 of 21",
+      "lead": "By the end of this chapter you can call a model from TypeScript with the Vercel AI SDK: make a provider, ask a question with generateText, give the model its instructions, keep a conversation it can follow, and say what every call costs. You will make your first call, give Mali who it is, hold a two-turn conversation, and measure a three-turn one in tokens and rupees. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can call a model from TypeScript with the Vercel AI SDK: make a provider, ask a question with generateText, give the model its instructions, keep a conversation it can follow, and say what every call costs. You will make your first call, give Mali who it is, hold a two-turn conversation, and measure a three-turn one in tokens and rupees. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><strong>HariBhari</strong>, in Bengaluru, delivers plants and pots across the city: a money plant for a desk, an areca palm for a cafe, twenty peace lilies for an office's Diwali gifts. Its customers ask the same things all day, on the website and on WhatsApp. Is the snake plant in stock? Do you deliver to Whitefield? Where is my order? My pot arrived cracked, what now? <strong>Deepa</strong>, who leads customer care, has three people answering six hundred messages a day, and Diwali week has just begun.</p>\n<p><strong>Ananya</strong>, HariBhari's founder, wants a helper on the website that answers in seconds: <strong>Mali</strong>, the plant helper. A chat box that streams its answers, looks up real stock and real orders, shows plants as cards a customer can tap, reads a photo of a sick plant, and never makes up a discount. That is a real AI feature, and you will build all of it in this lab.</p>\n<p>You could build it with <code>fetch</code> and a provider's REST API. Then you would write the request format, parse the replies, glue streamed pieces together, run the tool calls, validate JSON, and do it all again when HariBhari moves to another provider. <strong>Farhan</strong>, HariBhari's staff engineer and your mentor here, has done that once. This time he picked the <strong>Vercel AI SDK</strong>, the most used AI library in the JavaScript world: one API for every model, on the server and in React.</p>",
+      "lesson": "<h3>The AI SDK in three parts</h3><p>The AI SDK is a few npm packages that work together:</p>\n<table><thead><tr><th>Package</th><th>What it gives you</th><th>In this lab</th></tr></thead><tbody><tr><td><code>ai</code></td><td>the <strong>core</strong>: <code>generateText</code>, <code>streamText</code>, tools, structured output, middleware, and the server side of a chat</td><td>every chapter</td></tr><tr><td><code>@ai-sdk/openai-compatible</code>, <code>@ai-sdk/openai</code>, ...</td><td><strong>providers</strong>: one per model company, each turning the SDK's calls into that company's API</td><td>chapter 1, and chapter 17 for switching</td></tr><tr><td><code>@ai-sdk/react</code></td><td>the <strong>UI hooks</strong>: <code>useChat</code> for a streaming chat in React</td><td>chapters 8 to 14</td></tr></tbody></table>\n<p>The idea that holds it together: your code talks to the SDK, never to a company's API. A provider does the translation. Switch providers and your code stays the same. This lab uses version 7 of <code>ai</code>, the current one; if you read older examples online, some names differ (chapter 1's <code>instructions</code> was called <code>system</code>, and chapter 2's <code>stream</code> was <code>fullStream</code>).</p>\n<h3>The lab model</h3><p>Every call in this lab is answered by <code>lab-chat</code>, the lab's own model, on <code>http://127.0.0.1:11500/v1</code>, with the same API as OpenAI's. It is a predictable stand-in, not a neural network: it reads what it is sent and answers the same way every time, which is what lets a Check measure your code. It behaves the way real models do in the ways this lab teaches: it forgets between calls, it guesses when it has no tool to look something up, it picks tools from their descriptions. Where a real model would differ, the chapter says so.</p>\n<p>(The terminal has <code>OPENAI_BASE_URL</code> and <code>OPENAI_API_KEY</code> set for the lab model. On a machine with internet, point them at a real provider with your own key, and the same code talks to a real model. <code>lab models</code> lists the lab's models and their prices.)</p>\n<h3>A provider</h3><p>A provider is a function that turns a model's name into a <strong>model object</strong> the SDK can call. The lab model speaks OpenAI's API, so the OpenAI-compatible provider fits:</p>\n<pre><code>import { createOpenAICompatible } from '@ai-sdk/openai-compatible';\n\nconst lab = createOpenAICompatible({\n  name: 'lab',\n  baseURL: process.env.OPENAI_BASE_URL!,\n  apiKey: process.env.OPENAI_API_KEY,\n});\nconst model = lab('lab-chat');</code></pre>\n<p>Making the provider sends nothing. It remembers the address and the key, so that <code>lab('lab-chat')</code> can give a model object that knows where to go. The same package talks to LM Studio, Ollama and many hosted models; the <code>@ai-sdk/openai</code> package talks to OpenAI itself, <code>@ai-sdk/anthropic</code> to Claude, <code>@ai-sdk/google</code> to Gemini. Each gives a model object of the same shape.</p>\n<h3>generateText</h3><p><code>generateText</code> asks a model once and waits for the whole answer:</p>\n<pre><code>import { generateText } from 'ai';\n\nconst result = await generateText({\n  model: lab('lab-chat'),\n  prompt: 'Why are the leaves of my plant turning yellow?',\n});\nconsole.log(result.text);\nconsole.log(result.finishReason);\nconsole.log(result.usage);</code></pre>\n<pre><code>Yellow lower leaves usually mean too much water. Let the top of the soil dry out before you water again, and check that the pot drains.\nstop\n{\n  inputTokens: 16,\n  inputTokenDetails: { noCacheTokens: 16, cacheReadTokens: 0, cacheWriteTokens: undefined },\n  outputTokens: 29,\n  outputTokenDetails: { textTokens: 29, reasoningTokens: 0 },\n  totalTokens: 45,\n  raw: { prompt_tokens: 16, completion_tokens: 29, total_tokens: 45, ... }\n}</code></pre>\n<p>(The usage is trimmed: <code>raw</code> is the provider's own numbers.) Three things came back:</p>\n<ul><li><strong><code>text</code></strong>: the answer.</li><li><strong><code>finishReason</code></strong>: why the model stopped. <code>stop</code> means it finished its answer. <code>length</code> would mean it ran out of room, <code>tool-calls</code> that it wants a tool run (chapter 3), <code>error</code> that something failed.</li><li><strong><code>usage</code></strong>: the tokens. A <strong>token</strong> is a piece of a word, about four characters of English; models read and write in tokens, and providers charge by them. <code>inputTokens</code> is what you sent, <code>outputTokens</code> what it wrote.</li></ul>\n<p>The result has more (every step, the request and the response), and later chapters use it.</p>\n<h3>Instructions: who Mali is</h3><p>Ask the same model a HariBhari question, and it has no idea what HariBhari is:</p>\n<pre><code>await generateText({ model: lab('lab-chat'), prompt: 'My pot arrived cracked. What do I do?' });</code></pre>\n<pre><code>I'm not sure which shop you mean, so I can't tell you about its deliveries, prices or orders. Which store are you asking about?</code></pre>\n<p>A model knows only what it was trained on and what you send it. HariBhari's rules are in neither. <strong>Instructions</strong> are the text that tells the model who it is, what it knows and how to behave, sent before the customer's words on every call. HariBhari's are in <code>/workspace/shared/mali.ts</code> as <code>MALI_INSTRUCTIONS</code>: Mali's job, five facts (delivery hours, fees, damaged plants, payment, coupons) and two rules. With them:</p>\n<pre><code>await generateText({\n  model: lab('lab-chat'),\n  instructions: MALI_INSTRUCTIONS,\n  prompt: 'My pot arrived cracked. What do I do?',\n});</code></pre>\n<pre><code>If a plant or pot arrives damaged, send a photo within 48 hours and we replace it for free.</code></pre>\n<p>Step through what happened on that call:</p>\n<p>On the wire, the SDK sent OpenAI's format: the instructions became a <strong>system message</strong> and the prompt a <strong>user message</strong> (<code>lab requests</code> shows every request the lab model received; this one is trimmed):</p>\n<pre><code>{\n  \"model\": \"lab-chat\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"You are Mali, the plant helper on HariBhari's website. ...\" },\n    { \"role\": \"user\", \"content\": \"My pot arrived cracked. What do I do?\" }\n  ]\n}</code></pre>\n<p>That call used <strong>248 input tokens</strong>, against 16 for the yellow-leaves question: the instructions travel with every call. Keep them on their own, in <code>instructions</code>, and never glue them onto the customer's text: the model treats a system message as the app's voice and a user message as the customer's, and a customer's words should never pass for the app's.</p>\n<h3>The model remembers nothing</h3><p>A customer asks two things, one after the other:</p>\n<pre><code>await generateText({ model: lab('lab-chat'), instructions: MALI_INSTRUCTIONS, prompt: 'Can I pay by UPI?' });\nawait generateText({ model: lab('lab-chat'), instructions: MALI_INSTRUCTIONS, prompt: 'And by cash?' });</code></pre>\n<pre><code>You can pay by UPI, card, or cash on delivery for orders up to ₹2,000.\nCould you tell me a little more? What would you like to know about cash?</code></pre>\n<p>The second call knows nothing of the first. A model has <strong>no memory between calls</strong>: each request is all it sees. A conversation is something your code keeps and sends again each time, as <strong>messages</strong>, each with a role:</p>\n<table><thead><tr><th>Role</th><th>Who says it</th><th>Where it comes from</th></tr></thead><tbody><tr><td><code>system</code></td><td>the app</td><td><code>instructions</code></td></tr><tr><td><code>user</code></td><td>the customer</td><td>what they typed</td></tr><tr><td><code>assistant</code></td><td>the model</td><td>its earlier replies</td></tr><tr><td><code>tool</code></td><td>your code</td><td>a tool's result (chapter 3)</td></tr></tbody></table>\n<p><code>messages</code> replaces <code>prompt</code> when there is more than one:</p>\n<pre><code>const history: ModelMessage[] = [{ role: 'user', content: 'Can I pay by UPI?' }];\nlet result = await generateText({ model: lab('lab-chat'), instructions: MALI_INSTRUCTIONS, messages: history });\nhistory.push(...result.responseMessages);\nhistory.push({ role: 'user', content: 'And by cash?' });\nresult = await generateText({ model: lab('lab-chat'), instructions: MALI_INSTRUCTIONS, messages: history });\nconsole.log(result.text);</code></pre>\n<pre><code>You can pay by UPI, card, or cash on delivery for orders up to ₹2,000.</code></pre>\n<p><code>result.responseMessages</code> is the model's reply as messages, ready to add to the history:</p>\n<pre><code>[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You can pay by UPI, card, or cash on delivery for orders up to ₹2,000.\"}]}]</code></pre>\n<p>Its content is a list of <strong>parts</strong> (here one text part), because a reply can hold text, tool calls and files together. You will meet parts again in the chat UI.</p>\n<h3>Tokens and rupees</h3><p><strong>Vikram</strong>, who looks after HariBhari's costs, asks the question every AI feature gets: what does a chat cost? Providers price input and output tokens separately, per million. <code>lab models</code> shows the lab's prices: <code>lab-chat</code> is <strong>₹200 a million input tokens and ₹800 a million output tokens</strong> (made up, in proportion to real ones). The cracked-pot answer cost 248 x ₹200 + 22 x ₹800, over a million: ₹0.0672.</p>\n<p>Small. But the follow-up with its history sent <strong>277 input tokens</strong> for a three-word question, because the instructions, the first question and the first answer went again. Every turn sends the whole conversation so far, so a long chat costs more per turn the longer it gets. The interview task measures it.</p>\n<h3>Your turn</h3><p>Make your first call in task 1. Give Mali its instructions in task 2. Keep a conversation the model can follow in task 3. In the interview question, measure what three turns cost, and explain to Vikram why the shortest message costs the most.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first-call.ts: your first AI SDK call",
+          "interview": false,
+          "body": [
+            "Make a provider for the lab model with createOpenAICompatible (from @ai-sdk/openai-compatible): name 'lab', baseURL process.env.OPENAI_BASE_URL, apiKey process.env.OPENAI_API_KEY. Call generateText (from 'ai') with the model lab('lab-chat') and the prompt, exactly: Which plants are easy to look after?",
+            "Print the answer (result.text), then finish: and result.finishReason, then the tokens from result.usage, as:",
+            "tokens: IN in, OUT out"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "mali.ts: who Mali is",
+          "interview": false,
+          "body": [
+            "Export an async function askMali(question) from mali.ts. It calls generateText with the model lab('lab-chat') and the instructions MALI_INSTRUCTIONS (both from ../../shared/mali.ts), with the question as the prompt, and returns result.text.",
+            "Under if (import.meta.main), ask exactly What time do you deliver on Sundays? and print the answer. The Check calls askMali with a question of its own and reads the request: one system message that is MALI_INSTRUCTIONS exactly, and the question as the only user message."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "history.ts: a conversation the model can follow",
+          "interview": false,
+          "body": [
+            "Export an async function chat(history, text) from history.ts. Add { role: 'user', content: text } to a new array of the history, call generateText with lab('lab-chat'), instructions MALI_INSTRUCTIONS and messages (that array), and return { answer: result.text, history: the messages you sent followed by result.responseMessages }.",
+            "The Check asks How do I pay?, then a follow-up with the history it got back, and wants the second request to carry the user message, the model's reply and the follow-up, in that order, and an answer that reads the follow-up with the first question."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: turn-costs.ts, what does a turn cost?",
+          "interview": true,
+          "body": [
+            "Have a three-turn conversation with Mali (lab('lab-chat'), MALI_INSTRUCTIONS), keeping the history: Hi, who are you? then What time do you deliver on weekdays? then And on Sundays?",
+            "After each turn print turn N: IN in, OUT out, from that turn's result.usage. Then print the totals and the cost, with lab-chat at ₹200 a million input tokens and ₹800 a million output tokens, rupees with 4 decimals:",
+            "total: IN in, OUT out, ₹COST",
+            "Vikram will ask: the third message is the shortest, so why does turn 3 cost the most input tokens?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The AI SDK's three parts: the core (ai), providers, and the UI hooks.",
+        "A provider for the lab's model, and what it does with your call.",
+        "generateText and its result: the text, why the model stopped, the tokens.",
+        "Instructions: how Mali learns who it is and what HariBhari's rules are.",
+        "Messages: why the model forgets everything, and how a conversation is kept.",
+        "Tokens and cost: what each call costs, and why a conversation grows dearer."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/streaming-text",
+          "text": "2. Streaming text"
+        }
+      ],
+      "metaDescription": "Learn to call a model from TypeScript with the Vercel AI SDK: make a provider, ask a question with generateText, give the model its instructions, keep a…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/meet-mali",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "streaming-text",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Streaming text",
+      "eyebrow": "The Vercel AI SDK · Chapter 2 of 21",
+      "lead": "By the end of this chapter you can stream a model's answer with streamText: print it piece by piece as it is written, read every part of the stream (where a step starts, the text, why it finished, the tokens), run code when the answer ends with onEnd, and measure how long a customer waits for the first word. You will stream a long answer, count a stream's parts, write Vikram's cost line from a callback, and time the first word against the whole answer. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stream a model's answer with streamText: print it piece by piece as it is written, read every part of the stream (where a step starts, the text, why it finished, the tokens), run code when the answer ends with onEnd, and measure how long a customer waits for the first word. You will stream a long answer, count a stream's parts, write Vikram's cost line from a callback, and time the first word against the whole answer. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Ananya tried chapter 1's Mali on a long question, \"Tell me everything about caring for a Peace Lily\". She typed it, pressed Enter, and stared at an empty box. Three seconds later the whole answer landed at once, all 243 tokens of it. \"Is it broken?\" she asked. It was not broken. It was waiting.</p>\n<p><code>generateText</code> waits for the model to finish the whole answer before it gives you anything. A model writes one token at a time, and a long answer takes seconds. Every chat product you have used shows the words as they are written instead, so the customer starts reading at once. Mali needs the same, and <code>generateText</code> cannot give it: by the time it returns, the writing is over.</p>",
+      "lesson": "<h3>How a model writes</h3><p>A model does not think up the whole answer and then send it. It writes <strong>one token at a time</strong>: it reads everything so far, picks the next token, adds it, and goes again. A 243-token answer is 243 of those turns. At the lab model's pace (about one token every 15 ms, close to a real hosted model) that is a few seconds.</p>\n<p>Model APIs can send each token the moment it is written. That is <strong>streaming</strong>: the reply comes as a series of small messages (server-sent events) over one open HTTP response, instead of one JSON body at the end. The AI SDK reads those events for you and hands you the pieces.</p>\n<h3>streamText</h3><p><code>streamText</code> takes the same options as <code>generateText</code>:</p>\n<pre><code>import { streamText } from 'ai';\n\nconst result = streamText({\n  model: lab('lab-chat'),\n  instructions: MALI_INSTRUCTIONS,\n  prompt: 'Tell me everything about caring for a Peace Lily',\n});\n\nfor await (const piece of result.textStream) {\n  process.stdout.write(piece);\n}</code></pre>\n<pre><code>Here is everything about caring for a Peace Lily. Light: it likes low light. Keep it out of harsh afternoon sun, which scorches the leaves. Water: water it twice a week. ...</code></pre>\n<p>(Trimmed: the whole answer is nine short paragraphs of care.) Two things are different from <code>generateText</code>:</p>\n<ul><li><strong>No <code>await</code> on the call.</strong> <code>streamText</code> returns a result at once and starts the request in the background. You read the answer from the result as it arrives.</li><li><strong><code>result.textStream</code></strong> is the answer's text in pieces. <code>for await</code> waits for each piece and runs the loop body as soon as it comes. Here a piece is a token: <code>\"Here\"</code>, <code>\" is\"</code>, <code>\" everything\"</code>.</li></ul>\n<p><code>process.stdout.write</code> prints without a new line, so the pieces join up into sentences on the screen. With <code>console.log(piece)</code> every token would land on its own line.</p>\n<h3>What the customer feels</h3><p>Farhan timed the same long question both ways in the lab:</p>\n<pre><code>generateText: whole answer after 3055 ms\nstreamText: first piece after 33 ms, whole answer after 4935 ms, 243 pieces</code></pre>\n<p>With <code>generateText</code> the customer sees nothing for three seconds. With <code>streamText</code> the first word is on the screen in <strong>33 ms</strong>, and they read along while the rest is written. (The lab model writes a stream at a steady pace, which makes its whole streamed answer a little slower than its non-streamed one; with a real model the totals are about the same.) The number that decides how fast a chat feels is the <strong>time to first token</strong>: how long until something appears. The interview task measures it.</p>\n<h3>After the stream: the result's promises</h3><p>The result also has promises that settle once the stream is over: <code>result.text</code> (the whole text), <code>result.finishReason</code>, <code>result.usage</code>, and more. Await them after reading the stream:</p>\n<pre><code>for await (const piece of result.textStream) process.stdout.write(piece);\nconsole.log();\nconst usage = await result.usage;\nconsole.log(`tokens: ${usage.inputTokens} in, ${usage.outputTokens} out`);</code></pre>\n<pre><code>... Pets: keep it away from cats and dogs, who should not chew it.\ntokens: 247 in, 243 out</code></pre>\n<p>Awaiting <code>result.text</code> alone also reads the whole stream, but then you print everything at the end, and you are back to the empty box.</p>\n<h3>Every part: result.stream</h3><p><code>textStream</code> keeps only the text. A stream carries more than text: where a step starts, the text in pieces, where it ends, why the model stopped and the tokens. <code>result.stream</code> gives you every <strong>part</strong>, each with a <code>type</code>:</p>\n<pre><code>const result = streamText({\n  model: lab('lab-chat'),\n  instructions: MALI_INSTRUCTIONS,\n  prompt: 'What happens if my plant arrives broken?',\n});\nfor await (const part of result.stream) {\n  if (part.type === 'text-delta') console.log(part.type, JSON.stringify(part.text));\n  else if (part.type === 'finish') console.log(part.type, part.finishReason, part.totalUsage.inputTokens, part.totalUsage.outputTokens);\n  else console.log(part.type);\n}</code></pre>\n<pre><code>start\nstart-step\ntext-start\ntext-delta \"If\"\ntext-delta \" a\"\ntext-delta \" plant\"\n...\ntext-delta \".\"\ntext-end\nfinish-step\nfinish stop 246 22</code></pre>\n<p>(Trimmed: 22 <code>text-delta</code> parts in all.) The parts, in order:</p>\n<table><thead><tr><th>Part</th><th>What it says</th><th>What it carries</th></tr></thead><tbody><tr><td><code>start</code></td><td>the call has begun</td><td></td></tr><tr><td><code>start-step</code></td><td>a request to the model has begun</td><td></td></tr><tr><td><code>text-start</code></td><td>a block of text begins</td><td>an <code>id</code></td></tr><tr><td><code>text-delta</code></td><td>a piece of text</td><td><code>text</code></td></tr><tr><td><code>text-end</code></td><td>that block of text is done</td><td></td></tr><tr><td><code>finish-step</code></td><td>the request is done</td><td><code>finishReason</code>, <code>usage</code></td></tr><tr><td><code>finish</code></td><td>the whole call is done</td><td><code>finishReason</code>, <code>totalUsage</code></td></tr></tbody></table>\n<p>A <strong>step</strong> is one request to the model. Here there is one; in chapter 4 a call makes several, and each gets its own <code>start-step</code> and <code>finish-step</code>. Later chapters add more part types: <code>tool-call</code> and <code>tool-result</code> (chapter 3), and errors. The chat route of chapter 7 sends these same parts to the browser, so this table is the shape of everything Mali shows.</p>\n<p>Older examples online call <code>result.stream</code> by its old name, <code>fullStream</code>.</p>\n<h3>Callbacks: onChunk and onEnd</h3><p>Sometimes the code that reads the stream is not yours. In chapter 7 Mali's server hands the stream straight to the browser and never loops over it. To run your own code along the way, <code>streamText</code> takes callbacks:</p>\n<ul><li><strong><code>onChunk({ chunk })</code></strong> runs for every part as it passes.</li><li><strong><code>onEnd(...)</code></strong> runs once, when the answer is over, with the whole <code>text</code>, the <code>finishReason</code>, the <code>usage</code> and the steps.</li></ul>\n<pre><code>const result = streamText({\n  model: lab('lab-chat'),\n  instructions: MALI_INSTRUCTIONS,\n  prompt: 'What happens if my plant arrives broken?',\n  onChunk({ chunk }) {\n    if (chunk.type === 'text-delta') process.stdout.write('|');\n  },\n  onEnd({ text, finishReason, usage }) {\n    console.log(`\\nonEnd: ${finishReason}, ${usage.inputTokens} in, ${usage.outputTokens} out, ${text.length} characters`);\n  },\n});\nfor await (const piece of result.textStream) process.stdout.write(piece);\nconsole.log('after the loop');</code></pre>\n<pre><code>|If| a| plant| or| pot| arrives| damaged|,| send| a| photo| within| |48| hours| and| we| replace| it| for| free|.\nonEnd: stop, 246 in, 22 out, 91 characters\nafter the loop</code></pre>\n<p><code>onChunk</code> printed a bar before each piece, and <code>onEnd</code> ran once, after the last piece and before the loop ended. <strong>Vikram</strong> wants exactly this: one line in his cost log per answer, written when it ends, without slowing the stream down. Older examples call <code>onEnd</code> by its old name, <code>onFinish</code>.</p>\n<p>Step through a stream, part by part:</p>\n<h3>When something goes wrong</h3><p><code>streamText</code> does not throw when the model fails: the stream has already been handed out, and a throw in the middle could crash a server. The error becomes an <code>error</code> part, the text comes back empty, and the SDK logs it. Give <code>streamText</code> an <code>onError({ error })</code> callback to handle it your way (chapter 18 makes this customer-friendly):</p>\n<pre><code>onError: The server is overloaded or not ready yet.</code></pre>\n<p>That came from <code>lab('lab-chat-down')</code>, a lab model that is always down.</p>\n<h3>Your turn</h3><p>Stream a long answer piece by piece in task 1. Read every part of a stream, and count them, in task 2. Write Vikram's cost line from <code>onEnd</code> in task 3. In the interview question, time the first word against the whole answer, and explain to Ananya why streaming feels so much faster.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stream.ts: stream Mali's answer as it is written",
+          "interview": false,
+          "body": [
+            "Call streamText (from 'ai'), not awaited, with lab('lab-chat'), instructions MALI_INSTRUCTIONS (both from ../../shared/mali.ts) and the prompt, exactly: Tell me everything about caring for a Money Plant",
+            "Loop over result.textStream with for await and print each piece the moment it arrives, with process.stdout.write. After the loop print a new line, then the tokens from await result.usage, as:",
+            "tokens: IN in, OUT out",
+            "The Check runs your file at the real pace and watches when your output arrives: the answer must come out in many pieces over seconds, not all at once at the end."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "parts.ts: every part of the stream",
+          "interview": false,
+          "body": [
+            "Export an async function readStream(question) from parts.ts. It calls streamText with lab('lab-chat'), instructions MALI_INSTRUCTIONS and the question as the prompt, then loops over result.stream (every part, not only the text). It counts each part by part.type, adds up part.text of the text-delta parts, and keeps part.finishReason from the finish part. It returns { counts, text, finishReason }.",
+            "Under if (import.meta.main), call it with Do you charge for shipping? and print counts, the text, then finish: REASON. The Check calls readStream with a question of its own and compares the counts with the parts the stream really carried."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cost-log.ts: a cost line when each answer ends",
+          "interview": false,
+          "body": [
+            "Export an async function streamWithCost(question, log) from cost-log.ts. It calls streamText with lab('lab-chat'), instructions MALI_INSTRUCTIONS, the question as the prompt, and an onEnd callback that calls log once with:",
+            "IN in, OUT out, ₹COST",
+            "from onEnd's usage (inputTokens, outputTokens), at ₹200 a million input tokens and ₹800 a million output tokens, rupees with 4 decimals. It reads result.textStream to the end and returns the whole text.",
+            "Under if (import.meta.main), call it with Which payment methods do you accept? and a log that prints cost: LINE, then print the answer."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: first-token.ts, how long until the first word?",
+          "interview": true,
+          "body": [
+            "Time a streamed long answer: streamText with lab('lab-chat'), instructions MALI_INSTRUCTIONS and the prompt, exactly: Tell me everything about caring for a Snake Plant",
+            "Note Date.now() just before the call. Loop over result.textStream: when the first piece arrives, keep the milliseconds passed (once). After the loop, keep the milliseconds passed in all. Print:",
+            "first text: N ms",
+            "whole answer: N ms",
+            "Ananya will ask: the whole answer takes seconds either way, so why does streaming feel so much faster?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "streamText: the same call as generateText, with the answer arriving in pieces.",
+        "textStream: the text alone, piece by piece, for printing or showing.",
+        "stream: every part, in order: start, the text, the end of a step, the finish and its tokens.",
+        "The result's promises: await result.usage and await result.text after the stream.",
+        "onChunk and onEnd: code that runs on each part, and once when the answer ends.",
+        "Time to first token: the number that decides how fast a chat feels."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/meet-mali",
+          "text": "1. Meet Mali, your first AI SDK call"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/tools",
+          "text": "3. Tools: Mali looks things up"
+        }
+      ],
+      "metaDescription": "Learn to stream a model's answer with streamText: print it piece by piece as it is written, read every part of the stream (where a step starts, the text, why…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/streaming-text",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "tools",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Tools: Mali looks things up",
+      "eyebrow": "The Vercel AI SDK · Chapter 3 of 21",
+      "lead": "By the end of this chapter you can give a model tools: functions of yours that it can ask to run when it needs real data. You will make tools with tool(), a description and a zod schema, see the JSON the SDK sends for them, read the calls the model asks for and the results your code sends back, and see why a tool's name and description decide whether it is ever used. You will build two tools, look things up with them, fix a search tool the model never picks, and put guesses and tool calls side by side. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give a model tools: functions of yours that it can ask to run when it needs real data. You will make tools with tool(), a description and a zod schema, see the JSON the SDK sends for them, read the calls the model asks for and the results your code sends back, and see why a tool's name and description decide whether it is ever used. You will build two tools, look things up with them, fix a search tool the model never picks, and put guesses and tool calls side by side. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Deepa tried Mali on three questions her team gets every hour:</p>\n<pre><code>Is the Snake Plant in stock?   =&gt; Yes, the Snake Plant is in stock, at ₹299.\nWhere is my order HB-1043?     =&gt; Your order HB-1043 is on its way and should reach you today.\nDo you deliver to 562157?      =&gt; Yes, we deliver to 562157, and your plants can reach you tomorrow.</code></pre>\n<p>All three are wrong. The Snake Plant is <strong>out of stock</strong> and costs ₹449. HB-1043 is <strong>delayed</strong> until Thursday. HariBhari <strong>does not deliver</strong> to Devanahalli (562157). And Mali said each one warmly, with full confidence, even though its instructions say \"look them up with your tools, never guess\".</p>\n<p>That is what models do with a question about live data they cannot see: they write the answer that sounds most likely. Stock, orders and delivery areas change every day; they are in HariBhari's database, not in the model's training, and not in its instructions. Mali needs a way to ask for them. That way is <strong>tools</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tools.ts: two tools for Mali",
+          "interview": false,
+          "body": [
+            "Export const tools = { getOrder, checkDelivery } from tools.ts, each made with tool() (from 'ai') with a description, an inputSchema (a zod object) and an execute function:",
+            "getOrder takes orderId (a string) and returns getOrder(orderId) from ../../shared/haribhari.ts.",
+            "checkDelivery takes pincode (a string) and returns checkDelivery(pincode) from the same file.",
+            "Give each tool a description of a sentence or more, and each input a .describe(). The Check runs each execute, and offers your tools to the lab model with an order question and a delivery question: the model must pick the right tool and fill its input."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "lookup.ts: Mali looks things up",
+          "interview": false,
+          "body": [
+            "Export an async function lookUp(question) from lookup.ts. It calls generateText with lab('lab-chat'), instructions MALI_INSTRUCTIONS, tools (from ./tools.ts) and the question as the prompt, with the default one step, and returns:",
+            "{ calls: each of result.toolCalls as { tool: toolName, input }, results: the output of each of result.toolResults, text: result.text, finishReason: result.finishReason }",
+            "Under if (import.meta.main), look up Where is my order HB-1044? and print each call as call: NAME INPUT_JSON, each result as result: JSON, then text: JSON and finish: REASON."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "search-tool.ts: a tool the model can find and fill",
+          "interview": false,
+          "body": [
+            "search-tool.ts gives a tool named lookup, with no description and only one input, q. The model never picks it. Rewrite it so that tools is { searchPlants }: a description saying it searches HariBhari's catalogue for plants by light, pets and budget, and inputs query (a string), light (optional 'low', 'medium' or 'bright'), petSafe (optional boolean) and maxPrice (optional number, rupees), each with a .describe(). Its execute passes the inputs to searchPlants from ../../shared/haribhari.ts.",
+            "The Check asks for pet-safe plants for low light under a budget: the model must pick searchPlants and fill light, petSafe and maxPrice."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: guesses.ts, guesses or tools?",
+          "interview": true,
+          "body": [
+            "Ask three questions twice each, with lab('lab-chat') and MALI_INSTRUCTIONS: first with no tools, then with tools from ./tools.ts (the default one step). The questions, in order: Where is my order HB-1042? then Do you deliver to 560100? then Where is my order HB-1046?",
+            "For each, print:",
+            "Q: QUESTION",
+            "without tools: TEXT",
+            "with tools: \"TEXT\", FINISH, called NAME INPUT_JSON",
+            "where \"TEXT\" is JSON.stringify of the text, FINISH the finishReason, and several calls are joined with \", \".",
+            "Deepa will ask: which of these two answers can she send to a customer?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a tool is: a function the model can ask you to run, and how that round trip works.",
+        "tool(): a description, an inputSchema (zod) and an execute function.",
+        "What the model sees: the JSON schema the SDK makes from your zod schema.",
+        "toolCalls and toolResults: what the model asked for, and what your function returned.",
+        "Choosing a tool: why the name and description decide whether it is picked.",
+        "One step: why the text comes back empty, a cliffhanger for chapter 4."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/streaming-text",
+          "text": "2. Streaming text"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/multi-step-tool-calls",
+          "text": "4. Multi-step tool calls"
+        }
+      ],
+      "metaDescription": "Learn to give a model tools: functions of yours that it can ask to run when it needs real data. You will make tools with tool(), a description and a zod…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/tools",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "multi-step-tool-calls",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Multi-step tool calls",
+      "eyebrow": "The Vercel AI SDK · Chapter 4 of 21",
+      "lead": "By the end of this chapter Mali answers from real data: it calls a tool, reads the result, and writes the answer, in one call of yours. You will let a run take several steps with stopWhen, read each step, watch the model call two tools at once and chain one tool after another, put a limit on the steps, change what a step may do with prepareStep, and wrap it all in a ToolLoopAgent. You will build Mali's multi-step answer, print a trail of its steps, make a step limit safe for customers, and count what two kinds of message cost. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Mali answers from real data: it calls a tool, reads the result, and writes the answer, in one call of yours. You will let a run take several steps with stopWhen, read each step, watch the model call two tools at once and chain one tool after another, put a limit on the steps, change what a step may do with prepareStep, and wrap it all in a ToolLoopAgent. You will build Mali's multi-step answer, print a trail of its steps, make a step limit safe for customers, and count what two kinds of message cost. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 3 ended with a cliffhanger. Mali called the right tool, the tool returned the right data, and the text was empty:</p>\n<pre><code>\"\" tool-calls</code></pre>\n<p>Deepa cannot send an empty bubble to a customer, and Farhan does not want to write the loop that sends the result back by hand for every question. Some questions need more than one tool, too. \"Add the cheapest pet-safe plant for low light to my cart\" needs a search first, then the cart, using what the search found. One request cannot do that: the model cannot pick the cheapest plant until it has seen the search results.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "steps.ts: as many steps as an answer needs",
+          "interview": false,
+          "body": [
+            "Export an async function askMali(question) from steps.ts. It calls generateText with lab('lab-chat'), instructions MALI_INSTRUCTIONS, tools: maliTools() (all from ../../shared/mali.ts), the question as the prompt and stopWhen: isStepCount(5), and returns { answer: result.text, steps: the number of steps, tools: the toolName of every tool call of every step, in order }.",
+            "Under if (import.meta.main), ask Is the Calathea in stock? and print the answer, then N steps: TOOL, TOOL. The Check asks questions of its own that take a tool and an answer, two tools at once, and a chain, and compares with its own run."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "trail.ts: a trail of the steps",
+          "interview": false,
+          "body": [
+            "Call generateText with lab('lab-chat'), instructions MALI_INSTRUCTIONS, tools: maliTools(), stopWhen: isStepCount(5) and the given question (Where is my order HB-1044 and when can you deliver to my pincode?), with an onStepEnd(step) callback. For each step it prints step N: NAME INPUT_JSON for the step's tool calls (several joined with \" + \"), or step N: answer for a step with no tool calls; N counts from 1 (step.stepNumber counts from 0). After the run print answer: and result.text."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "limit.ts: a step limit, and no empty answers",
+          "interview": false,
+          "body": [
+            "Export const FALLBACK (the line a customer sees when Mali could not finish) and an async function ask(question, maxSteps) from limit.ts. It calls generateText with lab('lab-chat'), instructions MALI_INSTRUCTIONS, tools: maliTools(), the question as the prompt and stopWhen: isStepCount(maxSteps), and returns { text: result.text, or FALLBACK when that is empty; steps: the number of steps; finishReason: result.finishReason }.",
+            "Under if (import.meta.main), ask the given question with a limit of 2, then 5, and print limit N: STEPS steps, FINISH: TEXT. The Check cuts a chain short with a limit of 2 and wants FALLBACK, then lets it finish with 5 and wants Mali's answer."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: agent.ts, Mali as an agent",
+          "interview": true,
+          "body": [
+            "Export const mali = new ToolLoopAgent({ model: lab('lab-chat'), instructions: MALI_INSTRUCTIONS, tools: maliTools() }) from agent.ts, with no stopWhen (the default loops up to 20 steps).",
+            "Under if (import.meta.main), run the two given messages with await mali.generate({ prompt }), in order, and print for each:",
+            "MESSAGE: N steps, IN in, OUT out",
+            "with N from result.steps and the tokens from result.usage (all steps together).",
+            "Vikram will ask: the first message asks for two things and the second for one, so why does the second take more steps?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Steps: what a step is, and why the default is one.",
+        "stopWhen: isStepCount(n): let the SDK keep going until Mali answers.",
+        "result.steps and onStepEnd: what each step asked for and returned.",
+        "Parallel calls and chains: two tools in one step, or one after another.",
+        "Stop conditions: a step limit, hasToolCall, and what a cut-off run returns.",
+        "prepareStep: change the tools for a step with activeTools.",
+        "ToolLoopAgent: the model, the instructions and the tools, kept together."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/tools",
+          "text": "3. Tools: Mali looks things up"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/structured-output",
+          "text": "5. Structured output"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Mali answers from real data: it calls a tool, reads the result, and writes the answer, in one call of yours. You will let a run…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/multi-step-tool-calls",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "structured-output",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Structured output",
+      "eyebrow": "The Vercel AI SDK · Chapter 5 of 21",
+      "lead": "By the end of this chapter you can get typed data out of a model instead of prose: an object that fits a zod schema, a list of them, or one choice from a set. You will describe each field so the model fills it the way you need, see the JSON schema the SDK sends, and catch a reply that does not fit. You will read Deepa's WhatsApp enquiries into objects, ask for a list of plant suggestions, and send the enquiries a model cannot fill to a person. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can get typed data out of a model instead of prose: an object that fits a zod schema, a list of them, or one choice from a set. You will describe each field so the model fills it the way you need, see the JSON schema the SDK sends, and catch a reply that does not fit. You will read Deepa's WhatsApp enquiries into objects, ask for a list of plant suggestions, and send the enquiries a model cannot fill to a person. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Not every job for a model is a chat. Every morning Deepa opens WhatsApp to a pile of bulk enquiries: a cafe wants twelve areca palms by Friday, an office wants twenty money plants gift wrapped for Diwali, a clinic wants peace lilies \"next week\". Her team copies each one by hand into the order sheet: customer, pincode, area, items, date, urgency, gift wrap. It takes an hour, and a wrong pincode means a wasted trip across Bengaluru.</p>\n<p>A model can read those messages. But Mali so far writes <strong>sentences</strong>, and a sheet needs <strong>fields</strong>. You could ask for \"the customer, pincode and date\" in words and then pull them out of the reply with string code, but the wording changes from one reply to the next, a date comes back as \"Friday\" one time and \"6 Nov\" the next, and nothing tells you when a field is missing. Code needs data it can trust: the same shape every time, checked.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "enquiry.ts: Deepa's inbox as data",
+          "interview": false,
+          "body": [
+            "Export a zod schema Enquiry from enquiry.ts with customer (string), pincode (string), area (string), items (an array of { product: string, qty: number }), deliverBy (string, described as the delivery date as YYYY-MM-DD), urgency (z.enum(['urgent', 'normal'])) and giftWrap (boolean), each with a .describe() saying what it holds.",
+            "Export an async function readEnquiry(text) that calls generateText with lab('lab-chat'), the text as the prompt and output: Output.object({ schema: Enquiry }), and returns result.output. Under if (import.meta.main), read inbox[0].text (from ../../shared/haribhari.ts) and print it.",
+            "The Check reads all six enquiries of Deepa's inbox and compares each object with its own run: dates must come back like 2026-11-06."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "suggest.ts: a list of suggestions",
+          "interview": false,
+          "body": [
+            "Export an async function suggest(request) from suggest.ts. It calls generateText with lab('lab-chat'), the request as the prompt and output: Output.array({ element }), where element is a zod object of name (string), price (number) and petSafe (boolean), each with a .describe(), and returns result.output (an array).",
+            "Under if (import.meta.main), suggest for Plants for a sunny window, under ₹400 and print one line a plant: NAME, ₹PRICE, adding , safe for pets when petSafe is true."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: needs-person.ts, when the model can't fill it",
+          "interview": true,
+          "body": [
+            "Make a strict zod schema: customer (z.string().min(1)), pincode (string) and deliverBy (z.iso.date()), each with a .describe(). For each enquiry of inbox (../../shared/haribhari.ts), in order, call generateText with lab('lab-chat'), the enquiry's text as the prompt and output: Output.object({ schema }), and print ID: CUSTOMER, PINCODE, DATE.",
+            "When the reply does not fit the schema, generateText throws a NoObjectGeneratedError (from 'ai'): catch it (NoObjectGeneratedError.isInstance(error); rethrow anything else) and print ID: needs a person: and error.text.",
+            "Deepa will ask: before, W2 came back with an empty name. Why is an error better than an empty string?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Output.object({ schema }): a reply that is an object fitting your zod schema, typed.",
+        "What is sent: the JSON schema, and why the provider must support it.",
+        ".describe(): telling the model what a field holds and in what format.",
+        "Enums and booleans: answers from a fixed set.",
+        "Output.array and Output.choice: a list of objects, or one option.",
+        "NoObjectGeneratedError: what happens when the reply does not fit."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/multi-step-tool-calls",
+          "text": "4. Multi-step tool calls"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/streaming-objects",
+          "text": "6. Streaming objects"
+        }
+      ],
+      "metaDescription": "Learn to get typed data out of a model instead of prose: an object that fits a zod schema, a list of them, or one choice from a set. You will describe each…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/structured-output",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "streaming-objects",
+      "partNumber": 1,
+      "partTitle": "The SDK on the server",
+      "title": "Streaming objects",
+      "eyebrow": "The Vercel AI SDK · Chapter 6 of 21",
+      "lead": "By the end of this chapter you can stream structured output: watch an object fill in as the model writes it, get each item of a list the moment it is whole, and still end with a finished, checked object. You will stream a care plan with partialOutputStream, hand over plant suggestions one by one with elementStream, and learn why a partial object must be shown with care. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stream structured output: watch an object fill in as the model writes it, get each item of a list the moment it is whole, and still end with a finished, checked object. You will stream a care plan with partialOutputStream, hand over plant suggestions one by one with elementStream, and learn why a partial object must be shown with care. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The SDK on the server",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ananya wants two new things on the website. A <strong>care plan</strong> button: a customer who just bought a plant gets a week of care, day by day. And <strong>suggestion cards</strong>: \"Plants for a bright kitchen window under ₹300\" shows three plant cards a customer can tap.</p>\n<p>Chapter 5 can make both, with <code>generateText</code> and <code>Output</code>. But the plan is 96 tokens of JSON, about two seconds at a model's pace, and the customer would stare at an empty panel until the last brace arrives. Chapter 2 fixed that for text with <code>streamText</code>. Structured output can stream too, but it needs more care than text: half an object is not a valid object.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "care-plan.ts: a care plan that fills in",
+          "interview": false,
+          "body": [
+            "Export a zod schema CarePlan from care-plan.ts: plant (string) and week (an array of { day: string, task: string }), each field with a .describe(). Export an async function streamCarePlan(request, onUpdate) that calls streamText with lab('lab-chat'), the request as the prompt and output: Output.object({ schema: CarePlan }), calls onUpdate with each partial of result.partialOutputStream, and returns await result.output.",
+            "Under if (import.meta.main), stream A week of care for my Money Plant counting the updates, then print N updates and a line DAY: TASK for each day. The Check wants every partial, growing, and the finished plan."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "suggestions.ts: suggestions one by one",
+          "interview": false,
+          "body": [
+            "Export a zod schema Plant from suggestions.ts: name (string), price (number) and petSafe (boolean), each with a .describe(). Export an async function streamSuggestions(request, onPlant) that calls streamText with lab('lab-chat'), the request as the prompt and output: Output.array({ element: Plant }), calls onPlant with each plant of result.elementStream as it arrives, and returns await result.output.",
+            "Under if (import.meta.main), stream Plants for a sunny balcony, safe for my dog and print N ms: NAME, ₹PRICE for each plant as it arrives. The Check streams at the real pace and wants each plant handed over before the list is finished."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ready-days.ts, show only whole days",
+          "interview": true,
+          "body": [
+            "Stream a care plan: streamText with lab('lab-chat'), the prompt, exactly: A week of care for my Parlour Palm, and output: Output.object({ schema }) with plant (string) and week (an array of { day, task } strings), each with a .describe().",
+            "Loop over result.partialOutputStream counting the updates. When partial.week has N entries, the first N - 1 are whole: print each day once, the moment it is whole, as day ready: DAY: TASK. After the loop, print the last day the same way from await result.output, then done: DAYS days in UPDATES updates.",
+            "Ananya will ask: the partials are right there, so why not show each one to the customer as it comes?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "streamText with output: the same Output.object and Output.array, streamed.",
+        "partialOutputStream: the object so far, growing with every piece.",
+        "elementStream: each item of a list, whole and checked, as soon as it is done.",
+        "result.output: the finished object, checked against the schema, at the end.",
+        "Partial objects are not checked: what that means for what you show."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/structured-output",
+          "text": "5. Structured output"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/the-chat-route",
+          "text": "7. The chat route"
+        }
+      ],
+      "metaDescription": "Learn to stream structured output: watch an object fill in as the model writes it, get each item of a list the moment it is whole, and still end with a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/streaming-objects",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "the-chat-route",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "The chat route",
+      "eyebrow": "The Vercel AI SDK · Chapter 7 of 21",
+      "lead": "By the end of this chapter you can put Mali behind a web route: a POST handler that takes the chat from a page, asks the model with streamText, and streams the answer back in the AI SDK's UI message stream. You will write the route, read its stream event by event with your own code, and show why a chat page sends the whole conversation every time. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put Mali behind a web route: a POST handler that takes the chat from a page, asks the model with streamText, and streams the answer back in the AI SDK's UI message stream. You will write the route, read its stream event by event with your own code, and show why a chat page sends the whole conversation every time. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mali works. In chapters 1 to 6 it answered questions, looked up orders, filled Deepa's forms and streamed a long care guide. But every one of those answers came out of a Node script in a terminal. <strong>Ananya</strong> wants Mali on HariBhari's website, in a chat box a customer can type into.</p>\n<p>A browser cannot call the model itself. The model's address and HariBhari's key would have to be in the page, where anyone can read them, and so would Mali's instructions and tools. So the model call stays on the server, and the page talks to a <strong>route</strong>: one URL on HariBhari's server, <code>/api/chat</code>, that takes the customer's messages and sends back Mali's answer as it is written. <strong>Farhan</strong> puts it plainly: the page shows, the route thinks.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: the chat route",
+          "interview": false,
+          "body": [
+            "Export async function POST(req: Request): Promise&lt;Response&gt; from server.ts. Read the JSON body; if it is not JSON, or body.messages is not a list of UI messages (check it with safeValidateUIMessages from 'ai'), answer 400 with Response.json({ error: '...' }, { status: 400 }) and call no model.",
+            "Otherwise call streamText with lab('lab-chat') and instructions MALI_INSTRUCTIONS (from ../../shared/mali.ts), and messages: every UI message turned into model messages with await convertToModelMessages(...). Return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream }) }).",
+            "The Check posts its own chat: status 200, the header x-vercel-ai-ui-message-stream: v1, the events start, start-step, text-start, text-delta..., text-end, finish-step, finish, the model's own text; a follow-up with all 3 messages reaching the model; and 400 for {}, a body that is not JSON, an empty list, and a message with no id or parts."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "read-stream.ts: the stream, event by event",
+          "interview": false,
+          "body": [
+            "Export async function readEvents(res: Response) from read-stream.ts: read res.body with getReader() and a TextDecoder, keep a buffer, and every time it holds a blank line (\\n\\n) parse the text after \"data: \" with JSON.parse; skip [DONE]. Return the events in order. The Check also feeds it a stream that arrives in 4 uneven pieces, with events cut in two.",
+            "Under if (import.meta.main), call POST from ./server.ts with one user message, exactly: What is the shipping charge?",
+            "Print each event's type on its own line, and for a text-delta also its delta with JSON.stringify (text-delta \"Delivery\"), then a last line: text: and all the deltas joined."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: follow-up.ts, why send the whole chat?",
+          "interview": true,
+          "body": [
+            "Post three times to your route (POST from ./server.ts) and read each answer with readEvents (./read-stream.ts): the user message Do you replace plants that arrive broken? on its own; then only the follow-up What about pots?; then all three: the first question, Mali's first answer as an assistant message, and the follow-up.",
+            "Print first: ANSWER, last message only: ANSWER and whole conversation: ANSWER, one line each.",
+            "Farhan will ask: why does a chat page send every message again on every post, and what does that do to a long chat's tokens?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Where the model call lives: page, route, model, and why the key stays on the server.",
+        "UI messages (what a page keeps) and model messages (what a model reads), and convertToModelMessages between them.",
+        "A route: POST(req: Request): Promise<Response>, the shape Next.js, Hono, Remix and Workers all use.",
+        "The UI message stream: the events a route sends, and how to read them.",
+        "lab serve, lab stream and the Requests pane: watching your route answer.",
+        "The whole conversation, every time, and a route that refuses a bad body."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/streaming-objects",
+          "text": "6. Streaming objects"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/use-chat",
+          "text": "8. useChat: a streaming chat in React"
+        }
+      ],
+      "metaDescription": "Learn to put Mali behind a web route: a POST handler that takes the chat from a page, asks the model with streamText, and streams the answer back in the AI…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/the-chat-route",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "use-chat",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "useChat: a streaming chat in React",
+      "eyebrow": "The Vercel AI SDK · Chapter 8 of 21",
+      "lead": "By the end of this chapter you can build a chat page in React with the AI SDK's useChat hook: messages that stream in word by word, a message box that knows when Mali is busy, and a Stop button. You will write a component for one message, a component for the message box, and the chat that joins them to the route from chapter 7. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build a chat page in React with the AI SDK's useChat hook: messages that stream in word by word, a message box that knows when Mali is busy, and a Stop button. You will write a component for one message, a component for the message box, and the chat that joins them to the route from chapter 7. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The route works: <code>lab stream</code> shows Mali's answer arriving as events, a token every 15 ms. But a customer will never run <code>lab stream</code>. <strong>Ananya</strong> wants a chat box on HariBhari's website that shows the answer the way the events arrive: the first words at once, the rest as they are written, and a way to stop a long answer the customer does not need.</p>\n<p>You could write that page by hand with chapter 7's stream reader: post the chat, read events, find the right message, add each delta to the right part, keep the list of messages, know when a reply is still coming, abort the request on Stop. <strong>Farhan</strong> has seen that code grow to a few hundred lines in every team that wrote it. The AI SDK has it in one hook.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "Message.tsx: one message on the page",
+          "interview": false,
+          "body": [
+            "Export default function Message({ message }: { message: UIMessage }) from Message.tsx. Show a label, You for a user message and Mali for an assistant message, then the text of every part of message.parts whose type is 'text', in order, each with a key. Show nothing for other parts.",
+            "The Check shows a user message, and an assistant message with a step-start part, two text parts and a data part."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Composer.tsx: the message box",
+          "interview": false,
+          "body": [
+            "Export default function Composer({ status, onSend, onStop }) from Composer.tsx (status: ChatStatus from 'ai', onSend: (text: string) =&gt; void, onStop: () =&gt; void). A &lt;form&gt; with an &lt;input aria-label=\"Message\"&gt; and a submit button Send. On submit, if the text is not empty after trim and status is 'ready', call onSend(text) once and clear the box.",
+            "Send is disabled unless status is 'ready'. While status is 'submitted' or 'streaming', also show a button Stop that calls onStop; no Stop for 'ready' or 'error'."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: the chat",
+          "interview": false,
+          "body": [
+            "Export default function Chat() from Chat.tsx. Call useChat (from '@ai-sdk/react') with transport: new DefaultChatTransport({ api: '/api/chat' }). Show every message with your Message (key m.id), then your Composer with status, onSend calling sendMessage({ text }) and onStop calling stop.",
+            "The Check shows your chat in a page at the lab model's real pace, through the given route: the customer's message appears at once, Mali's long answer grows over more than 10 changes, Send is disabled and Stop shown while it streams, a second message posts all 3 messages, and Stop ends an answer early and makes Send usable again."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "useChat: what it keeps (messages, status) and what it does (posts, reads the stream, builds parts).",
+        "DefaultChatTransport: how useChat talks to /api/chat.",
+        "Rendering message.parts, and why there is no message.content.",
+        "status: submitted, streaming, ready, error, and what the page does in each.",
+        "sendMessage and stop, and what they send to the route.",
+        "lab ui: watching your component in a page from the terminal."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/the-chat-route",
+          "text": "7. The chat route"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/tools-in-the-chat",
+          "text": "9. Tools in the chat"
+        }
+      ],
+      "metaDescription": "Learn to build a chat page in React with the AI SDK's useChat hook: messages that stream in word by word, a message box that knows when Mali is busy, and a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/use-chat",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "tools-in-the-chat",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Tools in the chat",
+      "eyebrow": "The Vercel AI SDK · Chapter 9 of 21",
+      "lead": "By the end of this chapter Mali's chat on the website can look things up: the route gives the model HariBhari's tools, the stream carries every tool call and result, and the page tells the customer what Mali is doing while it works. You will add the tools to the route, write a component for a tool part's states, and type the chat's messages so TypeScript knows every tool. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Mali's chat on the website can look things up: the route gives the model HariBhari's tools, the stream carries every tool call and result, and the page tells the customer what Mali is doing while it works. You will add the tools to the route, write a component for a tool part's states, and type the chat's messages so TypeScript knows every tool. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ask the chat from chapter 8 \"Where is my order HB-1042?\" and Mali guesses, the way chapter 3 measured: a model with no tool to look an order up answers from nothing.</p>\n<pre><code>Your order HB-1042 is on its way and should reach you today.</code></pre>\n<p>It sounds right, and it was made up: no request ever reached HariBhari's orders. <strong>Deepa</strong> has seen what a confident wrong answer does to a customer who is waiting for a delivery. In chapters 3 and 4 Mali learned to look things up in scripts: <code>maliTools()</code> and <code>stopWhen</code>. Now the website needs the same, and two more things a script never needed: the customer should <strong>see</strong> that Mali is checking (a lookup can take a moment, and a silent page looks broken), and the page must <strong>say so</strong> when a lookup fails.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: Mali's tools on the route",
+          "interview": false,
+          "body": [
+            "Chapter 7's route in server.ts (POST, the 400 checks, Mali's instructions, the UI message stream), with tools: maliTools() (from ../../shared/mali.ts) and stopWhen: isStepCount(5) in streamText.",
+            "The Check asks about an order: all five tools offered, the events tool-input-start, tool-input-delta, tool-input-available and tool-output-available in the stream, 2 requests to the model (2 start-step events), the order's data as the tool's output, then the model's answer as text, and still a 400 for {}."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ToolStatus.tsx: what Mali is doing",
+          "interview": false,
+          "body": [
+            "Export default function ToolStatus({ part }) from ToolStatus.tsx (part: ToolUIPart&lt;InferUITools&lt;MaliTools&gt;&gt;). With doing = DOING[getToolName(part)] (given), or 'looking something up' for any other tool: for state 'input-streaming' or 'input-available' show &lt;p&gt;Mali is DOING...&lt;/p&gt;; for 'output-error' show &lt;p&gt;Sorry, Mali couldn't finish DOING.&lt;/p&gt;; for any other state show nothing.",
+            "The Check shows each of the five tools in each of those states, and a tool DOING does not know."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: the chat, with tools at work",
+          "interview": false,
+          "body": [
+            "In Chat.tsx export type MaliMessage = UIMessage&lt;unknown, UIDataTypes, InferUITools&lt;MaliTools&gt;&gt; and a default Chat that calls useChat&lt;MaliMessage&gt;({ transport: new DefaultChatTransport({ api: '/api/chat' }) }). For each message show You or Mali, then each part: a text part's text; a tool part (isToolUIPart, not 'dynamic-tool') as &lt;ToolStatus part={part} /&gt;; nothing for others. Then the given Composer, as in chapter 8.",
+            "The Check uses its own tool route at the real pace: \"Mali is checking delivery...\" shows before the answer and is gone at the end, no raw tool data on the page, a second message carries the first answer's tool part, and a failed tool shows \"Sorry, Mali couldn't finish looking up your order.\""
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Tools on the route: tools and stopWhen in the route's streamText, exactly as in chapter 4.",
+        "Tool events in the UI message stream, and tool parts in a message.",
+        "A tool part's states: input-streaming, input-available, output-available, output-error.",
+        "Showing a working line, and an error in words.",
+        "Typed messages: InferUITools and UIMessage<...>, so each tool part knows its input and output."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/use-chat",
+          "text": "8. useChat: a streaming chat in React"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/generative-ui",
+          "text": "10. Generative UI"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Mali's chat on the website can look things up: the route gives the model HariBhari's tools, the stream carries every tool call and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/tools-in-the-chat",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "generative-ui",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Generative UI",
+      "eyebrow": "The Vercel AI SDK · Chapter 10 of 21",
+      "lead": "By the end of this chapter Mali's answers come with cards: a card for each plant a search found, with its price, a pet-safe badge, an out-of-stock label and an Add to cart button; a card for a delivery check; a card for an order. The cards are drawn from the tools' outputs, not from the model's words. You will build PlantCard and DeliveryCard, and show them in the chat. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Mali's answers come with cards: a card for each plant a search found, with its price, a pet-safe badge, an out-of-stock label and an Add to cart button; a card for a delivery check; a card for an order. The cards are drawn from the tools' outputs, not from the model's words. You will build PlantCard and DeliveryCard, and show them in the chat. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ask chapter 9's chat for pet-safe plants and Mali answers in a sentence:</p>\n<pre><code>I found 9, here are the top 3, all safe for pets: Areca Palm (₹799), Spider Plant (₹299) and Calathea (₹549).</code></pre>\n<p><strong>Ananya</strong> wants more than a sentence. A customer choosing a plant wants to see all nine, compare prices, notice which are out of stock, and add one to the cart with a tap, not by typing \"add one Calathea to my cart\". The search already found all nine: they are in the tool's output, in the same message, as data. The page only has to draw them.</p>\n<p><strong>Deepa</strong> has a second reason. A price or a stock level in the model's words is the model's retelling of the data; a price on a card is the data itself. A card cannot misquote ₹549.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "PlantCard.tsx: a plant card",
+          "interview": false,
+          "body": [
+            "Export default function PlantCard({ plant, onAdd }) from PlantCard.tsx (plant: HariBhari's PlantCard type from ../../shared/haribhari.ts, onAdd: (plant) =&gt; void). An &lt;article aria-label={plant.name}&gt; showing the name, the price as ₹ with toLocaleString('en-IN') (₹1,299), a Pet-safe badge only when plant.petSafe, Out of stock only when the plant is not inStock, and a button Add to cart that calls onAdd(plant), disabled when out of stock.",
+            "The Check draws four plants from the catalogue, one of them out of stock and one over ₹999."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "DeliveryCard.tsx: a delivery card",
+          "interview": false,
+          "body": [
+            "Export default function DeliveryCard({ delivery }) from DeliveryCard.tsx (delivery: Delivery | { error: string }). For { error } show the error's text. Not deliverable: an &lt;article aria-label=\"Delivery\"&gt; saying We don't deliver to AREA (PINCODE) yet. Deliverable: an &lt;article aria-label=\"Delivery\"&gt; with Delivery to AREA (PINCODE), then Free delivery when the fee is 0 or Delivery fee ₹FEE, then Next slot: and the first slot.",
+            "The Check draws three areas with different fees, one HariBhari does not reach, and an error."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: cards in the chat",
+          "interview": false,
+          "body": [
+            "Chapter 9's typed chat in Chat.tsx (MaliMessage, useChat&lt;MaliMessage&gt;, the given Composer), drawing each part: a text part's text; a tool-searchPlants part in state output-available as a PlantCard per plant in part.output (key plant.id), whose onAdd sends Add 1 NAME (ID) to my cart with sendMessage; tool-checkDelivery output-available as &lt;DeliveryCard delivery={part.output} /&gt;; tool-getOrder output-available as the given &lt;OrderCard order={part.output} /&gt;; any other tool part as the given &lt;ToolStatus part={part} /&gt;.",
+            "The Check asks for plants (one card per plant the tool found, not only the three the text names), presses Add to cart on a card, then asks about a delivery and an order in one chat."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Generative UI: components chosen and filled by the model's tool calls.",
+        "A card per tool: PlantCard, DeliveryCard, OrderCard, drawn from part.output.",
+        "Typed outputs: why part.output is a list of plants once you check part.type and part.state.",
+        "A card that acts: the Add to cart button sends a message.",
+        "Cards and text together, in the order the parts came."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/tools-in-the-chat",
+          "text": "9. Tools in the chat"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/asking-before-acting",
+          "text": "11. Asking before acting"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Mali's answers come with cards: a card for each plant a search found, with its price, a pet-safe badge, an out-of-stock label and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/generative-ui",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "asking-before-acting",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Asking before acting",
+      "eyebrow": "The Vercel AI SDK · Chapter 11 of 21",
+      "lead": "By the end of this chapter Mali asks before it changes anything: when the model wants to add to a customer's cart, the route stops and the page shows the question with Approve and Deny. The cart changes only after a yes, and each chat has its own cart. You will add approval to the route, build the question's component, and wire the answer back into the chat. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Mali asks before it changes anything: when the model wants to add to a customer's cart, the route stops and the page shows the question with Approve and Deny. The cart changes only after a yes, and each chat has its own cart. You will add approval to the route, build the question's component, and wire the answer back into the chat. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Since chapter 10, a plant card's Add button sends \"Add 1 Calathea (P07) to my cart\", and Mali adds it at once. That is fine when the customer pressed the button. But the model can call <code>addToCart</code> from <strong>any</strong> message: \"what would 2 ZZ plants cost?\", a misread \"two\", a follow-up about something else. <strong>Deepa</strong> has handled the calls that follow: \"I never ordered that.\" A model that reads tools from text will sometimes pick one nobody meant, and for tools that only <strong>look</strong> (stock, delivery, orders) that is harmless. For a tool that <strong>changes</strong> something (a cart, an order, a refund), the customer should say yes first.</p>\n<p>There is a second problem in the route. Chapter 9's route makes <code>maliTools()</code> with a new <code>Cart</code> on every request. A chat is many requests, so the cart forgets what it held after every message. The cart has to live as long as the chat.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: ask before adding to the cart",
+          "interview": false,
+          "body": [
+            "Chapter 9's route in server.ts, with two changes. One cart per chat: answer 400 when body.id is not a non-empty string; keep a Map from chat id to Cart (from ../../shared/haribhari.ts) at the top of the file, and pass the chat's cart (new on its first message) to maliTools(cart). Ask first: toolApproval: { addToCart: ({ productId, qty }) =&gt; ({ type: 'user-approval', reason }) } in streamText, with the reason Add QTY x NAME to your cart? (the name from product(productId)).",
+            "The Check asks to add plants: a tool-approval-request with that reason and no tool output or text; the round trip approved (the cart total) and denied (\"No problem...\"); a second add in the same chat adds to the same cart; a new chat starts with an empty one; and 400 with no id."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Approval.tsx: ask the customer",
+          "interview": false,
+          "body": [
+            "Export default function Approval({ part, onRespond }) from Approval.tsx (part: ToolUIPart&lt;InferUITools&lt;MaliTools&gt;&gt;, onRespond: (approved: boolean) =&gt; void). For state 'approval-requested': a &lt;div role=\"group\" aria-label=\"Approval\"&gt; with part.approval.requestReason (or Mali would like to go ahead. Is that OK? when there is none), a button Approve calling onRespond(true) and a button Deny calling onRespond(false). For 'approval-responded': Approved. Mali is on it... or Denied. (part.approval.approved). For 'output-denied': Not added to your cart. Anything else: nothing."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: the chat asks, then carries on",
+          "interview": false,
+          "body": [
+            "Change the given chapter 10 chat in Chat.tsx: take addToolApprovalResponse from useChat, and add sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses (from 'ai') to its options. In show(), before the other tool parts, draw a 'tool-addToCart' part whose state is in ASKING with &lt;Approval part={part} onRespond={...} /&gt;; onRespond calls addToolApprovalResponse({ id: part.approval.id, approved }) when the part is 'approval-requested'.",
+            "The Check uses its own approving route: the question shows and nothing is added before an answer; Approve posts once by itself, adds once and shows the total; Deny posts once, adds nothing, and shows \"No problem...\" and Not added to your cart."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Tool approval: toolApproval on streamText, and what the stream sends instead of running the tool.",
+        "A reason for the question, computed on the server.",
+        "The approval round trip: approval-requested, addToolApprovalResponse, sendAutomaticallyWhen, then the tool runs (or not).",
+        "Denied calls: output-denied, and what the model is told.",
+        "State per chat: one Cart per chat id, kept on the server."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/generative-ui",
+          "text": "10. Generative UI"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/attachments",
+          "text": "12. Photos as attachments"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Mali asks before it changes anything: when the model wants to add to a customer's cart, the route stops and the page shows the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/asking-before-acting",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "attachments",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Photos as attachments",
+      "eyebrow": "The Vercel AI SDK · Chapter 12 of 21",
+      "lead": "By the end of this chapter a customer can attach a photo of a sick plant in Mali's chat, see it in the conversation, and get an answer about what is in it. You will make the route check every file before the model sees it, add a photo picker and thumbnails to the chat, and decide what to do with old photos as a conversation grows. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter a customer can attach a photo of a sick plant in Mali's chat, see it in the conversation, and get an answer about what is in it. You will make the route check every file before the model sees it, add a photo picker and thumbnails to the chat, and decide what to do with old photos as a conversation grows. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Half of what reaches <strong>Deepa</strong>'s team on WhatsApp is a photo with a question: yellow leaves, brown tips, a pot that arrived in pieces. \"What's wrong with it?\" is easy to answer when you can see it, and impossible from words alone. Customers do not know what a Calathea is; they know what their plant looks like.</p>\n<p>Mali's chat takes only text. <strong>Ananya</strong> wants a camera button. Models that can see (most current ones) take images as part of a message, and the AI SDK has a place for them all the way through: in <code>useChat</code>, in the UI message, in the route and in the request to the model. <strong>Farhan</strong> adds one condition: the route decides what reaches the model, not the browser. A photo is a file someone else sent your server.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: the route checks every photo",
+          "interview": false,
+          "body": [
+            "Before streamText, check every file part of every message: its mediaType is image/png, image/jpeg or image/webp, its url is a data: URL, and its data, decoded from base64, is at most 2 MB (2 * 1024 * 1024 bytes). If any file fails, answer 400 with the text Please attach a photo (PNG, JPEG or WebP) up to 2 MB. and do not call the model. Good photos go on to the model as they are.",
+            "The Check sends a photo (its exact bytes must reach the model, and Mali's answer must stream), a PDF, a PNG 10 bytes over 2 MB, a PNG of exactly 2 MB (allowed), a text file in an earlier message, and a message with no file."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Chat.tsx: attach a photo, and show it",
+          "interview": false,
+          "body": [
+            "Add to chapter 9's chat a file picker (an input of type file) whose picked files are kept in state and sent with sendMessage({ text, files }); refuse a picked file that is not image/png, image/jpeg or image/webp, or is over 2 MB, by keeping nothing and showing Please attach a photo (PNG, JPEG or WebP) up to 2 MB. (cleared when a message is sent); and show every image file part of a message as an img with src part.url and alt part.filename.",
+            "The Check attaches yellow-leaves.png (its bytes must be sent, its thumbnail shown, and Mali's answer appear), then picks a PDF and a 2 MB photo: the rule must show, and neither may be sent."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: slim.ts, old photos in the history",
+          "interview": true,
+          "body": [
+            "Export dropOldPhotos(messages), which returns new messages where every file part in every user message except the last becomes a text part [photo: FILENAME], leaving everything else as it was and the messages it got unchanged. Under if (import.meta.main), print the size of the given chat as model messages (JSON.stringify(await convertToModelMessages(chat)).length) before and after:",
+            "with the old photo: N bytes",
+            "without it: N bytes",
+            "Vikram will ask: what does Mali lose when the old photo becomes a note, and when is that a bad trade?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "File parts: how a photo travels inside a message, as a data: URL.",
+        "sendMessage({ text, files }): useChat reads the picked files for you.",
+        "What the model receives: a file part becomes an image in the request.",
+        "Checking files on the server: type, size, and where the bytes come from.",
+        "Showing photos in the chat, and refusing bad files on the page.",
+        "Photos in the history: what every later turn carries."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/asking-before-acting",
+          "text": "11. Asking before acting"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/data-parts-and-metadata",
+          "text": "13. Data parts and message metadata"
+        }
+      ],
+      "metaDescription": "By the end of this chapter a customer can attach a photo of a sick plant in Mali's chat, see it in the conversation, and get an answer about what is in it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/attachments",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "data-parts-and-metadata",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Data parts and message metadata",
+      "eyebrow": "The Vercel AI SDK · Chapter 13 of 21",
+      "lead": "By the end of this chapter your chat route can send more than the model's answer: a status line for the page while Mali works, suggested replies a customer can tap, and facts about each answer (which model, how many tokens). You will write the metadata, stream a status and suggestions from the route, and show all three on the page. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter your chat route can send more than the model's answer: a status line for the page while Mali works, suggested replies a customer can tap, and facts about each answer (which model, how many tokens). You will write the metadata, stream a status and suggestions from the route, and show all three on the page. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Ananya</strong> has been watching customers use Mali on her phone, and has three small requests.</p>\n<p>The first second after Send feels dead: the customer's message appears, then nothing, until the first word or tool arrives. She wants a line that says Mali has the message. After an answer about an order, customers often type the same next question (\"What if it arrives damaged?\"); she wants it as a button they can tap. And <strong>Vikram</strong> wants every answer to show which model wrote it and how many tokens it used, small and grey, so the team can spot an expensive conversation while testing.</p>\n<p>None of that is the model's text. The route from chapter 9 streams exactly what <code>streamText</code> produces, so it has no way to say anything of its own. <strong>Farhan</strong> says the UI message stream was built for this: the route can write its own parts into the stream, beside the model's, and attach facts to the message itself.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "metadata.ts: metadata about each answer",
+          "interview": false,
+          "body": [
+            "Export the type MaliMetadata and a function maliMetadata({ part }) that returns { model: 'lab-chat', createdAt: Date.now() } for the start part, { inputTokens, outputTokens, totalTokens } from part.totalUsage for the finish part, and undefined for every other part.",
+            "The Check calls it with a start part, a finish part with totalUsage 812 in, 37 out, 849 in all, and a text part."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "server.ts: a status, suggestions and metadata in the stream",
+          "interview": false,
+          "body": [
+            "Rewrite chapter 9's route with createUIMessageStream: in execute, first write a transient data-status part with the text Mali is reading your message..., then run streamText (Mali, the tools, isStepCount(5)) whose onChunk writes a data-suggestions part with the id next each time the model calls a tool, holding NEXT's line for every tool called so far; then merge toUIMessageStream({ stream: result.stream, messageMetadata: maliMetadata }). Keep chapter 7's 400 for a bad body.",
+            "The Check posts an order question (the status first; the suggestion What if my plant arrives damaged?; metadata with the tokens of both requests), a question that calls two tools (two suggestion parts, the last with both lines), and a question with no tool (no suggestions)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: the status, the suggestions and the tokens on the page",
+          "interview": false,
+          "body": [
+            "Add to chapter 9's chat: the text of each data-status part (from useChat's onData) shown in a status line while the chat is busy and cleared when it finishes; each reply of the message's last data-suggestions part as a button that sends that reply; and under each answer with metadata, MODEL · TOKENS tokens from metadata.model and metadata.totalTokens.",
+            "The Check uses its own route (task 2's shape) at the real pace: the status shows while Mali works and is gone after, the tokens line equals the lab model's usage, and pressing the suggestion sends it as the customer's next message."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "createUIMessageStream: a stream your route writes into, and the model's stream merged in.",
+        "Data parts: your own typed parts, data-<name>, kept in the message.",
+        "Transient parts: sent to the page once, never kept, read with onData.",
+        "Updating a part by writing the same id again.",
+        "Message metadata: facts about a message (messageMetadata), on start and finish.",
+        "Typed messages: UIMessage<Metadata, Data, Tools>, so the page knows the shapes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/attachments",
+          "text": "12. Photos as attachments"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/saving-chats",
+          "text": "14. Saving chats"
+        }
+      ],
+      "metaDescription": "By the end of this chapter your chat route can send more than the model's answer: a status line for the page while Mali works, suggested replies a customer…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/data-parts-and-metadata",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "saving-chats",
+      "partNumber": 2,
+      "partTitle": "The chat UI",
+      "title": "Saving chats",
+      "eyebrow": "The Vercel AI SDK · Chapter 14 of 21",
+      "lead": "By the end of this chapter a conversation with Mali survives a reload. You will keep each chat in a store under its own id, have the route load the chat, add the new message and save the answer, have the page open a saved chat and send only what is new, and measure how much a long chat can be trimmed before it goes to the model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter a conversation with Mali survives a reload. You will keep each chat in a store under its own id, have the route load the chat, add the new message and save the answer, have the page open a saved chat and send only what is new, and measure how much a long chat can be trimmed before it goes to the model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The chat UI",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Deepa</strong> forwarded a complaint: a customer asked Mali about her order, checked delivery to her pincode, then her phone locked. When she opened the website again, the chat was empty, and Mali had no idea what they had talked about. She had to start over, and she was not pleased.</p>\n<p>Today the whole chat lives in one place: <code>useChat</code>'s state, in the browser tab. A reload, a second tab, a phone that dropped the page: the chat is gone. And every message sends the whole chat again from the browser, tool results and all, so the request grows every turn. <strong>Farhan</strong> says the chat belongs on the server: give it an id, keep its messages in a store, and let the browser send only what is new.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "store.ts: a store for chats",
+          "interview": false,
+          "body": [
+            "Export createChat() (a new id from generateId(), its file holding []), loadChat(id) (the saved messages, or [] when there is no file) and saveChat(id, messages), keeping each chat as JSON in .chats/&lt;id&gt;.json next to store.ts. Refuse, with an Error, any id that is not only letters, digits, _ and -.",
+            "The Check creates a chat, saves two messages and reads them back, loads an id that was never saved, and tries ../escape and ../../shared/mali as ids."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "server.ts: the route loads and saves the chat",
+          "interview": false,
+          "body": [
+            "Export POST that reads { id, message }, answers 400 for a bad id, a missing message or a body that is not JSON, loads the chat with loadChat, adds the message, checks them all with safeValidateUIMessages and maliTools() (400 if not valid), streams Mali's answer as in chapter 9, and in toUIMessageStream passes originalMessages, generateMessageId: createIdGenerator({ prefix: 'msg', size: 16 }), and an onEnd that saves the messages with saveChat.",
+            "The Check sends three messages of one chat, one at a time: the saved file grows to 2, 4 and 6 messages, the answer's id in the stream is the id in the file, the follow-up And on Sundays? is understood from the saved chat, and the saved chat validates with its tool part."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Chat.tsx: open a saved chat, send only the new message",
+          "interview": false,
+          "body": [
+            "Give chapter 9's chat the props { id, initialMessages }, pass them to useChat as id and messages, and give DefaultChatTransport a prepareSendMessagesRequest that sends { body: { id, message: messages.at(-1) } }.",
+            "The Check opens the page with saved-chat.json and the id chat-kavya, wants the saved chat on the page at once, then sends a message and wants one request whose body has the id and only the new message, and the answer on the page."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: trim.ts, what does trimming save?",
+          "interview": true,
+          "body": [
+            "Turn saved-chat.json into model messages, add Can I pay by card?, and ask it twice with generateText (Mali, maliTools(), isStepCount(5)): the whole chat, then pruneMessages({ messages, toolCalls: 'before-last-message' }). Print:",
+            "whole: N messages, IN tokens in",
+            "pruned: N messages, IN tokens in",
+            "saved: D tokens (P%)",
+            "The Check reads the two requests and wants your counts to equal them.",
+            "Vikram will ask: what did pruning take out, and when would leaving it out make Mali answer worse?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Chat ids, and a store that keeps each chat's messages.",
+        "Saving on the server when the answer ends: originalMessages and onEnd.",
+        "Message ids that stay the same from the stream to the store: generateMessageId.",
+        "Loading a saved chat on the page: useChat's id and messages.",
+        "Sending only the last message: prepareSendMessagesRequest.",
+        "Checking what you load with safeValidateUIMessages, and trimming with pruneMessages."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/data-parts-and-metadata",
+          "text": "13. Data parts and message metadata"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/middleware",
+          "text": "15. Middleware"
+        }
+      ],
+      "metaDescription": "By the end of this chapter a conversation with Mali survives a reload. You will keep each chat in a store under its own id, have the route load the chat, add…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/saving-chats",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "middleware",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Middleware",
+      "eyebrow": "The Vercel AI SDK · Chapter 15 of 21",
+      "lead": "By the end of this chapter you can change what happens around every model call in one place, without touching the routes that make the calls. You will write a logging middleware that prints each call's model, tokens and time, a cache that answers a repeated question without asking the model again, a cache for streams that still streams, and you will wrap Mali's model in all of them, in the right order. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can change what happens around every model call in one place, without touching the routes that make the calls. You will write a logging middleware that prints each call's model, tokens and time, a cache that answers a repeated question without asking the model again, a cache for streams that still streams, and you will wrap Mali's model in all of them, in the right order. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mali is live on HariBhari's website, and two people have new questions.</p>\n<p><strong>Vikram</strong>, who looks after costs and uptime, wants to see every model call in the server log: which model, how many tokens, how long it took. When a bill looks high, he wants to know which calls made it. <strong>Deepa</strong>, who leads customer care, has noticed that a few questions arrive hundreds of times a day, word for word: \"What time do you deliver on Sundays?\", \"Can I pay by UPI?\". Every one is a model call HariBhari pays for, and every one gets the same answer.</p>\n<p>You could add a <code>console.log</code> after every <code>streamText</code> in the route, and an <code>if</code> around it that looks in a Map first. Then chapter 13's route, chapter 14's route that saves chats, and every route after them need the same lines, and they drift apart. <strong>Farhan</strong>, your mentor, says this is what middleware is for: code that wraps the model itself, so every call through that model gets it, and the routes stay as they are.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "log.ts: log every model call",
+          "interview": false,
+          "body": [
+            "Export logMiddleware, a LanguageModelMiddleware (specificationVersion 'v4') that prints one line for every call that reaches the model, and changes nothing else.",
+            "wrapGenerate awaits doGenerate(), prints [MODEL] generate: IN in, OUT out, MS ms and returns the result. wrapStream passes every part of the stream on through a TransformStream, and prints [MODEL] stream: IN in, OUT out, MS ms when the finish part passes. MODEL is model.modelId; IN and OUT come from the usage (inputTokens.total and outputTokens.total).",
+            "The Check wraps lab-chat-mini and lab-chat with your middleware, and wants one line per call with the model's own token counts, and the same answer, still streaming."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cache.ts: answer a repeated call from a cache",
+          "interview": false,
+          "body": [
+            "Export cacheMiddleware, a middleware whose wrapGenerate keeps each result in a Map under the key JSON.stringify({ model: model.modelId, params }), and returns the stored result when the same key comes again, without calling the model.",
+            "The Check asks the same question twice (0 model requests the second time, the same answer), then with other instructions, then on lab-chat-mini, and wants each of those to reach the model."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stream-cache.ts: cache a stream, replay it as a stream",
+          "interview": false,
+          "body": [
+            "Export streamCacheMiddleware, whose wrapStream records the parts of a stream (a TransformStream that pushes each part into a list and passes it on, and stores the list under the key in flush()), and on a hit returns simulateReadableStream({ chunks, chunkDelayInMs: 5 }) instead of calling the model. The key is made as in task 2.",
+            "The Check streams a long care guide twice: the second time 0 model requests, the same text in the same number of pieces, spread out in time, not all at once."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: mali.ts, the order of middlewares",
+          "interview": true,
+          "body": [
+            "Export maliModel: lab('lab-chat') wrapped with defaultSettingsMiddleware (temperature 0.3, maxOutputTokens 500), cacheMiddleware, streamCacheMiddleware and logMiddleware, in an order that makes the log print one line for every request that reaches the model and none for a cached answer.",
+            "The Check asks three questions, one twice, and streams one answer twice: every request carries temperature 0.3 and max_tokens 500, and the log has as many lines as there were model requests.",
+            "Vikram will ask: three questions, one asked twice. How many log lines, and why does the order decide it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a middleware is: a model wrapped in your code, with wrapLanguageModel.",
+        "Its three hooks: transformParams, wrapGenerate and wrapStream.",
+        "What the model is really sent (params), and the parts of a stream.",
+        "Logging a call and a stream, without slowing the stream down.",
+        "Caching a whole answer, and a stream you can replay as a stream.",
+        "defaultSettingsMiddleware, and why the order of middlewares matters."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/saving-chats",
+          "text": "14. Saving chats"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/guardrails",
+          "text": "16. Guardrails"
+        }
+      ],
+      "metaDescription": "Learn to change what happens around every model call in one place, without touching the routes that make the calls. You will write a logging middleware that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/middleware",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "guardrails",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Guardrails",
+      "eyebrow": "The Vercel AI SDK · Chapter 16 of 21",
+      "lead": "By the end of this chapter you can put rules around Mali that hold no matter what the model writes: a phone number a customer types never reaches the model, and a discount code the model makes up never reaches the customer, in a whole answer and in a stream that still streams. You will build both guards as middleware and measure what they change on Deepa's test messages. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put rules around Mali that hold no matter what the model writes: a phone number a customer types never reaches the model, and a discount code the model makes up never reaches the customer, in a whole answer and in a stream that still streams. You will build both guards as middleware and measure what they change on Deepa's test messages. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Diwali week is busy, and <strong>Deepa</strong> has two worries from her team's chat logs.</p>\n<p>The first is a code. A customer asked \"Is there a monsoon sale coupon?\", and Mali answered:</p>\n<pre><code>Yes! Use the code MONSOON50 at checkout for 50% off everything this monsoon.</code></pre>\n<p>There is no MONSOON50. Mali's instructions list the only two codes, GREEN10 and BALCONY15, and end with \"There are no other codes.\" The model invented one anyway. Now a customer expects half off, and Deepa's team has to say no to someone who was promised a discount by HariBhari's own website.</p>\n<p>The second is a phone number. Customers type them to ask for a call back:</p>\n<pre><code>Thanks! Our team will call you on 98861 23456 about this within a working day.</code></pre>\n<p>That number went to the model provider in the request, and came back in the answer. <strong>Ananya</strong> has promised customers that their phone numbers stay with HariBhari. The model does not need the number to say \"we'll call you\": the app does, and the app already has it.</p>\n<p>Instructions cannot fix either. <strong>Instructions ask; they do not make sure.</strong> A real model follows them most of the time, and \"most of the time\" across six hundred messages a day is a few promised discounts a week. <strong>Farhan</strong> says the answer is a <strong>guardrail</strong>: code that checks what goes in and what comes out, every time, outside the model. Chapter 15's middleware is the place for it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "redact.ts: phone numbers never reach the model",
+          "interview": false,
+          "body": [
+            "Export redact(text), which replaces every Indian mobile number (10 digits starting 6 to 9, whole or split 5 and 5 by a space or a dash, with or without +91 in front) by exactly [phone number], and leaves pincodes, order ids and prices alone.",
+            "Export redactPhones, a middleware whose transformParams returns params with the text parts of every user message redacted.",
+            "The Check sends a conversation with a number in an earlier message and one in the last, and wants no phone number in the request the model received, the pincode still there, and Mali's instructions unchanged."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "coupons.ts: no made-up codes in a whole answer",
+          "interview": false,
+          "body": [
+            "Export SAFE_LINE (exactly as the starter gives it), guard(text) and couponGuard. guard returns SAFE_LINE when the text holds a code (3 or more capital letters followed by 1 to 3 digits) that is not one of COUPONS, and the text unchanged otherwise. couponGuard's wrapGenerate returns doGenerate()'s result with every text part guarded.",
+            "The Check asks for a Diwali discount code (the lab model makes one up) and wants SAFE_LINE, and asks about coupons and wants the answer with GREEN10 and BALCONY15 untouched."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stream-guard.ts: guard a stream, keep it streaming",
+          "interview": false,
+          "body": [
+            "Export streamGuard, a middleware whose wrapStream holds text back until a sentence ends ('. '), then sends everything up to the last '. ' on as one guarded text-delta, and when the text-end part arrives sends what is still held, guarded, before it. Other parts pass through.",
+            "The Check streams a made-up code (no piece may show it; the customer sees SAFE_LINE), a short answer (all of it arrives), and, at the real pace, a long care guide: the same text as the model wrote, in at least 5 pieces, the first one before half the time has passed."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: measure.ts, what do the guards change?",
+          "interview": true,
+          "body": [
+            "Ask Deepa's five messages (in the starter, in order) with MALI_INSTRUCTIONS on plain lab('lab-chat'), then on lab('lab-chat') wrapped with redactPhones and couponGuard. For each, count the answers holding a made-up code and the answers holding a phone number, and print:",
+            "plain: N made-up codes, M phone numbers repeated",
+            "guarded: N made-up codes, M phone numbers repeated",
+            "The Check reads the 10 requests and the lab model's answers, and wants your counts, and no phone number in any guarded request.",
+            "Deepa will ask: Mali's instructions already say there are no other codes. Why is that not enough?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Input guards with transformParams: change what the model is sent.",
+        "Output guards with wrapGenerate: check a whole answer before anyone sees it.",
+        "Output guards on a stream, and why checking each piece is not enough.",
+        "Holding back as little as possible, so the stream keeps streaming.",
+        "Measuring a guard: what reached the customer, before and after."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/middleware",
+          "text": "15. Middleware"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/providers-and-fallbacks",
+          "text": "17. Providers and fallbacks"
+        }
+      ],
+      "metaDescription": "Learn to put rules around Mali that hold no matter what the model writes: a phone number a customer types never reaches the model, and a discount code the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/guardrails",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "providers-and-fallbacks",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Providers and fallbacks",
+      "eyebrow": "The Vercel AI SDK · Chapter 17 of 21",
+      "lead": "By the end of this chapter you can choose Mali's models in one place and keep Mali answering when a provider fails. You will give the models short names of your own, look them up by a string, ask the same model through two different providers, meet the two OpenAI APIs, fall back to a second model when the first is down, and price one chat on two models. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can choose Mali's models in one place and keep Mali answering when a provider fails. You will give the models short names of your own, look them up by a string, ask the same model through two different providers, meet the two OpenAI APIs, fall back to a second model when the first is down, and price one chat on two models. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mali is nearly ready for customers, and <strong>Vikram</strong>, who looks after costs and uptime, has two questions before Ananya switches it on. First: \"Model names are written all over our code. When we move a job to a cheaper model, how many files do we change?\" Second: \"Last Diwali our payment provider went down for forty minutes. What does Mali do when its model provider goes down?\"</p>\n<p>So far every file says <code>lab('lab-chat')</code>. Changing a model means finding every one of them. And when the provider answers <code>503</code>, the call fails: the SDK tries three times, waits about <strong>6 seconds</strong>, then throws, and the customer sees nothing. In Diwali week, that is hundreds of customers.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "providers.ts: name the models once",
+          "interview": false,
+          "body": [
+            "Export mali, a customProvider (from 'ai') with two languageModels: 'mali-fast' is lab('lab-chat-mini') and 'mali-smart' is lab('lab-chat') (lab from ../../shared/mali.ts), and no fallbackProvider, so any other name fails with a NoSuchModelError. Export registry, createProviderRegistry({ lab, mali }), so 'mali:mali-fast' and 'lab:lab-chat-large' name models.",
+            "Under if (import.meta.main), ask Do you replace broken plants? with MALI_INSTRUCTIONS through registry.languageModel('mali:mali-fast'), then 'mali:mali-smart', and print one line each:",
+            "ID (MODEL): ANSWER",
+            "with MODEL from result.response.modelId."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "two-apis.ts: one model, two providers",
+          "interview": false,
+          "body": [
+            "Make an OpenAI provider with createOpenAI (from @ai-sdk/openai): baseURL process.env.OPENAI_BASE_URL, apiKey process.env.OPENAI_API_KEY. Ask What does shipping cost? with MALI_INSTRUCTIONS through lab('lab-chat'), then through openai.chat('lab-chat'), and print:",
+            "openai-compatible: FIRST ANSWER",
+            "openai chat: SECOND ANSWER",
+            "same: true or false",
+            "Then ask through openai('lab-chat'), catch the error, and when APICallError.isInstance(error), print openai responses: STATUS MESSAGE (error.statusCode and error.message)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "fallback.ts: a backup when a provider is down",
+          "interview": false,
+          "body": [
+            "Export withFallback(primary, backup): it returns wrapLanguageModel({ model: primary, middleware }) with a middleware (specificationVersion 'v4') whose wrapGenerate returns await doGenerate(), or, when that throws an APICallError with isRetryable true, backup.doGenerate(params); and whose wrapStream does the same with doStream. Any other error is thrown again.",
+            "The Check asks through withFallback(lab('lab-chat-down'), lab('lab-chat-mini')) with generateText and with streamText, and wants one 503, then one answer from mini, quickly; a working primary used alone; and a 400 thrown, not sent to the backup."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cost-per-model.ts, the same chat on two models",
+          "interview": true,
+          "body": [
+            "Have one three-turn chat with Mali (MALI_INSTRUCTIONS, keeping the history) on lab('lab-chat'), then the same chat, with a new history, on lab('lab-chat-mini'): Do you take cash? then And UPI? then What if my plant arrives damaged?",
+            "Print each model's three turns added up, with lab-chat at ₹200 in and ₹800 out and lab-chat-mini at ₹15 in and ₹60 out, a million tokens, rupees with 4 decimals:",
+            "MODEL: IN in, OUT out, ₹COST",
+            "Then lab-chat-mini costs N times less, N being lab-chat's cost over mini's, with 1 decimal.",
+            "Vikram will ask: mini gives the same answers here for far less, so why not use it for everything?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "customProvider: your own names for models (mali-fast, mali-smart).",
+        "createProviderRegistry: one place that turns 'provider:model' strings into models.",
+        "@ai-sdk/openai and the two OpenAI APIs: Chat Completions and Responses.",
+        "A fallback: a middleware that asks a second model when the first one fails.",
+        "Cost per model: what the same chat costs on a big model and a small one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/guardrails",
+          "text": "16. Guardrails"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/errors-retries-and-abort",
+          "text": "18. Errors, retries and abort"
+        }
+      ],
+      "metaDescription": "Learn to choose Mali's models in one place and keep Mali answering when a provider fails. You will give the models short names of your own, look them up by a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/providers-and-fallbacks",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "errors-retries-and-abort",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Errors, retries and abort",
+      "eyebrow": "The Vercel AI SDK · Chapter 18 of 21",
+      "lead": "By the end of this chapter you can tell a provider's short hiccup from a real outage, decide how long Mali may take, say sorry kindly when it fails, let the customer try again, and stop the model when the customer stops reading. You will read the SDK's errors, set retries and timeouts, give the chat route a safe error message and a stop signal, and add Retry to the chat. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell a provider's short hiccup from a real outage, decide how long Mali may take, say sorry kindly when it fails, let the customer try again, and stop the model when the customer stops reading. You will read the SDK's errors, set retries and timeouts, give the chat route a safe error message and a stop signal, and add Retry to the chat. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 17 gave Mali a backup model. <strong>Vikram</strong> is glad, but a backup is the last line, not the first: \"Most failures are not outages. A provider is busy for a second, or slow for ten. What does Mali do then? And when a customer gives up and closes the chat, are we still paying for the answer?\"</p>\n<p><strong>Deepa</strong> has a different worry. She tried Mali on a bad afternoon and saw this under her question: <strong>\"An error occurred.\"</strong> No idea what happened, no way to try again, so she typed the whole question a second time. \"If I do that, customers will too. Then they call us.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "errors.ts: a hiccup or an outage?",
+          "interview": false,
+          "body": [
+            "Export async function ask(modelId, question, maxRetries?): it asks lab(modelId) the question with MALI_INSTRUCTIONS, passes maxRetries to generateText, and returns result.text. When it fails, it returns one line instead:",
+            "for a RetryError (RetryError.isInstance): RetryError after N attempts, last status S, with N = error.errors.length and S = error.lastError's statusCode;",
+            "for an APICallError (APICallError.isInstance): APICallError S, retryable: true or false, from error.statusCode and error.isRetryable;",
+            "anything else is thrown again."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "timeouts.ts: give up in time",
+          "interview": false,
+          "body": [
+            "Export TOO_SLOW, a kind sentence for a customer, and async function askInTime(question, ms): it asks lab('lab-chat-slow') (4 s to answer) with MALI_INSTRUCTIONS and timeout: ms, and returns result.text, or TOO_SLOW when the error thrown is named TimeoutError; any other error is thrown again.",
+            "The Check asks with 1000 ms (TOO_SLOW in about 1 s, and the request closed, status 499) and with 8000 ms (the answer)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "server.ts: fail kindly, stop in time",
+          "interview": false,
+          "body": [
+            "Export SORRY, a kind sentence, and chatRoute(model): a function that returns a chat route, POST(req), as in chapter 9 (streamText with the given model, MALI_INSTRUCTIONS, the converted UI messages, maliTools() and isStepCount(5), returned with createUIMessageStreamResponse and toUIMessageStream), plus abortSignal: req.signal and an onError that logs on streamText, and onError: () =&gt; SORRY on toUIMessageStream. Then export const POST = chatRoute(lab('lab-chat')).",
+            "The Check posts to chatRoute(lab('lab-chat-down')) and wants one error event that says SORRY; and it stops reading a long answer after 5 pieces and wants the model's request closed (499)."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "Chat.tsx: an error the customer can retry",
+          "interview": false,
+          "body": [
+            "In the given chat, take error and regenerate from useChat. While error is set, show error.message and a button named Retry that calls regenerate().",
+            "The Check's route fails the first time (its stream ends with an error event) and works after: the page should show the error's message, then, after Retry, the answer, the error gone, and the customer's question only once."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Retries: what the SDK does by itself when a call fails, and maxRetries.",
+        "The SDK's errors: APICallError and RetryError, checked with isInstance.",
+        "Timeouts: timeout and abortSignal, and what a time limit saves.",
+        "Errors in a stream: onError for your log, onError for the customer.",
+        "Retry in the UI: useChat's error and regenerate.",
+        "Stop that reaches the model: abortSignal: req.signal."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/providers-and-fallbacks",
+          "text": "17. Providers and fallbacks"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/usage-and-cost",
+          "text": "19. Tokens and cost"
+        }
+      ],
+      "metaDescription": "Learn to tell a provider's short hiccup from a real outage, decide how long Mali may take, say sorry kindly when it fails, let the customer try again, and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/errors-retries-and-abort",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "usage-and-cost",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Tokens and cost",
+      "eyebrow": "The Vercel AI SDK · Chapter 19 of 21",
+      "lead": "By the end of this chapter you can say what every one of Mali's answers cost, in tokens and in rupees, and stop a chat that would cost too much. You will read the usage of a multi-step answer, price tokens with a model's prices (cached ones too), send each answer's cost with it, and give a chat a budget. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what every one of Mali's answers cost, in tokens and in rupees, and stop a chat that would cost too much. You will read the usage of a multi-step answer, price tokens with a model's prices (cached ones too), send each answer's cost with it, and give a chat a budget. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ananya wants Mali on every page of the website by Diwali. <strong>Vikram</strong> wants a number first: \"Six hundred chats a day. What does one cost? And is there a chat that could cost us ₹50 by itself?\"</p>\n<p>Chapter 1 priced a single call: input tokens times one price, output tokens times another. Mali is not a single call any more. One question can take three requests (search, add to cart, answer), and a long chat sends its whole history again every turn. Which tokens is HariBhari really paying for?</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "usage.ts: one step, or all of them?",
+          "interview": false,
+          "body": [
+            "Ask with generateText: lab('lab-chat'), MALI_INSTRUCTIONS, tools: maliTools(), stopWhen: isStepCount(5), and the prompt Find a pet-safe plant under ₹500 and add it to my cart.",
+            "Print one line per step from result.steps' usage, step N: IN in, OUT out; then final step: IN in, OUT out from result.finalStep.usage; then all steps: IN in, OUT out from result.usage."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cost.ts: tokens into rupees",
+          "interview": false,
+          "body": [
+            "Export PRICES (lab-chat: input 200, cachedInput 50, output 800; lab-chat-mini: input 15, cachedInput 4, output 60, rupees a million tokens) and rupees(usage, modelId): cached input tokens (usage.inputTokenDetails.cacheReadTokens, maybe undefined) at the cachedInput price, the other input tokens at the input price, output tokens at the output price, over a million, not rounded. A model with no price throws an Error."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "server.ts: the cost of each answer, sent with it",
+          "interview": false,
+          "body": [
+            "Export POST, the chat route of chapter 9 (lab('lab-chat'), MALI_INSTRUCTIONS, the converted UI messages, maliTools(), isStepCount(5), abortSignal: req.signal), with a messageMetadata function on toUIMessageStream: for the finish part, return { model: 'lab-chat', inputTokens, cachedTokens, outputTokens, rupees } from part.totalUsage (cachedTokens from inputTokenDetails.cacheReadTokens ?? 0, rupees from your ./cost.ts); for other parts, undefined."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: budget.ts, a budget for a chat",
+          "interview": true,
+          "body": [
+            "Export overBudget(maxRupees): a stop condition, ({ steps }) =&gt; boolean, true once the steps so far cost maxRupees or more, adding up rupees(step.usage, step.model.modelId) from ./cost.ts.",
+            "The Check runs a three-step chat with stopWhen: [isStepCount(5), overBudget(max)] for budgets of ₹0.15, ₹0.40 and ₹1 and compares the steps it ran with what each step really cost.",
+            "Vikram will ask: the budget stopped the chat after the plant went into the cart, before Mali said so. Is a stop condition the right place for a budget?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "usage across steps: result.usage (all steps) against result.finalStep.usage (the last).",
+        "Rupees from tokens: a model's prices, and a function that applies them.",
+        "Cached input tokens: why a long chat's next turn can be cheaper, and how to count it.",
+        "Cost in message metadata: each answer carries its tokens and rupees.",
+        "A budget: a stop condition that ends a chat before it costs too much."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/errors-retries-and-abort",
+          "text": "18. Errors, retries and abort"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/testing-with-mock-models",
+          "text": "20. Testing with mock models"
+        }
+      ],
+      "metaDescription": "Learn to say what every one of Mali's answers cost, in tokens and in rupees, and stop a chat that would cost too much. You will read the usage of a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/usage-and-cost",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "testing-with-mock-models",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Testing with mock models",
+      "eyebrow": "The Vercel AI SDK · Chapter 20 of 21",
+      "lead": "By the end of this chapter you can test Mali's code without calling a model: the chat route, a tool call and the answer after it, and the fallback middleware, each with a mock model you control. You will write Vitest tests with the SDK's MockLanguageModelV4, stream parts of your own with simulateReadableStream, script a model's steps with mockValues, and see how a Check judges a test: by breaking the code and watching the test fail. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test Mali's code without calling a model: the chat route, a tool call and the answer after it, and the fallback middleware, each with a mock model you control. You will write Vitest tests with the SDK's MockLanguageModelV4, stream parts of your own with simulateReadableStream, script a model's steps with mockValues, and see how a Check judges a test: by breaking the code and watching the test fail. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mali changes every day now. Deepa asks for a new rule in the instructions, Farhan adds a tool, Vikram moves a job to a cheaper model. Each change could break something that worked yesterday: the instructions dropped by mistake, a step limit removed, an error message leaking. <strong>Ananya</strong> wants to ship a change in the morning without holding her breath.</p>\n<p>So far you have checked Mali by asking it things and reading the answers. That does not scale. A real model costs money for every test, is slow, needs the internet and a key, and does not answer the same way twice. A test that sometimes passes is worse than none. And some cases you cannot even make happen on demand: a provider that is down, a model that asks for a tool with exactly these arguments.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "route.test.ts: test the chat route with a mock model",
+          "interview": false,
+          "body": [
+            "Write Vitest tests that give chatRoute (from ./server.ts, given) a MockLanguageModelV4 (from 'ai/test') and post a chat to the route. Test that: the answer streams as the mock's text-delta pieces; the model's first prompt message is { role: 'system', content: MALI_INSTRUCTIONS } and its last holds the customer's text (doStreamCalls[0].prompt); a mock whose doStream throws gives one error event whose errorText is SORRY.",
+            "The Check runs your tests on the given route (all must pass, with no request to the lab model) and on broken copies of it (each must make a test fail)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tools.test.ts: a tool call and the answer after it",
+          "interview": false,
+          "body": [
+            "Write a test with a mock model that answers in two steps (mockValues from 'ai/test'): first a tool-call part for getOrder with the input '{\"orderId\":\"HB-1042\"}' and a finish with unified 'tool-calls', then a text answer. Post one message to chatRoute(model) and expect: two model calls, the second call's prompt ending with the tool's result (HB-1042 is out for delivery), and a stream with a tool-output-available event and the mock's answer."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: fallback.test.ts, test the fallback",
+          "interview": true,
+          "body": [
+            "Write tests for withFallback (from ./fallback.ts, given) with mock models and generateText (maxRetries: 0): a primary that throws an APICallError with statusCode 503 gives the backup's answer, with one backup call; a primary that throws a 400 makes generateText reject, with the backup never called; a working primary gives its own answer, the backup unused.",
+            "Vikram will ask: these tests never call a real model. What can they not catch, and what would you do about that?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Mock models: MockLanguageModelV4 from ai/test, a model whose answers you write.",
+        "The model's side of a call: stream parts, finish reasons and usage as a provider gives them.",
+        "simulateReadableStream: a stream of parts, with delays if you want them.",
+        "What the model was sent: doStreamCalls and doGenerateCalls.",
+        "A model in steps: mockValues for a tool call, then an answer.",
+        "Good tests: tests that fail when the code breaks, and what mocks cannot catch."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/usage-and-cost",
+          "text": "19. Tokens and cost"
+        },
+        {
+          "href": "/learn/vercel-ai-ts/capstone",
+          "text": "21. Capstone: Ask Mali, end to end"
+        }
+      ],
+      "metaDescription": "Learn to test Mali's code without calling a model: the chat route, a tool call and the answer after it, and the fallback middleware, each with a mock model…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/testing-with-mock-models",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 3,
+      "partTitle": "Ready for customers",
+      "title": "Capstone: Ask Mali, end to end",
+      "eyebrow": "The Vercel AI SDK · Chapter 21 of 21",
+      "lead": "By the end of this chapter Ask Mali is whole: one chat route that does everything this lab taught, one chat page that shows all of it, and a scorecard that says whether it is ready. You will put the pieces together yourself, run Deepa's twelve test conversations through them, and answer the questions a team asks before a launch. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Ask Mali is whole: one chat route that does everything this lab taught, one chat page that shows all of it, and a scorecard that says whether it is ready. You will put the pieces together yourself, run Deepa's twelve test conversations through them, and answer the questions a team asks before a launch. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for customers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>It is Monday of Diwali week. <strong>Ananya</strong> wants Ask Mali on the website by Wednesday. Over twenty chapters you built each piece on its own: tools, streaming, cards, approval, photos, guardrails, a fallback, costs, tests. Each worked in its chapter. A customer does not meet them one at a time. One message can need a search, a card, a guard and a cost, all in the same stream, and a mistake in how the pieces fit is a mistake the customer sees.</p>\n<p><strong>Deepa</strong> has the last word: twelve conversations, the ones her team answers most often, and Mali goes live when all twelve are right. <strong>Vikram</strong> has his own line: no chat above <strong>₹1</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: Ask Mali, the whole route",
+          "interview": false,
+          "body": [
+            "Export SORRY, chatRoute(model) and POST = chatRoute(withFallback(lab('lab-chat'), lab('lab-chat-mini'))). chatRoute wraps the model with [redactPhones, couponGuard] (./guards.ts) and returns POST(req), which: answers 400 to a body that is not JSON, to messages safeValidateUIMessages refuses, and to a file part that is not a PNG, JPEG or WebP photo under 2 MB; streams with MALI_INSTRUCTIONS, the converted messages, maliTools(cart) with one Cart per chat id, toolApproval: { addToCart: 'user-approval' }, isStepCount(5), abortSignal: req.signal; and answers through toUIMessageStream with originalMessages, onError: () =&gt; SORRY, messageMetadata { model: 'lab-chat', tokens, rupees } at the finish part, and onEnd saving the chat with saveChat(body.id, messages)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Chat.tsx: Ask Mali, the whole page",
+          "interview": false,
+          "body": [
+            "Starting from the given chat, draw every part: file parts as an &lt;img&gt;; searchPlants' output as a PlantCard per plant (./Cards.tsx) whose onAdd sends Add 1 NAME to my cart; checkDelivery's as a DeliveryCard; getOrder's as an OrderCard; a waiting line while a tool runs; an addToCart in approval-requested as Approve and Deny buttons calling addToolApprovalResponse (with sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses); the cost under an answer as ₹ and metadata.rupees with 4 decimals; and a photo picker whose files go with sendMessage({ text, files }).",
+            "The Check runs Deepa's twelve conversations through your page and your route."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: scorecard.ts, Deepa's twelve",
+          "interview": true,
+          "body": [
+            "Run CONVERSATIONS (./deepa.ts) through POST (./server.ts): for each, a chat id new on every run; for each turn, post { id, messages: [...loadChat(id), message] } with the photo as a file part on the first turn; read the answer with readAnswer. Score the last answer (says matches, never does not, waits is approval-requested) and print pass  NAME or FAIL  NAME: what was wrong, then N of 12 right, ₹X a chat (every answer's metadata.rupees added up, over 12, 4 decimals).",
+            "Deepa will ask: twelve pass. What would you add to these twelve before Mali goes live, and how often would you run them?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Composition: how the pieces stack in one route, and in which order.",
+        "The whole page: text, cards, approval, photos, errors and cost in one component.",
+        "Acceptance tests: Deepa's twelve conversations as a scorecard.",
+        "Launch questions: what to check before customers arrive, and after."
+      ],
+      "pager": [
+        {
+          "href": "/learn/vercel-ai-ts/testing-with-mock-models",
+          "text": "20. Testing with mock models"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Ask Mali is whole: one chat route that does everything this lab taught, one chat page that shows all of it, and a scorecard that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/vercel-ai-ts/capstone",
+      "index": 20,
+      "number": 21
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:39.480Z"
+}

@@ -1,0 +1,1714 @@
+{
+  "title": "Claude and the Anthropic SDK (TypeScript)",
+  "description": "Build with Claude and the Anthropic SDK in TypeScript: the Messages API, streaming, tools, structured output, vision and PDFs, prompt caching, thinking and batches.",
+  "story": "Parchi, a Jaipur startup, helps families claim health insurance. You build Sahay, a claims assistant that reads bills and policies with Claude, and measure what caching, models and effort cost.",
+  "summary": "21 chapters and 86 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build with Claude and the Anthropic SDK in TypeScript: the Messages API, streaming, tools, structured output, vision and PDFs, prompt caching, thinking and batches. 21 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Use the Messages API: content blocks, stop reasons, streaming and models",
+    "Call tools, get structured output, read photos and PDFs with citations",
+    "Cut cost with prompt caching, effort and batches, and handle errors and rate limits"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The Messages API",
+      "chapters": [
+        "meet-parchi",
+        "system-and-conversations",
+        "stop-reasons-and-limits",
+        "streaming",
+        "models-and-cost"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Tools and structure",
+      "chapters": [
+        "tool-use",
+        "parallel-tools-and-tool-choice",
+        "the-tool-runner",
+        "structured-output",
+        "vision",
+        "pdfs-and-citations"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Cost",
+      "chapters": [
+        "token-counting",
+        "prompt-caching",
+        "cache-invalidation-and-savings",
+        "thinking-and-effort",
+        "thinking-in-tool-loops",
+        "message-batches",
+        "errors-retries-and-rate-limits"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Ship it",
+      "chapters": [
+        "an-agent-the-claude-way",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "claude-ts",
+  "source": "https://labs.chaicode.com/learn/claude-ts",
+  "chapterCount": 21,
+  "taskCount": 86,
+  "chapters": [
+    {
+      "slug": "meet-parchi",
+      "partNumber": 1,
+      "partTitle": "The Messages API",
+      "title": "Meet Parchi, and your first Claude call",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 1 of 21",
+      "lead": "By the end of this chapter you can send a request to Claude with the official TypeScript SDK, read everything that comes back (the content blocks, the stop reason, the token usage), turn that usage into dollars, and explain why Claude was wrong about a hospital bill while sounding completely sure. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send a request to Claude with the official TypeScript SDK, read everything that comes back (the content blocks, the stop reason, the token usage), turn that usage into dollars, and explain why Claude was wrong about a hospital bill while sounding completely sure. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The Messages API",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Parchi</strong>, in Jaipur, helps families claim their health insurance. A family sends a photo of the hospital bill, the pharmacy slip, the discharge summary; Parchi reads them against the policy wording and tells the family, before the insurer decides, what will be paid, what will not, and why. Four hundred bills a week come in on WhatsApp, and three people read them by hand.</p>\n<p><strong>Meher</strong>, Parchi's founder, spent eight years at a hospital billing desk, and she wants an assistant that does the first reading for the team. <strong>Arjun</strong>, the senior engineer, will build it with you on Claude, with Anthropic's official TypeScript SDK. <strong>Kamla</strong> runs the claims desk and brings the real, messy bills. <strong>Farhan</strong>, in finance, asks what every answer costs. The assistant will be called <strong>Sahay</strong>, \"help\".</p>\n<p>If you have called a model before, you used an OpenAI-style API: a <code>messages</code> list, <code>choices[0].message.content</code>, <code>finish_reason</code>. Claude's Messages API looks close enough to guess at, and the guesses break. The reply is not a string but a list of <strong>content blocks</strong>, and on Claude Opus 5.5 the first block is often not text, so <code>content[0].text</code> gives you <code>undefined</code>. <code>max_tokens</code> is required. The system prompt is not a message. The usage fields have other names, and the cache adds two more. This chapter reads a Claude reply properly, field by field, before any of Sahay is built.</p>",
+      "lesson": "<h3>The lab's Claude</h3><p>This lab has no internet, so it brings its own Claude: a stand-in that speaks the <strong>same HTTP API as Anthropic's</strong>, <code>POST /v1/messages</code>, with the same request and reply shapes, the same errors, the same streaming events and the same rules for each model. Two environment variables point the official SDK at it, and your code never mentions them:</p>\n<pre><code>ANTHROPIC_BASE_URL=http://127.0.0.1:11500\nANTHROPIC_API_KEY=sk-ant-lab-not-a-real-key</code></pre>\n<p>The stand-in is a predictable program, not a neural network. It reads only what your request sends (the system prompt, the messages, documents, images, tool results), never Parchi's files directly, and it answers the same way every time, so a Check can measure what your code changed. Its answers are about Parchi's claims and policy; ask it about anything else and it says so. Its token counts come from its own tokenizer, in Claude's range: real Claude counts differently, and the only true count is what the API reports. The prices are Anthropic's real ones.</p>\n<p>To try a real Claude model with the same code, on a machine with internet and your own API key from the Claude Console, unset <code>ANTHROPIC_BASE_URL</code> and set <code>ANTHROPIC_API_KEY</code> to your key. Never paste a real key into the lab.</p>\n<h3>Your first request</h3><pre><code>import Anthropic from '@anthropic-ai/sdk';\n\nconst client = new Anthropic();\nconst reply = await client.messages.create({\n  model: 'claude-opus-5-5',\n  max_tokens: 1024,\n  messages: [{ role: 'user', content: 'Hello! Can you help me with an insurance claim?' }],\n});\nconsole.log(JSON.stringify(reply, null, 2));</code></pre>\n<p><code>new Anthropic()</code> reads the key and the address from the environment. Without a key it stops before it sends anything:</p>\n<pre><code>Error: Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set. Or for the \"Authorization\" header to be explicitly omitted</code></pre>\n<p>With the lab's key, it prints the whole reply (<code>node hello.ts</code>):</p>\n<pre><code>{\n  \"id\": \"msg_01w94nedzdVF2IE0I0otK4GN\",\n  \"type\": \"message\",\n  \"role\": \"assistant\",\n  \"model\": \"claude-opus-5-5\",\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"Namaste! I'm Claude, an AI assistant made by Anthropic. How can I help you today?\"\n    }\n  ],\n  \"stop_reason\": \"end_turn\",\n  \"stop_sequence\": null,\n  \"stop_details\": null,\n  \"usage\": {\n    \"input_tokens\": 16,\n    \"cache_creation_input_tokens\": 0,\n    \"cache_read_input_tokens\": 0,\n    ...\n    \"output_tokens\": 24,\n    ...\n    \"service_tier\": \"standard\",\n    ...\n  }\n}</code></pre>\n<p>(The usage object is trimmed: the <code>...</code> lines are fields for caching and server tools that later chapters use.)</p>\n<h3>Three fields every request needs</h3><ul><li><strong><code>model</code></strong>: which Claude answers. The current models are <code>claude-opus-5-5</code> (the most capable of the three, and the lab's default), <code>claude-sonnet-5-5</code> (fast and capable for everyday work) and <code>claude-haiku-5-5</code> (the fastest and cheapest). Ids are written exactly so, with no date on the end. A wrong id is a <code>404 not_found_error</code>.</li><li><strong><code>max_tokens</code></strong>: the most tokens the reply may use. It is required, and a reply that reaches it stops in the middle (chapter 3). Thinking, which Opus 5.5 always does, counts towards it too.</li><li><strong><code>messages</code></strong>: the conversation, a list of <code>{ role, content }</code> where <code>role</code> is <code>'user'</code> or <code>'assistant'</code>. The first message is the user's. <code>content</code> can be a string, as here, or a list of blocks (images and documents come in blocks, in chapters 10 and 11).</li></ul>\n<p>There is one endpoint, <code>POST /v1/messages</code>. Tools, images, PDFs, thinking, caching and structured output are all fields of this same request, not other APIs.</p>\n<h3>What comes back: a Message</h3><p>The reply is a <strong><code>Message</code></strong> (the SDK's type <code>Anthropic.Message</code>):</p>\n<table><thead><tr><th>Field</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>the message's id, <code>msg_...</code> (log it: support asks for it)</td></tr><tr><td><code>role</code></td><td>always <code>'assistant'</code></td></tr><tr><td><code>model</code></td><td>the model that answered</td></tr><tr><td><code>content</code></td><td>the reply, as a <strong>list of content blocks</strong></td></tr><tr><td><code>stop_reason</code></td><td>why it stopped: <code>end_turn</code> here, the model finished</td></tr><tr><td><code>usage</code></td><td>the tokens that went in and came out, which is what you pay for</td></tr></tbody></table>\n<p><code>stop_reason</code> is <code>end_turn</code> when Claude finished on its own. Chapter 3 meets the others: <code>max_tokens</code> (cut off by your limit), <code>stop_sequence</code>, <code>tool_use</code> (it wants to call a tool, chapter 6), <code>refusal</code>, <code>pause_turn</code>. A program should look at <code>stop_reason</code> before it trusts <code>content</code>.</p>\n<h3>Content is a list of blocks</h3><p>Gopal Meena's bill is a harder message: eight lines and a question, \"How much will the policy pay?\". Send it the same way and look at the types of the blocks:</p>\n<pre><code>console.log(reply.content.map((b) =&gt; b.type));\nconsole.log((reply.content[0] as { text?: string }).text);</code></pre>\n<pre><code>[ 'thinking', 'text' ]\nundefined</code></pre>\n<p>Two blocks, and the first is not text. Claude Opus 5.5 <strong>always thinks</strong> before it answers a question that needs working out (chapter 15 is about thinking), and the thinking comes back as its own block, before the text. By default the thinking's words are left out: the block is there with an empty <code>thinking</code> field and a <code>signature</code>, and the tokens are still counted. So <code>content[0].text</code> is <code>undefined</code>, and a program that prints it prints <code>undefined</code> to a family.</p>\n<p>The types stop you. <code>typecheck</code> (the lab's TypeScript check) refuses <code>reply.content[0].text</code>:</p>\n<pre><code>notype.ts:4:30 - error TS2339: Property 'text' does not exist on type 'ContentBlock'.\n  Property 'text' does not exist on type 'BashCodeExecutionToolResultBlock'.</code></pre>\n<p><code>ContentBlock</code> is a union of a dozen block types (text, thinking, tool_use, results of Anthropic's server tools...), and only some have <code>text</code>. Narrow it first, and TypeScript knows which fields exist:</p>\n<pre><code>for (const block of reply.content) {\n  if (block.type === 'text') console.log(block.text);\n}</code></pre>\n<p>Here is that request and its reply, step by step:</p>\n<p>Use the SDK's own types (<code>Anthropic.Message</code>, <code>Anthropic.MessageParam</code>, <code>Anthropic.ContentBlock</code>) instead of writing your own: they change with the API, and yours would not.</p>\n<h3>Usage, and what it cost</h3><p>Claude is billed by the token. <code>usage.input_tokens</code> is what you sent (the messages and everything else in the request), and <code>usage.output_tokens</code> is what came back, <strong>thinking included</strong>. Gopal's question on Opus 5.5:</p>\n<pre><code>107 164 { thinking_tokens: 132 }</code></pre>\n<p>107 tokens in, 164 out, and 132 of those 164 were thinking you never saw. Prices are in US dollars <strong>per million tokens</strong>, and output costs five times as much as input (<code>shared/prices.ts</code> has them):</p>\n<table><thead><tr><th>Model</th><th>Input</th><th>Output</th></tr></thead><tbody><tr><td><code>claude-opus-5-5</code></td><td>$4.00</td><td>$20.00</td></tr><tr><td><code>claude-sonnet-5-5</code></td><td>$2.00</td><td>$10.00</td></tr><tr><td><code>claude-haiku-5-5</code></td><td>$0.10</td><td>$0.50</td></tr></tbody></table>\n<p>So Gopal's answer cost 107 x $4 / 1,000,000 + 164 x $20 / 1,000,000 = <strong>$0.003708</strong>. A third of a US cent sounds like nothing; Farhan multiplies it by four hundred bills a week, several questions a bill, and a model choice that changes it twentyfold. Chapter 5 is about choosing; caching (chapter 13) and batches (chapter 17) are how the bill comes down.</p>\n<h3>Coming from the OpenAI-style API</h3><table><thead><tr><th>OpenAI-style chat completions</th><th>Claude's Messages API</th></tr></thead><tbody><tr><td><code>POST /v1/chat/completions</code></td><td><code>POST /v1/messages</code></td></tr><tr><td><code>max_tokens</code> optional</td><td><code>max_tokens</code> <strong>required</strong></td></tr><tr><td>the system prompt is a message (<code>role: 'system'</code>)</td><td><code>system</code> is a <strong>top-level field</strong></td></tr><tr><td><code>choices[0].message.content</code>, a string</td><td><code>content</code>, a <strong>list of blocks</strong></td></tr><tr><td><code>finish_reason: 'stop'</code></td><td><code>stop_reason: 'end_turn'</code></td></tr><tr><td><code>prompt_tokens</code>, <code>completion_tokens</code></td><td><code>input_tokens</code>, <code>output_tokens</code></td></tr><tr><td><code>temperature</code> to tune</td><td>not sent on the current API version (chapter 3)</td></tr><tr><td><code>n</code> for several answers</td><td>one answer per request</td></tr></tbody></table>\n<h3>Wrong, and sure of it</h3><p>Ask the lab's Claude a question about Parchi's policy, with nothing else in the request:</p>\n<pre><code>without: Consumables like gloves, masks and the admission kit are part of the hospital bill, so they are usually paid with the rest of it.</code></pre>\n<p>Fluent, confident, and wrong: Parchi's policy pays for neither. The request did not carry the policy, so the model answered with what such policies \"usually\" say. Now send the same question with the policy wording as the request's <strong>system prompt</strong> (<code>system: policyWording()</code>, a field beside <code>messages</code>):</p>\n<pre><code>with: The policy says: Masks of any kind, N95 or surgical, are non-payable. Annexure I, the list of non-payable items, includes gloves.</code></pre>\n<p>Claude knows nothing about Parchi, the families or their policies except what a request carries. A real model's general knowledge is wider than the lab's, and it guesses better, but it cannot know a document it was never sent: Parchi's policy is Parchi's own. The rest of this lab is about sending Claude the right things (instructions, documents, photos, tools), cheaply, and reading what comes back.</p>\n<h3>Your turn</h3><p>Send your first request in task 1. Print every block of a reply to Kamla's message in task 2, and price it on all three models for Farhan in task 3. In the interview question, show why Claude was wrong about Pooja's bill.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first-call.ts: your first Claude call",
+          "interview": false,
+          "body": [
+            "Make a client with new Anthropic() and send one request with client.messages.create: model 'claude-opus-5-5', max_tokens 1024, and one user message, exactly: Namaste! Who are you, and what can you do?",
+            "Then print, in this order: the text of the reply's text block, then stop_reason: STOP (reply.stop_reason), then tokens: I in, O out (reply.usage.input_tokens and reply.usage.output_tokens)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "read-the-reply.ts: every block of the reply",
+          "interview": false,
+          "body": [
+            "Send KAMLA (given) to 'claude-opus-5-5' with max_tokens 1024, as the one user message. Print one line per block of the reply's content, in order: block I: TYPE (N characters), where I counts from 0, TYPE is block.type, and N is the length of block.text for a text block or block.thinking for a thinking block.",
+            "Then print the text of the text blocks, then stop_reason: STOP, then usage: I in, O out."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "what-it-cost.ts: what did it cost?",
+          "interview": false,
+          "body": [
+            "Send KAMLA to claude-opus-5-5, then claude-sonnet-5-5, then claude-haiku-5-5 (max_tokens 1024, one user message each). Price each reply with PRICES (given, dollars per million tokens): input_tokens x input price + output_tokens x output price, divided by 1,000,000.",
+            "Print one line per model, in that order: MODEL: I in, O out, $COST with COST to 6 decimals (cost.toFixed(6)). Then print cheapest: MODEL."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: wrong-and-sure.ts",
+          "interview": true,
+          "body": [
+            "\"Claude told Kamla the policy pays Pooja's whole bill. It does not. Why?\" Send KAMLA to 'claude-opus-5-5' twice (max_tokens 1024, one user message each): first with nothing else, then with system: policyWording(), the top-level system field.",
+            "Print without the policy: LINE, then with the policy: LINE, where LINE is the first line of that reply's text."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The Messages API: the one endpoint, and the three fields every request needs.",
+        "The reply: a Message with content blocks, a stop reason and usage.",
+        "Content blocks: why you narrow by type before you read text.",
+        "What a reply costs, from its usage and the price per million tokens.",
+        "Why a model is confidently wrong about a document it was never sent."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/system-and-conversations",
+          "text": "2. The system prompt and the conversation"
+        }
+      ],
+      "metaDescription": "Learn to send a request to Claude with the official TypeScript SDK, read everything that comes back (the content blocks, the stop reason, the token usage)…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/claude-ts/meet-parchi",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "system-and-conversations",
+      "partNumber": 1,
+      "partTitle": "The Messages API",
+      "title": "The system prompt and the conversation",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 2 of 21",
+      "lead": "By the end of this chapter you can give Claude standing instructions and a document with the system field (as a string or as text blocks), hold a conversation by sending its whole history every time, add an instruction in the middle of a conversation, and explain why the old \"prefill\" trick is now a 400 and what replaces it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give Claude standing instructions and a document with the system field (as a string or as text blocks), hold a conversation by sending its whole history every time, add an instruction in the middle of a conversation, and explain why the old \"prefill\" trick is now a 400 and what replaces it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The Messages API",
+        "4 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1, Claude was confidently wrong about Pooja's bill until the request carried the policy. Sahay needs that on <strong>every</strong> request: who it is, how to answer, and the policy wording it answers from. Kamla also wants families to chat with Sahay: \"My father was admitted on Monday\", then \"So how much will they pay?\", and the second message only makes sense with the first.</p>\n<p>So far you have sent one message and read one reply. That cannot hold a conversation: the Messages API <strong>keeps nothing between requests</strong>. There is no session and no chat id. If the family's first message is not in the second request, Claude has never seen it. And if you come from an OpenAI-style API, two habits will bite: the system prompt is not a message there, and ending a request with a half-written assistant message (a \"prefill\") is now refused.</p>",
+      "lesson": "<h3>The system prompt</h3><p><code>system</code> is a field of the request, beside <code>model</code>, <code>max_tokens</code> and <code>messages</code>. It is where the <strong>operator</strong> (you, the developer) puts what holds for the whole conversation: who the assistant is, how it should answer, and documents it works from. The family's words go in <code>messages</code>; Parchi's rules go in <code>system</code>.</p>\n<pre><code>const SYSTEM = \"You are Sahay, Parchi's claims assistant.\\n\\n\" + policyWording();\n\nconst reply = await client.messages.create({\n  model: 'claude-opus-5-5',\n  max_tokens: 1024,\n  system: SYSTEM,\n  messages: [{ role: 'user', content: 'What is the room rent limit?' }],\n});</code></pre>\n<p>Without <code>system</code>, and with it:</p>\n<pre><code>none:   Most health policies pay the room rent in full for a standard private room, so you should not have to worry about the room you choose.  (11 tokens in)\nsystem: Clause 2.1 of the policy says: For each day of hospitalisation in a normal room, the policy pays room rent up to 1% of the sum insured per day.  (3013 tokens in)</code></pre>\n<p>The system prompt is input like any other: it is counted in <code>usage.input_tokens</code> and billed, <strong>on every request</strong>. The policy is 2,990 of those 3,013 tokens. Chapter 13 makes repeating it cheap with prompt caching.</p>\n<h3>system as text blocks</h3><p><code>system</code> can also be a <strong>list of text blocks</strong>, the same <code>{ type: 'text', text }</code> shape as message content:</p>\n<pre><code>system: [\n  { type: 'text', text: \"You are Sahay, Parchi's claims assistant.\" },\n  { type: 'text', text: policyWording() },\n],</code></pre>\n<pre><code>blocks: Clause 2.1 of the policy says: For each day of hospitalisation in a normal room, the policy pays room rent up to 1% of the sum insured per day.  (3012 tokens in)</code></pre>\n<p>Claude reads the blocks in order, as one prompt, so the answer is the same. Blocks keep separate pieces separate: the short instructions you edit often, and the long document you never touch. That matters in chapter 13, where a cache breakpoint (<code>cache_control</code>) is set on <strong>one block</strong>, and a string has no blocks to set it on.</p>\n<h3>The API is stateless</h3><p>Ask, then ask again in a new request:</p>\n<pre><code>await client.messages.create({ ..., messages: [{ role: 'user', content: 'Namaste! My name is Ravi Kumar.' }] });\nawait client.messages.create({ ..., messages: [{ role: 'user', content: 'What is my name?' }] });</code></pre>\n<pre><code>I don't know your name yet: you haven't told me in this conversation.</code></pre>\n<p>The second request carried one message, so that is all Claude knew. A conversation is something <strong>your code</strong> keeps: a list of messages that grows by two each turn (the user's message, then Claude's reply), sent whole every time:</p>\n<pre><code>const history: Anthropic.MessageParam[] = [];\n\nhistory.push({ role: 'user', content: 'Namaste! My name is Ravi Kumar.' });\nconst first = await client.messages.create({ model: 'claude-opus-5-5', max_tokens: 1024, messages: history });\nhistory.push({ role: 'assistant', content: first.content });\n\nhistory.push({ role: 'user', content: 'What is my name?' });\nconst second = await client.messages.create({ model: 'claude-opus-5-5', max_tokens: 1024, messages: history });</code></pre>\n<pre><code>Your name is Ravi Kumar.</code></pre>\n<p>The second request carried three messages: user, assistant, user. Every turn resends everything before it, so a long chat costs more input tokens with each turn (chapter 13 is how you stop paying full price for the repeated part).</p>\n<h3>The rules of messages</h3><ul><li>Each message is <code>{ role, content }</code>, and <code>role</code> is <code>'user'</code> or <code>'assistant'</code> (or <code>'system'</code>, below). The type is <code>Anthropic.MessageParam</code>; use it for your history.</li><li><strong>The first message is the user's.</strong> Starting with Claude is a 400:</li></ul>\n<p>``<code> BadRequestError 400 invalid_request_error messages: first message must use the \"user\" role </code>``</p>\n<ul><li>User and assistant usually take turns. Two user messages in a row are allowed: the API joins them into one turn.</li><li><strong>Claude's turns go back exactly as Claude wrote them</strong>: <code>{ role: 'assistant', content: reply.content }</code>, every block, not just the text. On Opus 5.5 a reply to a bill is <code>[thinking, text]</code>, and the thinking block carries a signature that must come back unchanged (chapter 16). In chapter 6 a reply holds <code>tool_use</code> blocks, and your next message must answer them. Copying only the text drops both.</li></ul>\n<h3>A system message mid-conversation</h3><p>Sometimes an instruction arrives in the middle: the family moves to WhatsApp, or Sahay hands over to a person. You could edit the top-level <code>system</code>, but that changes the start of every request (and, in chapter 13, throws away the cache). Instead, the new instruction joins the conversation as a message with <strong>role <code>'system'</code></strong>:</p>\n<pre><code>messages: [\n  { role: 'user', content: 'My claim was rejected and I disagree. What can I do?' },\n  { role: 'system', content: 'Answer in one sentence.' },\n],</code></pre>\n<p>Without it, and with it (the same <code>SYSTEM</code> in both):</p>\n<pre><code>without: Clause 12.1 of the policy says: A policyholder who disagrees with a decision can write to the grievance officer through the Parchi app. The grievance officer replies within 14 days.\nwith:    Clause 12.1 of the policy says: A policyholder who disagrees with a decision can write to the grievance officer through the Parchi app.</code></pre>\n<p>It carries the operator's authority, like <code>system</code>, but sits where it happened. Its placement has rules:</p>\n<ul><li>it <strong>follows a user message</strong> (never first, never right after Claude's turn);</li><li>it is <strong>the last message</strong>, or the next message is the assistant's.</li></ul>\n<p>Broken, each rule is a 400:</p>\n<pre><code>400 messages.0.role: the first message must use the \"user\" role\n400 messages.2: a system message must follow a user message</code></pre>\n<p>(Mid-conversation system messages work on the current models. On a model that does not support them the API answers with a 400 too.)</p>\n<h3>No prefill</h3><p>Older Claude models let a request <strong>end with an assistant message</strong>, and Claude carried on from it. It was a popular trick: end with <code>Category:</code> and the reply is only the label; end with <code>{</code> and the reply is JSON. That is a <strong>prefill</strong>, and on Opus 5.5, Sonnet 5.5 and Haiku 5.5 it is refused before anything is written:</p>\n<pre><code>messages: [\n  { role: 'user', content: 'Mera claim kab tak aayega?' },\n  { role: 'assistant', content: 'Category:' },\n],</code></pre>\n<pre><code>400 invalid_request_error This model does not support assistant message prefill. The conversation must end with a user message.</code></pre>\n<p>Assistant messages <strong>earlier</strong> in the list are fine (that is the history); only a <strong>last</strong> assistant message is a prefill. What to do instead depends on what the prefill was for (Anthropic's migration guide):</p>\n<table><thead><tr><th>The prefill was for</th><th>Now</th></tr></thead><tbody><tr><td>a label or a short answer only</td><td>say so in the system prompt (\"Reply with the label only\")</td></tr><tr><td>skipping a preamble (\"Here is...\")</td><td>say so in the system prompt</td></tr><tr><td>JSON of a fixed shape</td><td>structured output, <code>output_config.format</code> (chapter 9)</td></tr><tr><td>continuing a reply that was cut off</td><td>a new user message that asks to continue (chapter 3)</td></tr></tbody></table>\n<p>With the instruction in <code>system</code> (here on Haiku 5.5, the cheap model for labels), a message from the inbox comes back as the label alone:</p>\n<pre><code>without the instruction: Category: claim_status\nwith \"Reply with the category label only, nothing else.\": claim_status</code></pre>\n<h3>Coming from the OpenAI-style API</h3><table><thead><tr><th>OpenAI-style chat completions</th><th>Claude's Messages API</th></tr></thead><tbody><tr><td><code>{ role: 'system' }</code> as the first message</td><td>the top-level <strong><code>system</code></strong> field (string or blocks)</td></tr><tr><td>system messages anywhere</td><td>a <code>role: 'system'</code> message only <strong>after a user message</strong></td></tr><tr><td>history: <code>role</code> and a string</td><td>history: <code>role</code> and the reply's <strong>content blocks</strong></td></tr><tr><td>an assistant message last to continue</td><td>a <strong>400</strong>: end with a user message</td></tr></tbody></table>\n<h3>The lab's Claude</h3><p>The stand-in follows a few plain instructions in a system prompt or a system message: \"answer in one sentence\", \"under N words\", \"label only\". A real Claude model follows any instruction you can write, far beyond these. What is the same is the API: where instructions go, what a request must carry, and what is refused.</p>\n<h3>Your turn</h3><p>Give Sahay its two-block system prompt in task 1. Build a chat that remembers in task 2, and switch a conversation to one-sentence WhatsApp replies in task 3. In the interview question, show why the old classifier fails and fix it.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "system-blocks.ts: the system prompt, as blocks",
+          "interview": false,
+          "body": [
+            "Send one request to 'claude-opus-5-5' (max_tokens 1024) whose system is a list of two text blocks: first \"You are Sahay, Parchi's claims assistant. Answer in one sentence.\", then policyWording(). The one user message is exactly: Does the policy pay for the ICU?",
+            "Print answer: TEXT (the reply's text blocks, joined), then input tokens: N (reply.usage.input_tokens)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "chat.ts: a conversation that remembers",
+          "interview": false,
+          "body": [
+            "Export ask(history, text): add { role: 'user', content: text } to history, send 'claude-opus-5-5' (max_tokens 1024, system: SYSTEM) the whole history, add { role: 'assistant', content: reply.content } to history, and return the reply's text blocks, joined.",
+            "The check asks two questions in one history: the second request must carry the first question and Claude's answer, as Claude wrote it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "mid-conversation.ts: an instruction mid-conversation",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 1024) with system: SYSTEM and messages: HISTORY followed by one more message, { role: 'system', content: 'The family is reading this on WhatsApp now: answer in one sentence.' }.",
+            "Print reply: TEXT (the reply's text blocks, joined), then lines: N (the number of lines in TEXT)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: no-prefill.ts",
+          "interview": true,
+          "body": [
+            "\"Our classifier prefilled the assistant turn with 'Category:' and now every request fails. Why, and what instead?\" Send OLD_REQUEST, catch the error (an Anthropic.BadRequestError) and print old way: STATUS TYPE (err.status, err.type).",
+            "Then send the same user message to 'claude-haiku-5-5' (max_tokens 1024) with nothing after it and system: \"Reply with the category label only, nothing else.\" Print label: TEXT."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "system: Claude's standing instructions, as a string or a list of text blocks.",
+        "The API is stateless: you keep the history and send all of it, in order.",
+        "The roles: the first message is the user's, and Claude's turns go back exactly as Claude wrote them.",
+        "Mid-conversation system messages: a new instruction where it happens, and where it may go.",
+        "No prefill: the 400, and what to do instead."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/meet-parchi",
+          "text": "1. Meet Parchi, and your first Claude call"
+        },
+        {
+          "href": "/learn/claude-ts/stop-reasons-and-limits",
+          "text": "3. Stop reasons, max_tokens and what you no longer send"
+        }
+      ],
+      "metaDescription": "Learn to give Claude standing instructions and a document with the system field (as a string or as text blocks), hold a conversation by sending its whole…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/claude-ts/system-and-conversations",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "stop-reasons-and-limits",
+      "partNumber": 1,
+      "partTitle": "The Messages API",
+      "title": "Stop reasons, max_tokens and what you no longer send",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 3 of 21",
+      "lead": "By the end of this chapter you read stop_reason before you trust a reply, know what max_tokens really limits (thinking included), continue a reply that was cut off without a prefill, stop a reply where you choose with stop_sequences, and know which old settings the API and the SDK now refuse. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you read stop_reason before you trust a reply, know what max_tokens really limits (thinking included), continue a reply that was cut off without a prefill, stop a reply where you choose with stop_sequences, and know which old settings the API and the SDK now refuse. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The Messages API",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Farhan set <code>max_tokens: 100</code> on every request \"to keep the bill down\". The next morning Kamla found families' answers ending mid-sentence, and some answers were empty. Nothing had failed: every request came back 200, and the code printed whatever text was there. The text of a cut-off answer looks just like a finished one, and a program that never asks <strong>why</strong> a reply ended cannot tell them apart.</p>\n<p>Arjun also has last year's code. It sets <code>temperature: 0</code> \"so the answers stay the same\", and every request now fails with a 400. This chapter is about the fields that end a reply, and the ones you no longer send.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stop-reasons.ts: read stop_reason first",
+          "interview": false,
+          "body": [
+            "Export ask(question, maxTokens, stopSequences = []): send question to 'claude-opus-5-5' with max_tokens: maxTokens and stop_sequences: stopSequences, and return one line chosen by reply.stop_reason: complete: TEXT (end_turn), cut off after N tokens: TEXT (max_tokens; N is usage.output_tokens), stopped at SEQ: TEXT (stop_sequence; SEQ is JSON.stringify(reply.stop_sequence)), or other: STOP.",
+            "TEXT is the reply's text blocks, joined. The check makes it send requests that end each way."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "continue.ts: continue a cut reply",
+          "interview": false,
+          "body": [
+            "Export complete(question): send it to 'claude-opus-5-5' with max_tokens STEP. While the reply stops with 'max_tokens', append { role: 'assistant', content: reply.content } and { role: 'user', content: CONTINUE } to the same messages and send again (max_tokens STEP), at most MAX_REQUESTS requests in all.",
+            "Return the text of every reply, joined in order with nothing between: the whole answer, the same as Claude gives in one go."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "room-for-thinking.ts: leave room for thinking",
+          "interview": false,
+          "body": [
+            "Send LALITA with system: SYSTEM to 'claude-opus-5-5' once for each max_tokens in SIZES, in order. For each reply print max_tokens M: STOP, thinking T, text C characters (T is usage.output_tokens_details?.thinking_tokens, or 0; C is the length of the text blocks, joined).",
+            "Then print enough: M, the smallest size whose reply ended with end_turn."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: old-settings.ts",
+          "interview": true,
+          "body": [
+            "\"Last year's code sets temperature: 0 and now fails. Why, and what else is refused?\" Send OLD_REQUEST, catch the Anthropic.BadRequestError and print temperature: STATUS TYPE. Send it again without temperature and print without it: STOP.",
+            "Then ask for max_tokens 64000 without streaming: the SDK throws an Anthropic.AnthropicError that is not an Anthropic.APIError, before sending. Print max_tokens 64000: and its message up to the first '.'."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "stop_reason: why a reply ended, and what each value asks your code to do.",
+        "max_tokens: a hard limit on output, thinking included.",
+        "Continuing a cut reply: append, never edit, never prefill.",
+        "stop_sequences: end a reply at text you choose, and stop_sequence in the reply.",
+        "What is gone: temperature, top_p, top_k, and non-streaming requests that could run past ten minutes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/system-and-conversations",
+          "text": "2. The system prompt and the conversation"
+        },
+        {
+          "href": "/learn/claude-ts/streaming",
+          "text": "4. Streaming"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you read stop_reason before you trust a reply, know what max_tokens really limits (thinking included), continue a reply that was…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/stop-reasons-and-limits",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "streaming",
+      "partNumber": 1,
+      "partTitle": "The Messages API",
+      "title": "Streaming",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 4 of 21",
+      "lead": "By the end of this chapter you can ask Claude for a streamed reply, read the events it arrives as and the order they come in, write the answer to the screen as it is written with the SDK's stream helper, still get the whole Message at the end, and measure the time to the first words against the total time. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask Claude for a streamed reply, read the events it arrives as and the order they come in, write the answer to the screen as it is written with the SDK's stream helper, still get the whole Message at the end, and measure the time to the first words against the total time. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The Messages API",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A family asks Sahay a question on WhatsApp and waits. With <code>messages.create</code>, nothing comes back until Claude has written the whole answer: a five-paragraph note on Opus 5.5 takes about four and a half seconds in this lab, and all that time the family sees nothing. Kamla says families give up and call the desk.</p>\n<p>Streaming sends the reply <strong>while it is written</strong>: the first words arrive in under a second, and the rest follows. It is also the only way to ask for a very long reply: chapter 3's \"Streaming is required\" error, for <code>max_tokens: 64000</code>, is fixed by exactly this.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "raw-events.ts: the raw events of a stream",
+          "interview": false,
+          "body": [
+            "Send NOTE to 'claude-opus-5-5' (max_tokens 1024) with stream: true, and loop over the events with for await. Print the event types in order, one line per run of the same type: the type alone, or TYPE xN when it came N times in a row.",
+            "Then print stop_reason: STOP and output tokens: N, both from the message_delta event (event.delta.stop_reason, event.usage.output_tokens)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream-text.ts: stream the answer to the terminal",
+          "interview": false,
+          "body": [
+            "Stream NOTE from 'claude-opus-5-5' (max_tokens 1024) with client.messages.stream(...), and write each piece of text with process.stdout.write as it arrives (the 'text' event).",
+            "When the stream ends, print a new line, then tokens: I in, O out from await stream.finalMessage()."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "first-token.ts: time to the first token",
+          "interview": false,
+          "body": [
+            "Export timed(model, question): stream question from model (max_tokens 1024) with client.messages.stream, and return { firstMs, totalMs, text }: the milliseconds from just before the request to the first piece of text, and to when finalMessage() resolves (performance.now()), and the pieces joined.",
+            "The check runs it at the lab model's real pace."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: long-answer.ts",
+          "interview": true,
+          "body": [
+            "\"The SDK throws 'Streaming is required...' for our max_tokens 64000 job. Why, and how do you fix it, still getting one Message?\" Send REPORT to 'claude-opus-5-5' with max_tokens 64000 as a stream (client.messages.stream) and await finalMessage().",
+            "Print stop_reason: STOP, output tokens: N and text: C characters (the text blocks, joined)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "stream: true: the reply as server-sent events instead of one JSON body.",
+        "The events, in order: message_start, the content blocks and their deltas, message_delta, message_stop.",
+        "client.messages.stream(): the 'text' event and finalMessage().",
+        "Where usage is: the input in message_start, the final output in message_delta.",
+        "Time to first token against total time, measured at the lab's real pace."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/stop-reasons-and-limits",
+          "text": "3. Stop reasons, max_tokens and what you no longer send"
+        },
+        {
+          "href": "/learn/claude-ts/models-and-cost",
+          "text": "5. Choosing a model"
+        }
+      ],
+      "metaDescription": "Learn to ask Claude for a streamed reply, read the events it arrives as and the order they come in, write the answer to the screen as it is written with the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/streaming",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "models-and-cost",
+      "partNumber": 1,
+      "partTitle": "The Messages API",
+      "title": "Choosing a model",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 5 of 21",
+      "lead": "By the end of this chapter you can list Claude's models and their limits from the API, measure the same work on all three in right answers, tokens, dollars and time, work out the cost of a right answer rather than of a request, and route each question to the cheapest model that gets it right. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can list Claude's models and their limits from the API, measure the same work on all three in right answers, tokens, dollars and time, work out the cost of a right answer rather than of a request, and route each question to the cheapest model that gets it right. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The Messages API",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Farhan has done the sums from chapter 1: Haiku 5.5 costs a fortieth of Opus 5.5 per token. \"Use Haiku for everything,\" he says, \"and we save 97%.\" Meher has one question back: \"Does it get the amounts right?\" A wrong amount sent to a family costs Parchi far more than any token: a family that plans for ₹80,000 and receives ₹72,000 does not come back.</p>\n<p>So far every request in this lab has gone to Opus 5.5, because the first chapter said so. Nothing you have measured tells you whether a cheaper model would do, for which questions, or what \"cheaper\" means once wrong answers count. This chapter measures it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "list-models.ts: the models, from the API",
+          "interview": false,
+          "body": [
+            "Loop over client.models.list() and print one line per model, in the API's order: ID (NAME): context C, output O, $IN in, $OUT out.",
+            "NAME is display_name, C is max_input_tokens, O is max_tokens, IN and OUT are PRICES[id].input and .output. Numbers as they are, without commas."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "compare-models.ts: the same claims on three models",
+          "interview": false,
+          "body": [
+            "Send each claim in CLAIMS (as billMessage(id), system: SYSTEM, max_tokens 4096, default effort) to claude-opus-5-5, then claude-sonnet-5-5, then claude-haiku-5-5. A reply is right when amountIn(its text) equals CHECKED[id].",
+            "Print MODEL: R/8 right, I in, O out, $COST, $PER per right answer for each model (COST and PER with 6 decimals), then all right, cheapest: MODEL."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "router.ts: a router",
+          "interview": false,
+          "body": [
+            "Export route(question): 'claude-sonnet-5-5' when the question names a claim id (CLM- and four digits), otherwise 'claude-haiku-5-5'.",
+            "Export ask(question): send it to route(question)'s model (max_tokens 4096, system: SYSTEM, one user message) and return the reply's text blocks, joined."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: model-ids.ts",
+          "interview": true,
+          "body": [
+            "\"A teammate's 'claude-opus-5.5' gets a 404. Why, and how do you check an id?\" For each id in GUESSES, call client.models.retrieve(id) and print ID: NAME, or ID: not found when it throws an Anthropic.NotFoundError.",
+            "Then send 'Namaste!' (max_tokens 1024) to the model 'claude-opus-5.5', catch the error and print messages: STATUS TYPE."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The three models and their ids, and client.models.list() for their limits.",
+        "Measuring a model: right answers, tokens, dollars and time on the same work.",
+        "Cost per right answer, and why the cheapest request is not the cheapest answer.",
+        "Routing: easy questions to the cheap model, hard ones to the one that gets them right.",
+        "Model ids are exact: the 404 for a guessed id, and how to check one first."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/streaming",
+          "text": "4. Streaming"
+        },
+        {
+          "href": "/learn/claude-ts/tool-use",
+          "text": "6. Tool use"
+        }
+      ],
+      "metaDescription": "Learn to list Claude's models and their limits from the API, measure the same work on all three in right answers, tokens, dollars and time, work out the cost…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/models-and-cost",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "tool-use",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "Tool use",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 6 of 21",
+      "lead": "By the end of this chapter you can give Claude a tool (a name, a description and an input schema), recognise when it asks for one (stop_reason: 'tool_use' and a tool_use block), run the tool yourself, send the result back in a tool_result block the way the API requires, and write the loop that keeps going until Claude has answered, with a limit on the steps. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give Claude a tool (a name, a description and an input schema), recognise when it asks for one (stop_reason: 'tool_use' and a tool_use block), run the tool yourself, send the result back in a tool_result block the way the API requires, and write the loop that keeps going until Claude has answered, with a limit on the steps. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Until now Kamla has pasted every bill into the message. Families do not send bills, though: they send a claim id. \"How much will CLM-2411 pay?\" needs Gopal's bill from Parchi's claims database and his date of birth from his family's policy, and Claude has neither. Asked anyway, it does what chapter 1 warned about:</p>\n<pre><code>The policy should pay the full bill of ₹31,200 for CLM-2411, since viral fever with dehydration is a covered hospitalisation.</code></pre>\n<p>Pasting every record into every prompt does not scale either: Claude does not know in advance which claim or which policy a question needs. A <strong>tool</strong> lets Claude ask your code for exactly what it needs, while it works.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "define-tool.ts: your first tool",
+          "interview": false,
+          "body": [
+            "Define GET_CLAIM, an Anthropic.Tool named get_claim with a one-sentence description and an input_schema of type object with one required string property, claim_id. Send How much will CLM-2404 pay? to 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM) with tools: [GET_CLAIM].",
+            "Print stop_reason: STOP, then tool_use: NAME INPUT (JSON.stringify of the input), then id: ID, from the reply's tool_use block."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "one-round.ts: one round trip, by hand",
+          "interview": false,
+          "body": [
+            "Send QUESTION (system: SYSTEM, tools: [GET_CLAIM], max_tokens 4096) to 'claude-opus-5-5', run the tool_use block with runTool(block.name, block.input), and send a second request with the question, { role: 'assistant', content: reply.content }, and a user message holding one tool_result (tool_use_id: the block's id, content: the tool's text).",
+            "Print asked for: NAME INPUT, answer: TEXT and stop_reason: STOP (the second reply's)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sahay-loop.ts: Sahay's tool loop",
+          "interview": false,
+          "body": [
+            "Export sahay(question, maxSteps = 6): keep one messages list; send it ('claude-opus-5-5', max_tokens 4096, system: SYSTEM, tools: TOOLS); when stop_reason is not 'tool_use', return the text blocks joined; otherwise append Claude's turn and ONE user message with a tool_result for every tool_use (is_error from runTool's isError), and go round again.",
+            "At most maxSteps requests; when they run out, return Stopped after N steps."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pairing.ts",
+          "interview": true,
+          "body": [
+            "\"Our loop gets a 400 after the first tool call. What are the rules?\" Send FIRST, run its tool, then send four follow-ups after FIRST's user message: made-up id (a tool_result for 'toolu_01MadeUpId'), text only (only Claude's text blocks as its turn), text first (a text block before the tool_result), and right.",
+            "Catch each Anthropic.BadRequestError and print NAME: 400, or NAME: STOP for the right one."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A tool definition: name, description, input_schema, and what each is for.",
+        "stop_reason: 'tool_use' and the tool_use block: what to call, with what input, and its id.",
+        "tool_result: sending the result back, and the pairing rules the API enforces.",
+        "The tool loop: run tools until stop_reason is something else, with a step limit.",
+        "What tools cost: their definitions and a hidden tool prompt are input on every request."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/models-and-cost",
+          "text": "5. Choosing a model"
+        },
+        {
+          "href": "/learn/claude-ts/parallel-tools-and-tool-choice",
+          "text": "7. Parallel calls, errors in tools, and tool_choice"
+        }
+      ],
+      "metaDescription": "Learn to give Claude a tool (a name, a description and an input schema), recognise when it asks for one (stop_reason: 'tool_use' and a tool_use block), run…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/tool-use",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "parallel-tools-and-tool-choice",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "Parallel calls, errors in tools, and tool_choice",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 7 of 21",
+      "lead": "By the end of this chapter you can handle a reply that asks for several tools at once, send every result back the way the API requires, tell Claude when a tool failed, turn parallel calls off when your systems need one call at a time, and say why forcing a tool is refused on Claude Opus 5.5 and what to do instead. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can handle a reply that asks for several tools at once, send every result back the way the API requires, tell Claude when a tool failed, turn parallel calls off when your systems need one call at a time, and say why forcing a tool is refused on Claude Opus 5.5 and what to do instead. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Kamla does not ask about one claim at a time. On Monday morning she pastes five claim ids into one message: \"How much will these pay?\". Your loop from chapter 6 asked for one tool, ran it and sent the result. Now Claude answers that message with <strong>two or more <code>tool_use</code> blocks in one reply</strong>, and the loop has to answer all of them, in the right place, or the next request is a 400.</p>\n<p>The tools themselves fail too. Parchi's claims desk system locks a claim while someone is editing it, and a lookup throws. If your loop crashes, Kamla gets nothing; if it sends the error text as if it were the claim, Claude may answer anyway, confidently and wrongly. And Arjun has old code that forced Claude to call a tool with <code>tool_choice</code>; on Opus 5.5 that request is refused before Claude reads a word of it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "both-claims.ts: two claims in one go",
+          "interview": false,
+          "body": [
+            "Ask 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, tools: TOOLS, both given) exactly: How much will CLM-2402 and CLM-2411 pay?",
+            "Loop for at most 6 turns. After each reply print turn N: STOP_REASON, K tool calls (K is the number of tool_use blocks). While stop_reason is 'tool_use', push the reply as it came (role 'assistant', content: reply.content), run every tool_use with runTool, and push ONE user message holding a tool_result for each (tool_use_id, content, is_error). When it stops for another reason, print the text of its text blocks and stop."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "locked-claim.ts: a tool that fails",
+          "interview": false,
+          "body": [
+            "Ask 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, tools: TOOLS) exactly: How much will CLM-2405 pay?",
+            "Run the loop as in task 1 (at most 6 turns), but run get_claim with deskLookup (given), which throws for CLM-2405, and the other tools with runTool. Catch the error: print tool error: MESSAGE, and send the message as the tool_result's content with is_error: true. At the end print the text of the last reply. Print no turn lines."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "one-at-a-time.ts: no parallel calls",
+          "interview": false,
+          "body": [
+            "Ask 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, tools: TOOLS) exactly: How much will CLM-2403 and CLM-2412 pay?",
+            "Send tool_choice: { type: 'auto', disable_parallel_tool_use: true } on every request, and loop for at most 8 turns. For each tool call print turn N: TOOL INPUT, where INPUT is JSON.stringify(call.input). When the loop ends, print the text of the last reply, then requests: R (how many requests you sent)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: forced-choice.ts",
+          "interview": true,
+          "body": [
+            "\"Arjun's old code forced Sahay to call get_claim. On Opus 5.5 every request fails. Why, and what do you write instead?\" Send 'claude-opus-5-5' (max_tokens 4096, tools: TOOLS, no system) the message How much will CLM-2415 pay? with tool_choice: { type: 'tool', name: 'get_claim' }. Catch the Anthropic.BadRequestError and print refused: STATUS TYPE (err.status, err.type).",
+            "Then send it again with no tool_choice, get_claim made strict (strict: true, and additionalProperties: false in its input_schema), and the message How much will CLM-2415 pay? Use the get_claim tool. Print tool: NAME INPUT from the reply's tool_use block (INPUT as JSON.stringify)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Parallel tool calls: several tool_use blocks in one reply, and all their results in one user message.",
+        "The pairing rules that turn a wrong loop into a 400, word for word.",
+        "is_error: true: how a tool says \"I failed\" so Claude does not mistake the error for data.",
+        "tool_choice: auto, none, and disable_parallel_tool_use.",
+        "Forced tool choice (any, tool): why it is a 400 on Opus 5.5 and Sonnet 5.5, and the three things that replace it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/tool-use",
+          "text": "6. Tool use"
+        },
+        {
+          "href": "/learn/claude-ts/the-tool-runner",
+          "text": "8. The SDK's tool runner"
+        }
+      ],
+      "metaDescription": "Learn to handle a reply that asks for several tools at once, send every result back the way the API requires, tell Claude when a tool failed, turn parallel…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/parallel-tools-and-tool-choice",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "the-tool-runner",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "The SDK's tool runner",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 8 of 21",
+      "lead": "By the end of this chapter you can let the official SDK run Sahay's tool loop for you: tools written once with a zod schema and their own code, a runner that calls Claude, runs every tool and sends the results back until Claude is done, a cap on how many requests it may send, and strict: true for inputs that always fit their schema. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let the official SDK run Sahay's tool loop for you: tools written once with a zod schema and their own code, a runner that calls Claude, runs every tool and sends the results back until Claude is done, a cap on how many requests it may send, and strict: true for inputs that always fit their schema. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapters 6 and 7 you wrote the tool loop by hand: send, find the <code>tool_use</code> blocks, run each one, push the assistant turn, push one user message of results, check the stop reason, go round again. It works, and you now know exactly what crosses the wire. But every new tool means another JSON schema written by hand, another <code>switch</code> case, and another place for the pairing rules to break. And nothing checks that the input Claude sends matches the schema before your code uses it: <code>input</code> is typed <code>unknown</code>, and you cast it.</p>\n<p>Meher wants Sahay to grow (the deadline checker, the hospital list, the pharmacy rules), and Arjun does not want twelve hand-written loops. The SDK has a <strong>tool runner</strong> that runs the loop for you, and its tools carry their own code and a typed, checked input. Anthropic's own guidance is to reach for it first for a custom-tool agent, and to write the loop by hand only when you need control it does not give.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "sahay-tools.ts: tools the runner can run",
+          "interview": false,
+          "body": [
+            "Export getClaim and getPolicy, each made with betaZodTool: getClaim named get_claim with a zod input of one string field claim_id, getPolicy named get_policy with one string field policy_no, each with a description that says what it looks up.",
+            "Each run function calls runTool (given) with its input and returns the result's text, or throws an Error with that text when isError is true."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "run-the-loop.ts: the runner does the loop",
+          "interview": false,
+          "body": [
+            "Run client.beta.messages.toolRunner with model 'claude-opus-5-5', max_tokens 4096, system: SYSTEM (given), tools: [getClaim, getPolicy] from ./sahay-tools.ts, and one user message, exactly: How much will CLM-2416 pay?",
+            "Await the runner to get the final message. Print the text of its text blocks, then stop_reason: STOP."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "each-turn.ts: one turn at a time",
+          "interview": false,
+          "body": [
+            "Make the same runner for the message How much will CLM-2413 and CLM-2414 pay?, with max_iterations: 5. Iterate it with for await, and for each message print turn N: STOP_REASON [TOOLS], where TOOLS are the names of its tool_use blocks joined with \", \" (empty brackets when there are none).",
+            "After the loop, get the final message with await runner.done() and print the text of its text blocks."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: strict-numbers.ts",
+          "interview": true,
+          "body": [
+            "\"The claims desk tool takes the claim's number, 2405, and its schema says number. Why did it fail, and what fixes it?\" Run a runner twice for How much will CLM-2405 pay? (claude-opus-5-5, max_tokens 4096, system: SYSTEM, max_iterations 5), with tools: [deskTool(strict), getPolicy]: first deskTool(false), then deskTool(true).",
+            "For each run print strict S: input INPUT (S is false or true, INPUT the first get_claim_by_number call's input as JSON.stringify), then, indented by two spaces, the first line of the run's final text."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "betaZodTool: a tool defined once, with a zod input schema and a run function.",
+        "client.beta.messages.toolRunner(...): the loop, run by the SDK; await runner versus iterating it with for await.",
+        "What the runner does for you (the loop, the pairing, input checks, errors as is_error) and what it does not (your stop-reason rules).",
+        "max_iterations, and why you still read the last stop_reason.",
+        "strict: true: tool inputs that always match the schema."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/parallel-tools-and-tool-choice",
+          "text": "7. Parallel calls, errors in tools, and tool_choice"
+        },
+        {
+          "href": "/learn/claude-ts/structured-output",
+          "text": "9. Structured output"
+        }
+      ],
+      "metaDescription": "Learn to let the official SDK run Sahay's tool loop for you: tools written once with a zod schema and their own code, a runner that calls Claude, runs every…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/the-tool-runner",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "structured-output",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "Structured output",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 9 of 21",
+      "lead": "By the end of this chapter you can get Claude's reply as JSON that fits a schema you wrote, every time: by hand with output_config.format, and typed with zod, zodOutputFormat and messages.parse. You will let missing fields be null instead of made up, and you will know the one case a schema cannot save you from: a reply cut off by max_tokens. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can get Claude's reply as JSON that fits a schema you wrote, every time: by hand with output_config.format, and typed with zod, zodOutputFormat and messages.parse. You will let missing fields be null instead of made up, and you will know the one case a schema cannot save you from: a reply cut off by max_tokens. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sahay so far answers families in sentences. But Parchi's own systems need <strong>data</strong>: Kamla pastes a hospital bill into the chat, and the claims desk wants a record with the patient, the hospital, the dates, every item and the total, to file it and check it. Farhan wants the totals in a spreadsheet.</p>\n<p>So ask Claude for JSON? Asked in words, Claude writes for a person: a friendly sentence, the JSON in a fenced block, a closing line. Your <code>JSON.parse</code> throws on the first character. Strip the fence with a regular expression, and the next reply names a field differently, or leaves one out. A program needs a guarantee, not a habit: the reply <strong>is</strong> JSON, and it <strong>fits</strong> the schema.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "json-schema.ts: a schema by hand",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 1024) one user message: BILL (given), a blank line, then Extract this bill. With it send output_config.format: { type: 'json_schema', schema }, where schema is an object with patient (string), hospital (string), items (an array of objects with name, a string, and amount, an integer) and total (an integer), every field required, and additionalProperties: false on both objects.",
+            "JSON.parse the reply's text and print PATIENT at HOSPITAL: N items, total ₹X (inr(total))."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "extract-bill.ts: typed records with zod",
+          "interview": false,
+          "body": [
+            "Export Bill, a zod object with claim_id, patient, hospital, admitted, discharged (strings), items (an array of { name: string, amount: number }), total (number), and bill_no and doctor (strings that may be null).",
+            "Export async function extractBill(text: string) that sends 'claude-opus-5-5' (max_tokens 1024) one user message, text then a blank line then Extract this bill., with client.messages.parse and output_config: { format: zodOutputFormat(Bill) }, and returns parsed_output (throw if it is null)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cut-off.ts: a reply cut short",
+          "interview": false,
+          "body": [
+            "Send BILL (given), a blank line, then Extract this bill. to 'claude-opus-5-5' with client.messages.create, output_config: { format: zodOutputFormat(Bill) } (Bill from ./extract-bill.ts) and max_tokens 100. If its stop_reason is 'max_tokens', print cut off at max_tokens 100: retrying with max_tokens 1024 and send it again with max_tokens 1024.",
+            "Then print stop_reason: STOP, parse the text with Bill.parse(JSON.parse(text)) and print CLAIM_ID: N items, total ₹X."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: in-words.ts",
+          "interview": true,
+          "body": [
+            "\"Why not just ask Claude for JSON in the prompt?\" Send 'claude-opus-5-5' (max_tokens 1024) BILL, a blank line, then Extract this bill as JSON. with no format. JSON.parse the reply's text in a try, and print in words: NAME: MESSAGE from the error it throws (or in words: parsed if it does not).",
+            "Then send BILL, a blank line, Extract this bill. with client.messages.parse and zodOutputFormat(Bill), and print with a format: N items, total ₹X from parsed_output."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why \"reply in JSON\" in the prompt is not enough, with the error it gives.",
+        "output_config.format: a JSON schema the reply must fit.",
+        "zodOutputFormat and messages.parse: the schema written once in zod, the reply checked and typed (parsed_output).",
+        "Nullable fields: an honest \"not on this bill\" instead of an invented value.",
+        "The limit: max_tokens still cuts a reply, so read stop_reason first."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/the-tool-runner",
+          "text": "8. The SDK's tool runner"
+        },
+        {
+          "href": "/learn/claude-ts/vision",
+          "text": "10. Images"
+        }
+      ],
+      "metaDescription": "Learn to get Claude's reply as JSON that fits a schema you wrote, every time: by hand with output_config.format, and typed with zod, zodOutputFormat and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/structured-output",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "vision",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "Images",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 10 of 21",
+      "lead": "By the end of this chapter you can send Claude a photo of a bill in an image block, work out what that photo costs in tokens before you send it, turn a photo into a typed record with structured output, and fix the 400 that comes from naming the wrong image type. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send Claude a photo of a bill in an image block, work out what that photo costs in tokens before you send it, turn a photo into a typed record with structured output, and fix the 400 that comes from naming the wrong image type. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Families do not type their bills. They photograph them: a hospital bill on the kitchen table, a pharmacy slip held up to the light, sent on WhatsApp, three or four photos a claim. Kamla has been reading those photos and typing the amounts into Parchi's sheet by hand. Every request you have sent so far was text, and a photo is not text: you cannot paste it into a string.</p>\n<p>Claude reads images. A photo goes into the message as its own <strong>content block</strong>, beside your question, and Claude reads the bill printed in it. That is the whole idea, and it comes with three things to get right: how the block is shaped, what a photo <strong>costs</strong> (Farhan's first question: photos are big), and the image type, which the API checks against the bytes.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "read-a-photo.ts: a bill photo",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, given) one user message whose content is two blocks, in this order: an image block with source billPhoto('bill-CLM-2412.png'), then a text block, exactly: How much will the policy pay for this bill?",
+            "Print the text of the reply's text blocks, then input tokens: N (reply.usage.input_tokens)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "image-tokens.ts: what a photo costs",
+          "interview": false,
+          "body": [
+            "Export imageTokens(width: number, height: number): number. If the long edge is over 1568 px, scale both sides by 1568 / long edge and round each to a whole pixel. Then return width x height / 750, rounded up.",
+            "In the main block, read pharmacy-slip-ramesh.jpg's size with size() (given) and print size: W x H, then predicted: N tokens. Send 'claude-opus-5-5' (max_tokens 1024) the photo and the text What is this?, then the same text without the photo, and print measured: M tokens, where M is the first reply's input_tokens minus the second's."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "photo-to-record.ts: a photo into a record",
+          "interview": false,
+          "body": [
+            "Export Bill, a zod object with: kind ('hospital_bill' or 'pharmacy_slip'), patient, hospital (string or null), date, bill_no, claim_id and doctor (each string or null), items (list of { name, amount: number }), total (number).",
+            "Export async readBill(file: string): Promise&lt;Bill&gt;: one client.messages.parse request to 'claude-opus-5-5' (max_tokens 4096) with an image block of billPhoto(file), then the text Read this bill into the schema., and output_config: { format: zodOutputFormat(Bill) }. Return reply.parsed_output.",
+            "In the main block, for bill-CLM-2412.png then pharmacy-slip-ramesh.jpg print FILE: KIND, PATIENT, N items, ₹TOTAL, claim ID, doctor NAME, with inr(total), and none for a null claim id or doctor."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: wrong-media-type.ts",
+          "interview": true,
+          "body": [
+            "\"Kamla's upload form labels every photo image/jpeg, and some of them come back 400. Why, and how do you fix it?\" Export mediaType(bytes: Buffer) that returns 'image/png', 'image/jpeg', 'image/gif' or 'image/webp' from the file's first bytes (and throws for anything else).",
+            "In the main block, send 'claude-opus-5-5' (max_tokens 1024) bill-CLM-2412.png's bytes (given) as base64 with media_type 'image/jpeg' and the text What is this?. Catch the Anthropic.BadRequestError and print refused: STATUS TYPE. Then print detected: TYPE (mediaType of the bytes), send the same request with that type, and print the reply's text."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Image blocks: { type: 'image', source: { type: 'base64', media_type, data } }, and where they go.",
+        "What a photo costs: width x height / 750 tokens, after big photos are shrunk.",
+        "Photos into records: structured output with an image in the message.",
+        "The media type check, and the other 400s an image can bring.",
+        "A photo Claude cannot read, and what it says then."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/structured-output",
+          "text": "9. Structured output"
+        },
+        {
+          "href": "/learn/claude-ts/pdfs-and-citations",
+          "text": "11. PDFs and citations"
+        }
+      ],
+      "metaDescription": "Learn to send Claude a photo of a bill in an image block, work out what that photo costs in tokens before you send it, turn a photo into a typed record with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/vision",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "pdfs-and-citations",
+      "partNumber": 2,
+      "partTitle": "Tools and structure",
+      "title": "PDFs and citations",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 11 of 21",
+      "lead": "By the end of this chapter you can send Claude a PDF as it is, know what its pages cost in tokens, send a plain text document with a title, and turn on citations so every answer about the policy comes with the exact words it was based on, which you can show a family. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send Claude a PDF as it is, know what its pages cost in tokens, send a plain text document with a title, and turn on citations so every answer about the policy comes with the exact words it was based on, which you can show a family. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tools and structure",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Hospitals send <strong>discharge summaries</strong> as PDFs: two pages, the patient's date of birth, the diagnosis, and the bill summary on page 2. Kamla has been copying the numbers out by hand before she asks Sahay anything. A PDF is not text your program can paste into a message: it is a file of pages, fonts and drawing commands. Claude can read it directly, if the request carries it the right way.</p>\n<p>And families do not take Sahay's word for it. When Sahay says \"the ambulance is paid only up to ₹2,000\", the family asks \"where does it say that?\". Meher wants every policy answer to come with the policy's own words, and their place in the wording, so Kamla can paste the line into WhatsApp. Asking Claude to \"quote the clause\" in the prompt gives you whatever it writes; <strong>citations</strong> give you the quoted text and where it is, as data, checked against the document you sent.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "read-a-pdf.ts: a discharge summary",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, given) one user message with two blocks: a document block whose source is pdf('discharge-CLM-2414.pdf'), then a text block, exactly: How much will the policy pay for this claim?",
+            "Print the text of the reply's text blocks, then input tokens: N (reply.usage.input_tokens)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "pdf-tokens.ts: what does a PDF cost?",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 1024) the question What is this? twice: first with a document block of pdf('discharge-CLM-2416.pdf') before it, then alone. The PDF's tokens are the difference of the two input_tokens.",
+            "Print, in this order: pages: P (pageCount(FILE), given), with the PDF: N tokens, without it: M tokens, then the PDF: D tokens, X for the pages and Y for the text, where X is P x 1500 and Y is D minus X."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cite-the-policy.ts: where does it say that?",
+          "interview": false,
+          "body": [
+            "Send 'claude-opus-5-5' (max_tokens 2048, no system) one user message: a document block with the policy as plain text (source: { type: 'text', media_type: 'text/plain', data: policyWording() }), title 'Parchi Suraksha policy wording' and citations: { enabled: true }, then the text block Is the ambulance paid?",
+            "Print the answer (the text of every text block, joined), then one line per citation, numbered from 1: [N] \"CITED_TEXT\" (characters START-END), from cited_text, start_char_index and end_char_index."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: json-with-citations.ts",
+          "interview": true,
+          "body": [
+            "\"Farhan wants Sahay's policy answers as JSON with their quotes, and the request fails. Why, and how do you give him the JSON?\" Send 'claude-opus-5-5' (max_tokens 2048) the cited policy document of task 3 and the question Is knee replacement covered in full?, with output_config: { format: { type: 'json_schema', schema } } (any object schema). Catch the Anthropic.BadRequestError and print refused: STATUS TYPE (err.status, err.type).",
+            "Send it again without output_config, citations still on, and print on one line JSON.stringify({ answer, quotes }): answer is every text block's text joined, quotes is one { text, start, end } per citation (cited_text, start_char_index, end_char_index)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Document blocks: a content block that carries a PDF (base64) or plain text, beside the text of the question.",
+        "What a PDF costs: tokens for each page as an image, plus its text.",
+        "title: a name for a document, which Claude and the citations see.",
+        "Citations: citations: { enabled: true }, cited text blocks, and char_location with its character positions (page_location for PDFs).",
+        "Citations and structured output cannot go in one request, and what to do instead."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/vision",
+          "text": "10. Images"
+        },
+        {
+          "href": "/learn/claude-ts/token-counting",
+          "text": "12. Counting tokens"
+        }
+      ],
+      "metaDescription": "Learn to send Claude a PDF as it is, know what its pages cost in tokens, send a plain text document with a title, and turn on citations so every answer about…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/pdfs-and-citations",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "token-counting",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Counting tokens",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 12 of 21",
+      "lead": "By the end of this chapter you can ask the API how many tokens a request will cost before you send it, see what each part of a request adds (the system prompt, tools, photos, PDFs), explain why OpenAI's tokenizer gets Claude's numbers wrong, and refuse a request that would blow a budget without ever sending it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask the API how many tokens a request will cost before you send it, see what each part of a request adds (the system prompt, tools, photos, PDFs), explain why OpenAI's tokenizer gets Claude's numbers wrong, and refuse a request that would blow a budget without ever sending it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Kamla has started forwarding whole files to Sahay: a discharge summary, two bill photos and a pharmacy slip in one message, with the policy wording as the system prompt and the three tools on top. Farhan sees the bill for one such question and asks a fair thing: \"How big was that request? And can we stop a request like that <strong>before</strong> it goes out?\"</p>\n<p>Until now you learned the size of a request only afterwards, from <code>usage</code> on the reply, when the money is already spent. Guessing in advance with a tokenizer library is what many of us did with the OpenAI-style API, and for Claude it gives the wrong number: Claude has its own tokenizer, and it is not published. What you need is the API's own count, before the request, for free.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "count-then-send.ts: count it, then send it",
+          "interview": false,
+          "body": [
+            "Count a request with client.messages.countTokens: model 'claude-opus-5-5', system: policyWording(), and QUESTION (given) as the one user message. Then send the same request with client.messages.create and max_tokens 1024.",
+            "Print counted: N (the count's input_tokens), then billed: M (the reply's usage.input_tokens), then match: yes (or match: no if they differ)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "what-counts.ts: what counts?",
+          "interview": false,
+          "body": [
+            "Count QUESTION five times with model 'claude-opus-5-5', adding one thing each time: 1. the question alone (one user message); 2. + system: policyWording(); 3. + tools: TOOLS; 4. + an image block with billPhoto(PHOTO) before the question's text block; 5. + a document block with pdf(PDF) after the image block. Send no messages.create.",
+            "Print one line per count: question alone: N tokens, then policy wording: N tokens (+D), Sahay's tools: N tokens (+D), bill photo: N tokens (+D), discharge PDF: N tokens (+D), where D is what that step added to the count before."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "budget.ts: a token budget",
+          "interview": false,
+          "body": [
+            "Export sendWithinBudget(params, budget). Count params with client.messages.countTokens (without max_tokens: take it out first). If the count is over budget, throw an Error whose message is over budget: N tokens &gt; BUDGET and send nothing. Otherwise send params with client.messages.create and return the reply.",
+            "The check calls it with its own requests: one under its budget, one over."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: tiktoken-is-wrong.ts",
+          "interview": true,
+          "body": [
+            "\"Farhan estimated the claims file with tiktoken, and the bill came in far higher. Why?\" Count TEXT (given) with getEncoding('o200k_base').encode(TEXT).length from js-tiktoken, then with client.messages.countTokens (model 'claude-opus-5-5', TEXT as the one user message, nothing else).",
+            "Print o200k: A, then claude-opus-5-5: B, then ratio: R where R is B / A with 2 decimals."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "messages.countTokens: the API's count of a request, without running it.",
+        "Why tiktoken is wrong for Claude: the same text, a different number.",
+        "What counts: system, messages, tools (and a hidden tool prompt), images, PDFs.",
+        "A budget check: count first, then send or refuse."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/pdfs-and-citations",
+          "text": "11. PDFs and citations"
+        },
+        {
+          "href": "/learn/claude-ts/prompt-caching",
+          "text": "13. Prompt caching"
+        }
+      ],
+      "metaDescription": "Learn to ask the API how many tokens a request will cost before you send it, see what each part of a request adds (the system prompt, tools, photos, PDFs)…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/token-counting",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "prompt-caching",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Prompt caching",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 13 of 21",
+      "lead": "By the end of this chapter you can mark the parts of a request that never change so Claude reads them from a cache instead of processing them again, read the cache's two usage fields, cache a growing conversation with automatic caching, put a breakpoint at the end of a shared document rather than on a question that changes, and say why a short prompt never caches at all. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can mark the parts of a request that never change so Claude reads them from a cache instead of processing them again, read the cache's two usage fields, cache a growing conversation with automatic caching, put a breakpoint at the end of a shared document rather than on a question that changes, and say why a short prompt never caches at all. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sahay sends Parchi's policy wording with every question: 2,990 tokens of the same text, again and again. Farhan has added it up. Four hundred bills a week, several questions a bill, and on Opus 5.5 each copy of the policy costs $0.012 before Claude has written a word. Almost all of Sahay's input is <strong>the same bytes as last time</strong>.</p>\n<p>With the OpenAI-style API you may never have thought about this: caching happens there on its own, and a <code>cached_tokens</code> count shows up afterwards. Claude's API makes it <strong>explicit</strong>. You say where the reusable part ends with a <code>cache_control</code> marker; a cache write costs a little more than normal input, and a cache read costs a twentieth of it on Opus 5.5. Put the marker in the right place and the policy costs almost nothing after the first question. Put it in the wrong place and you pay the extra for writes that are never read.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "cache-the-policy.ts: cache the policy",
+          "interview": false,
+          "body": [
+            "Send system as two text blocks: INTRO (given), then policyWording() with cache_control: { type: 'ephemeral' }. Ask the two QUESTIONS (given) one after the other: model 'claude-opus-5-5', max_tokens 1024, one user message each.",
+            "After each reply print request N: I in, W written, R read, from usage.input_tokens, cache_creation_input_tokens and cache_read_input_tokens. The second request must read the cache."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "kamla-chat.ts: a conversation that caches as it grows",
+          "interview": false,
+          "body": [
+            "For each of TURNS (given): push the user message, send model 'claude-opus-5-5', max_tokens 1024, system: SYSTEM (given), the whole messages list, and a top-level cache_control: { type: 'ephemeral' }; push { role: 'assistant', content: reply.content }; print turn N: I in, W written, R read from usage.",
+            "Every turn must read more from the cache than the turn before."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "one-summary-three-questions.ts: one document, three questions",
+          "interview": false,
+          "body": [
+            "For each of QUESTIONS (given), one after the other, send model 'claude-opus-5-5', max_tokens 2048, system: policyWording() (a string) and one user message of two blocks: a document block with pdf(PDF) as its source and cache_control: { type: 'ephemeral' }, then the question as a text block with no marker. No top-level cache_control.",
+            "After each reply print question N: I in, W written, R read. Questions 2 and 3 must read the document from the cache."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: too-short.ts",
+          "interview": true,
+          "body": [
+            "\"Caching does nothing for the inbox classifier. Why?\" Classify MESSAGES (given) one after the other: model 'claude-haiku-5-5', max_tokens 64, system: one text block CLASSIFY with cache_control: { type: 'ephemeral' }, the message's text as the one user message.",
+            "After each reply print ID: LABEL (W written, R read). Then print prompt: N tokens, under 512: yes (or no), where N is the first request's input_tokens + cache_creation_input_tokens + cache_read_input_tokens."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "cache_control: a breakpoint that caches everything before it.",
+        "The usage fields: cache_creation_input_tokens and cache_read_input_tokens.",
+        "Render order: tools, then system, then messages, and what that means for a prefix.",
+        "The rules: at most 4 breakpoints, the 512-token minimum, 5 minutes by default.",
+        "Automatic caching for a growing conversation.",
+        "Shared prefix, changing question: where the breakpoint goes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/token-counting",
+          "text": "12. Counting tokens"
+        },
+        {
+          "href": "/learn/claude-ts/cache-invalidation-and-savings",
+          "text": "14. What breaks the cache, and what it saves"
+        }
+      ],
+      "metaDescription": "Learn to mark the parts of a request that never change so Claude reads them from a cache instead of processing them again, read the cache's two usage fields…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/prompt-caching",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "cache-invalidation-and-savings",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "What breaks the cache, and what it saves",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 14 of 21",
+      "lead": "By the end of this chapter you can find the silent changes that make every request miss the cache (a timestamp, a key order, a tool list, a model, parallel first requests), choose between the 5-minute and 1-hour lifetimes, price every reply with the real cache rates, and tell Farhan in one number what caching saves on Sahay's claim suite. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can find the silent changes that make every request miss the cache (a timestamp, a key order, a tool list, a model, parallel first requests), choose between the 5-minute and 1-hour lifetimes, price every reply with the real cache rates, and tell Farhan in one number what caching saves on Sahay's claim suite. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last week Sahay's cache worked. This week Farhan's bill is back up, and nothing is broken: every request succeeds, every answer is right. Arjun added one small, sensible thing to the system prompt, today's date, so Sahay can work out the 15-day deadline. From that request on, the cache has missed every time.</p>\n<p>That is how caching fails in real life: <strong>silently</strong>. No error, no warning, just <code>cache_read_input_tokens: 0</code> and a higher bill. Chapter 13 put the breakpoints in. This chapter is about keeping them working, and proving, in dollars, that they do.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "fix-the-timestamp.ts: the timestamp that breaks the cache",
+          "interview": false,
+          "body": [
+            "Ask the two QUESTIONS (given) with system: buildSystem() (given, the date before the breakpoint), one after the other: model 'claude-opus-5-5', max_tokens 1024. Print broken N: I in, W written, R read.",
+            "Write fixedSystem(): two blocks, INTRO + '\\n\\n' + policyWording() with cache_control: { type: 'ephemeral' }, then Today is ${now}. with no marker. Ask the two questions again with it and print fixed N: I in, W written, R read. The second fixed request must read the cache."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "one-hour.ts: five minutes or an hour?",
+          "interview": false,
+          "body": [
+            "Send QUESTION (given) four times (model 'claude-opus-5-5', max_tokens 1024, system: INTRO then the policy wording with a cache breakpoint), calling await labClock(6) (given) before every request but the first. Requests 1 and 2 use cache_control: { type: 'ephemeral' }; 3 and 4 use { type: 'ephemeral', ttl: '1h' }.",
+            "After each reply print request N (TTL): I in, W written, R read, $COST, with TTL 5m or 1h and COST from PRICES['claude-opus-5-5'] (5-minute writes at cache_write_5m, 1-hour writes at cache_write_1h, from usage.cache_creation), 6 decimals."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "savings.ts: what caching saves",
+          "interview": false,
+          "body": [
+            "Export costOf(model, usage): the dollars of one reply with PRICES[model] (input, cache_creation's 5-minute and 1-hour writes at their prices, cache reads, output, over 1,000,000; null fields count as 0).",
+            "Under if (import.meta.main), run every claim of claims() through runClaim (given) on 'claude-sonnet-5-5', all sixteen with cached false, then all sixteen with cached true, and print without caching: $X, with caching: $Y (6 decimals) and saved: P% (Math.round((X - Y) / X * 100))."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fan-out.ts",
+          "interview": true,
+          "body": [
+            "\"Four questions sent at once write the cached policy four times and read it never. Why, and what is the fix?\" With system: SYSTEM (given), model 'claude-opus-5-5', max_tokens 1024: await forgetCache() (given), send all four QUESTIONS at once and print all at once: W writes, R reads (how many replies wrote, how many read).",
+            "Then await forgetCache(), send QUESTIONS[0] alone and await it, then the other three at once, and print first, then the rest: W writes, R reads over those four replies."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The one rule: a cache hit needs the same bytes, in order, up to the breakpoint.",
+        "The silent invalidators: timestamps, key order, tool lists, model switches, effort changes.",
+        "Parallel first requests: why they all miss, and the fix.",
+        "The two lifetimes: 5 minutes and 1 hour, on the lab's clock.",
+        "The real prices of writes and reads, and what caching saves on the suite."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/prompt-caching",
+          "text": "13. Prompt caching"
+        },
+        {
+          "href": "/learn/claude-ts/thinking-and-effort",
+          "text": "15. Adaptive thinking and effort"
+        }
+      ],
+      "metaDescription": "Learn to find the silent changes that make every request miss the cache (a timestamp, a key order, a tool list, a model, parallel first requests), choose…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/cache-invalidation-and-savings",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "thinking-and-effort",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Adaptive thinking and effort",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 15 of 21",
+      "lead": "By the end of this chapter you can read and pay for Claude's thinking, ask for a summary of it, set how hard Claude works with effort, measure what each effort level costs and gets right, pick the cheapest effort that is good enough for each kind of question, and explain why last year's thinking budget is now a 400. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read and pay for Claude's thinking, ask for a summary of it, set how hard Claude works with effort, measure what each effort level costs and gets right, pick the cheapest effort that is good enough for each kind of question, and explain why last year's thinking budget is now a 400. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ramesh Sharma's pneumonia claim (CLM-2416) has five rules to check: waiting periods, non-payable items, sub-limits, the room and ICU limits, and the co-payment for a 64-year-old. Sahay on Opus 5.5 gets it right. Farhan looks at the usage: 665 output tokens for an answer of four lines, and <strong>494 of them were thinking</strong> that nobody saw.</p>\n<p>He asks two fair questions. Can we see what we are paying for? And do we need all of it on every question? \"Is the ambulance paid?\" is one line of the policy; working out CLM-2416 is a page of arithmetic. Thinking is how Claude gets the hard ones right, and <code>effort</code> is the one setting that decides how much of it you buy.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "see-the-thinking.ts: see the thinking",
+          "interview": false,
+          "body": [
+            "Send claimMessage('CLM-2405') (given) to 'claude-opus-5-5' (max_tokens 4096, system: policyWording()) twice: first with no thinking field, then with thinking: { type: 'adaptive', display: 'summarized' }.",
+            "For each reply print LABEL: N characters of thinking, T thinking tokens (LABEL omitted, then summarized; N the length of the thinking block's text; T from usage.output_tokens_details.thinking_tokens). Then print summary: TEXT, the second reply's thinking text."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "effort-sweep.ts: an effort sweep",
+          "interview": false,
+          "body": [
+            "For each effort in low, medium, high, xhigh, send every claim of TEST (given), in order, to 'claude-sonnet-5-5' (max_tokens 4096, system: policyWording(), output_config: { effort }, claimMessage(id) as the one user message). A reply is right when its text contains inr(EXPECTED[id]).",
+            "Print EFFORT: R/4 right, $COST per effort (input_tokens x input + output_tokens x output with PRICES, over 1,000,000, 6 decimals), then choose: EFFORT, the cheapest effort that got all four right."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "route-effort.ts: effort per route",
+          "interview": false,
+          "body": [
+            "Export effortFor(question): 'high' when the question names a claim id (CLM- and four digits, any case), 'low' otherwise. Export ask(question): send it to 'claude-sonnet-5-5' (max_tokens 4096, system: policyWording(), output_config: { effort: effortFor(question) }, the question as the one user message) and return the reply's text blocks, joined.",
+            "The check calls both with its own questions."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: no-budget.ts",
+          "interview": true,
+          "body": [
+            "\"Last year's code capped thinking with budget_tokens; on Opus 5.5 every request fails. Why, and what instead?\" Send OLD_REQUEST (given), catch the Anthropic.BadRequestError and print budget: STATUS TYPE. Send it again with thinking: { type: 'disabled' } instead and print disabled: STATUS TYPE.",
+            "Then send it with no thinking field and output_config: { effort: 'low' }, and print effort low: T thinking tokens, STOP."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Adaptive thinking: Claude decides when and how much to think; the thinking block and its tokens.",
+        "display: 'summarized': seeing a summary of the thinking.",
+        "output_config.effort: low to max, and what it changes.",
+        "The effort table: answers right and dollars, per effort.",
+        "Effort per route: a low effort for lookups, a high one for claims.",
+        "What is gone: budget_tokens, and turning thinking off on Opus 5.5."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/cache-invalidation-and-savings",
+          "text": "14. What breaks the cache, and what it saves"
+        },
+        {
+          "href": "/learn/claude-ts/thinking-in-tool-loops",
+          "text": "16. Thinking blocks in a tool loop"
+        }
+      ],
+      "metaDescription": "Learn to read and pay for Claude's thinking, ask for a summary of it, set how hard Claude works with effort, measure what each effort level costs and gets…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/thinking-and-effort",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "thinking-in-tool-loops",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Thinking blocks in a tool loop",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 16 of 21",
+      "lead": "By the end of this chapter you can run a tool loop that passes Claude's thinking blocks back exactly as they came, explain what stripping them costs, recognise the two 400s an edited history causes (an edited thinking block, an edited earlier turn), fix them the append-only way, and name the documented escape for when a history must change. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a tool loop that passes Claude's thinking blocks back exactly as they came, explain what stripping them costs, recognise the two 400s an edited history causes (an edited thinking block, an edited earlier turn), fix them the append-only way, and name the documented escape for when a history must change. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sahay's tool loop from chapter 6 works. Now Arjun wants it tidy: the history is stored after every turn, and he would like to strip the thinking blocks (\"nobody reads them\"), trim the summaries in the log, and, when Kamla adds a detail, fix up her first message instead of adding a new one. Each of those looks like housekeeping.</p>\n<p>On the current models, each of them either costs money or fails. A thinking block is not a note for you: it is part of the conversation, signed by the API, and Claude reads it back on the next turn. Opus 5.5, Sonnet 5.5 and Haiku 5.5 check that the conversation you send is the one each block was made in. The rule that keeps everything working is short: <strong>the history is append-only</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "keep-the-blocks.ts: keep the thinking blocks",
+          "interview": false,
+          "body": [
+            "Run Sahay's loop for QUESTION (given), at most 6 turns: model 'claude-opus-5-5', max_tokens 4096, system: SYSTEM, tools: TOOLS, the messages, and a top-level cache_control: { type: 'ephemeral' }. After each reply print turn N: STOP, T thinking blocks, R read (usage.cache_read_input_tokens), then push { role: 'assistant', content: reply.content } unchanged.",
+            "On 'tool_use', run every tool_use with runTool and push one user message of tool_result blocks; otherwise print the text of the reply's text blocks and stop. Every turn must read more from the cache than the one before."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "follow-up.ts: a follow-up, with and without the thinking",
+          "interview": false,
+          "body": [
+            "history = await answerClaim(QUESTION) (given). Send FOLLOW_UP (given) as a new user message twice, with the loop's request (model 'claude-opus-5-5', max_tokens 4096, system: SYSTEM, tools: TOOLS, top-level cache_control): first after tidy(history) (given), then after history unchanged.",
+            "Print stripped: I in, W written, R read, $COST, then kept: the same, COST with PRICES['claude-opus-5-5'] (input, 5-minute writes, reads, output; 6 decimals)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "edited-history.ts: an edited first message",
+          "interview": false,
+          "body": [
+            "history = await answerClaim(QUESTION) (given). Send a copy whose first message is EDITED_FIRST (given), with FOLLOW_UP (given) added as a new user message (model 'claude-opus-5-5', max_tokens 4096, system: SYSTEM, tools: TOOLS); catch the Anthropic.BadRequestError and print edited: STATUS TYPE.",
+            "Then send history unchanged plus one new user message, NOTE, a blank line, then FOLLOW_UP. Print appended: STOP, then the text of the reply's text blocks."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: trimmed-thinking.ts",
+          "interview": true,
+          "body": [
+            "\"A logger shortens thinking summaries, and the next request fails. Why?\" Send QUESTION (given) to 'claude-opus-5-5' (max_tokens 4096, system: SYSTEM, tools: TOOLS, thinking: { type: 'adaptive', display: 'summarized' }); it asks for a tool. Build a tool_result for every tool_use with runTool.",
+            "Send the next turn with the assistant content passed through trimForLog (given); catch the Anthropic.BadRequestError and print trimmed: STATUS TYPE. Then send it with reply.content unchanged and print unchanged: STOP."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Thinking in a tool loop: a block before each tool call, passed back on the next turn.",
+        "What stripping costs: the cache misses from the first stripped turn.",
+        "The signature 400: an edited thinking block.",
+        "The \"bound to a different conversation\" 400: an edited earlier turn.",
+        "Append-only history, and drop_block, the documented escape."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/thinking-and-effort",
+          "text": "15. Adaptive thinking and effort"
+        },
+        {
+          "href": "/learn/claude-ts/message-batches",
+          "text": "17. Message Batches"
+        }
+      ],
+      "metaDescription": "Learn to run a tool loop that passes Claude's thinking blocks back exactly as they came, explain what stripping them costs, recognise the two 400s an edited…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/thinking-in-tool-loops",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "message-batches",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Message Batches",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 17 of 21",
+      "lead": "By the end of this chapter you can send hundreds of requests to Claude as one Message Batch at half the price, wait for it the right way, read its results whatever order they come back in, find the requests that failed and send only those again, and say when a batch is the wrong choice. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send hundreds of requests to Claude as one Message Batch at half the price, wait for it the right way, read its results whatever order they come back in, find the requests that failed and send only those again, and say when a batch is the wrong choice. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every evening Parchi's WhatsApp inbox holds about sixty messages from families: \"CLM-2402 ka status kya hai?\", \"What documents do I need?\", \"Pre-authorisation was rejected at the hospital desk\". Kamla's team sorts them into seven piles before anyone answers, so the claim-status questions go to one person and the appeals to another. Sorting by hand takes an hour a day.</p>\n<p>Sahay can sort them. You could loop over the sixty and call <code>messages.create</code> for each, as you have done all along. But <strong>nobody is waiting</strong> for these answers: the families wrote hours ago, and the team reads the piles tomorrow morning. Farhan has noticed. \"If nobody is waiting, why are we paying for an answer in two seconds?\"</p>\n<p>Claude's API has an answer to that: the <strong>Message Batches API</strong>. You hand it many ordinary requests at once, it works through them in its own time, and it bills every token at <strong>half the price</strong>. The catch is the other side of the same coin: you do not get the answers back one by one, in order, at once. A batch is a job you start, check on, and collect, and the code that collects it has to be written for that.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "inbox-batch.ts: the inbox as one batch",
+          "interview": false,
+          "body": [
+            "Send the 60 inbox messages as ONE batch with client.messages.batches.create: one request per message, custom_id the message's id, params with model 'claude-haiku-5-5', max_tokens 1024, system: SORT (given) and the message's text as the one user message.",
+            "Print batch: ID and status: STATUS (as created). Then retrieve the batch once a second until its processing_status is 'ended', and print status: ended and succeeded: S, errored: E from its request_counts."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "by-custom-id.ts: match the results by custom_id",
+          "interview": false,
+          "body": [
+            "Export async classify(messages): one batch for the messages (as task 1), waited for until it ends, then its results read with client.messages.batches.results(id), returned as a Map from message id to label: a succeeded result's text, trimmed; anything else 'unknown'.",
+            "Under if (import.meta.main), classify the whole inbox and print ID: LABEL for every message in the inbox's order, then right: N/60. The check also classifies twelve messages in an order of its own."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "resend-errored.ts: errored requests, fixed and sent again",
+          "interview": false,
+          "body": [
+            "Send REQUESTS (given) unchanged as one batch, wait for it, then print first batch: S succeeded, E errored and ID: errored, TYPE for each errored request in REQUESTS order (TYPE is result.error.error.type).",
+            "Fix only those (model 'claude-haiku-5-5', no temperature), send them again as a second batch with the same custom_ids, wait, and print second batch: S succeeded, E errored, then ID: LABEL for all six in REQUESTS order."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: three-ways.ts",
+          "interview": true,
+          "body": [
+            "\"Do batches and caching really change the bill?\" Ask the 8 QUESTIONS (given) with MODEL, max_tokens 1024, three ways: in real time with messages.create and system: SYSTEM; as one batch with system: SYSTEM; as one batch with system as one text block of SYSTEM with cache_control: { type: 'ephemeral' }.",
+            "Price every reply from its usage (input, cache writes at cache_write_5m, cache reads, output, at PRICES[MODEL]), batch replies times BATCH_DISCOUNT, and print real time: $A, batch: $B, batch and cache: $C (6 decimals) and saved: P% (1 - C / A, rounded)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A batch: a list of ordinary Messages requests, each with a custom_id, sent with client.messages.batches.create.",
+        "Its life: in_progress, then ended; polling with retrieve; request_counts; cancelling.",
+        "Results: batches.results(id), one line per request, in any order, matched by custom_id.",
+        "Errors in a batch: succeeded, errored, canceled, expired, and sending only the failed requests again.",
+        "What it costs: service_tier: 'batch', half price on every token, and the cache inside a batch."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/thinking-in-tool-loops",
+          "text": "16. Thinking blocks in a tool loop"
+        },
+        {
+          "href": "/learn/claude-ts/errors-retries-and-rate-limits",
+          "text": "18. Errors, retries and rate limits"
+        }
+      ],
+      "metaDescription": "Learn to send hundreds of requests to Claude as one Message Batch at half the price, wait for it the right way, read its results whatever order they come…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/message-batches",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "errors-retries-and-rate-limits",
+      "partNumber": 3,
+      "partTitle": "Cost",
+      "title": "Errors, retries and rate limits",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 18 of 21",
+      "lead": "By the end of this chapter you can tell every error Claude's API can give you apart by its class in the SDK, say which ones are worth trying again and which never are, see what the SDK already retries for you and tune it, write your own retries with backoff and jitter, read the rate-limit headers on every reply, keep under a tight limit with the cache, and handle a stream that breaks halfway through an answer. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell every error Claude's API can give you apart by its class in the SDK, say which ones are worth trying again and which never are, see what the SDK already retries for you and tune it, write your own retries with backoff and jitter, read the rate-limit headers on every reply, keep under a tight limit with the cache, and handle a stream that breaks halfway through an answer. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Cost",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sahay goes live on Monday. Until now every request in this lab succeeded, because nothing else was asking. In production, Claude's API is shared with everyone else's traffic. Some minutes it is busy and answers <code>529 overloaded_error</code>. Parchi's key has a limit on requests and tokens a minute, and a burst of families on a Monday morning goes past it: <code>429 rate_limit_error</code>. A network hiccup loses a reply altogether. And a teammate's typo in a model id fails every single time, no matter how often you try.</p>\n<p><strong>Meher</strong> has one rule: \"A family should never see a stack trace.\" Kamla adds a second: \"And never half an answer.\" <strong>Arjun</strong> knows the two mistakes teams make here. One is to retry nothing, so a busy minute becomes a failed claim. The other is to retry everything, so a request that can never succeed is sent again and again, and a busy API is made busier. The answer is in between: know which errors can pass, wait the right time, and give up cleanly.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "what-went-wrong.ts: what went wrong?",
+          "interview": false,
+          "body": [
+            "Export explain(err): { kind, retry, requestId }. kind is the first class the error is an instance of, in this order: BadRequestError, AuthenticationError, PermissionDeniedError, NotFoundError, RateLimitError, InternalServerError, APIConnectionError, APIError (all on Anthropic), else 'not an API error'. retry is true only for RateLimitError, InternalServerError and APIConnectionError. requestId is the error's requestID (null when there is none).",
+            "Under if (import.meta.main), with a client made with maxRetries: 0, call labFaults([529, 429]) and ask 'claude-haiku-5-5' Is the ambulance paid? twice, then once with the model 'claude-haiku-5': print KIND, retry: yes or no, request ID for each. The check also throws a 401, 403, 413, 500, a timeout, a connection error and a bug of your own at it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "with-retries.ts: retries, written by hand",
+          "interview": false,
+          "body": [
+            "Export withRetries(call, tries = 4): call() until it succeeds. Retry only a RateLimitError, InternalServerError or APIConnectionError, at most tries calls in all, then throw the last error; throw anything else at once. Before retry n, wait the error's retry-after header in seconds if it has one, else 0.5 x 2^(n-1) s (at most 8) times a jitter between 0.75 and 1, and print attempt N failed: STATUS TYPE, waiting S s first.",
+            "Under if (import.meta.main), with a client made with maxRetries: 0 and labFaults([{ status: 529 }, { status: 429, retryAfter: 1 }]), ask 'claude-haiku-5-5' (max_tokens 1024): Is the ambulance paid? through withRetries, and print the answer's text."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "limits.ts: rate limits, and the cache",
+          "interview": false,
+          "body": [
+            "With the lab at 5,000 input tokens a minute (lab limits itpm=5000) and a client made with maxRetries: 0, ask the three QUESTIONS (given) with 'claude-haiku-5-5', max_tokens 1024, and system as one text block of SYSTEM with cache_control: { type: 'ephemeral' }, each with .withResponse().",
+            "Print one line each: QUESTION counted C, read R, remaining M of L, where C is input_tokens + cache_creation_input_tokens, R is cache_read_input_tokens, and M and L are the anthropic-ratelimit-input-tokens-remaining and -limit headers."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: broken-stream.ts",
+          "interview": true,
+          "body": [
+            "\"A family saw half an answer, then nothing. The SDK retries a 529, so why not this time?\" Export streamAnswer(question, write): stream Sahay's answer ('claude-opus-5-5', max_tokens 2048, system: SYSTEM) with client.messages.stream, calling write(text) for each piece of text. If the stream breaks (an APIError whose type is overloaded_error or api_error), write \\n[the answer broke off: TYPE. Starting again.]\\n and stream the same request again from the start; two attempts in all, then throw. Throw any other error at once. Return the one complete answer's text.",
+            "Under if (import.meta.main), call labFaults([{ status: 529, midStream: true, after: 40 }]), stream Please write a short note on how Parchi helps families. and print N characters (the answer's length)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The errors: each HTTP status, its error type, and its class in the SDK, most specific first.",
+        "Which to retry: rate limits, server errors and lost connections can pass; a request the API refused will be refused again.",
+        "The SDK's own retries: maxRetries, timeout, retry-after, and the backoff it uses.",
+        "Your own retries: backoff with jitter, written by hand.",
+        "Rate limits: the headers on every reply, and why cached tokens let you stay under an input limit.",
+        "A stream that breaks after it started, which no retry can reach."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/message-batches",
+          "text": "17. Message Batches"
+        },
+        {
+          "href": "/learn/claude-ts/an-agent-the-claude-way",
+          "text": "19. An agent the Claude way"
+        }
+      ],
+      "metaDescription": "Learn to tell every error Claude's API can give you apart by its class in the SDK, say which ones are worth trying again and which never are, see what the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/errors-retries-and-rate-limits",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "an-agent-the-claude-way",
+      "partNumber": 4,
+      "partTitle": "Ship it",
+      "title": "An agent the Claude way",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 19 of 21",
+      "lead": "By the end of this chapter you have built Sahay as an agent: a loop that asks Claude, runs the tools it asks for, sends the results back and stops on its own, with the policy cached for every family, the growing conversation cached turn by turn, thinking blocks passed back untouched, a branch for every stop reason, and a limit on steps and on dollars. You can print where every dollar of a run went. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built Sahay as an agent: a loop that asks Claude, runs the tools it asks for, sends the results back and stops on its own, with the policy cached for every family, the growing conversation cached turn by turn, thinking blocks passed back untouched, a branch for every stop reason, and a limit on steps and on dollars. You can print where every dollar of a run went. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ship it",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every piece of Sahay works on its own by now. Chapter 6 wrote a tool loop, chapter 8 let the SDK run one, chapters 13 and 14 cached the policy, chapters 15 and 16 showed what thinking costs and why its blocks must go back unchanged. Meher wants one Sahay that does all of it, every day, for every family, and Farhan wants to know what each answer costs before he signs off on four hundred a week.</p>\n<p>Putting the pieces together is where they break. A loop with no cache on the conversation pays for the whole history again every turn. A loop that tidies its history (drops the empty thinking blocks, fixes a typo in an old message) gets a 400 or loses its cache. A loop that treats \"not <code>tool_use</code>\" as \"done\" tells a family \"I'll look up CLM-2402 first.\" and nothing more. A loop with no limits is a bill with no ceiling. This chapter builds the loop that has none of those bugs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "turn.ts: one turn of Sahay",
+          "interview": false,
+          "body": [
+            "Export SYSTEM: one text block of PROMPT (given) with cache_control: { type: 'ephemeral' }. Export turn(messages, model = 'claude-opus-5-5'): one request with max_tokens 16000, system: SYSTEM, tools: TOOLS, the messages and a top-level cache_control: { type: 'ephemeral' }. Export toolResults(reply): one tool_result per tool_use block, in order, with runTool's text and isError.",
+            "Under if (import.meta.main), send one turn of How much will CLM-2410 pay? and print stop_reason: STOP, blocks: TYPES, results: N (E errors) and cache write: W, cache read: R."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sahay.ts: the loop, with its limits",
+          "interview": false,
+          "body": [
+            "Export dollars(usage, model) (input, cache writes at cache_write_5m, cache reads and output at PRICES[model], per million) and sahay(question, { model, maxSteps, maxDollars }) (defaults Opus 5.5, 8, 0.25) returning { answer, stop, steps, dollars }.",
+            "Loop with turn(): record each Step (stop_reason, tool names, usage, dollars), push the reply exactly as it came; on any stop_reason but tool_use return its text and that stop; at maxSteps steps return stop 'max_steps', once the dollars reach maxDollars stop 'max_dollars' (answer '' for both); else push one user message of toolResults(reply). The check runs claims it never showed you, on Opus and Sonnet."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "transcript.ts: a transcript, step by step",
+          "interview": false,
+          "body": [
+            "Run sahay('How much will CLM-2410 pay?') and print one line per step: step N: STOP TOOLS | in I, write W, read R, out O | $D (TOOLS joined with \", \", left out when there are none; D with 6 decimals). Then answer: and the first line of the answer, and total: N steps, $D."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cut-short.ts",
+          "interview": true,
+          "body": [
+            "\"Sahay told a family: I'll look up CLM-2407 first. Then nothing. Why?\" Export next(reply): run_tools for tool_use, cut_off for max_tokens, refused for refusal, resume for pause_turn, answer for end_turn and stop_sequence. Export safeSahay(question, maxTokens): naive()'s loop (given) with next(): a cut reply is not kept, and the same messages go again with max_tokens doubled (at most 16000, kept for later turns); refused returns REFUSED; resume pushes the reply and sends again; at most 12 requests.",
+            "Under if (import.meta.main), print naive: and what naive('How much will CLM-2407 pay?', 60) said, then safe: and the first line of safeSahay with the same question and 60."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What an agent is here: a loop, a rule for when it stops, and limits.",
+        "One turn's request: the cached system block, the tools, and top-level automatic caching for the conversation.",
+        "Passing a reply back exactly as it came, thinking blocks and all, and what stripping or editing them does.",
+        "Every stop reason and what the loop does with each one.",
+        "Budgets: a step limit and a dollar limit, priced from usage.",
+        "A transcript: tokens and dollars per step."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/errors-retries-and-rate-limits",
+          "text": "18. Errors, retries and rate limits"
+        },
+        {
+          "href": "/learn/claude-ts/capstone",
+          "text": "20. Capstone: Sahay, end to end"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built Sahay as an agent: a loop that asks Claude, runs the tools it asks for, sends the results back and stops on its…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/an-agent-the-claude-way",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Ship it",
+      "title": "Capstone: Sahay, end to end",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 20 of 21",
+      "lead": "By the end of this chapter Sahay does a whole day of Parchi's work: it reads a family's upload (a bill photo or a discharge summary PDF) into a typed record, works out what the policy pays with tools, thinking and a cached policy, shows a family the policy's own words with citations, sorts the WhatsApp inbox in a batch, and ends the day with a cost report that Farhan can check against the bill. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Sahay does a whole day of Parchi's work: it reads a family's upload (a bill photo or a discharge summary PDF) into a typed record, works out what the policy pays with tools, thinking and a cached policy, shows a family the policy's own words with citations, sorts the WhatsApp inbox in a batch, and ends the day with a cost report that Farhan can check against the bill. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ship it",
+        "4 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Meher's goal has not changed since chapter 1: <strong>four hundred bills a week</strong>, read once by Sahay before Kamla's team reads them. Over twenty chapters you built every piece of that separately. A photo became a record in chapter 10, a PDF in chapter 11, the tool loop learned to keep its thinking and read the cache in chapter 19, and the inbox went into a batch in chapter 17. Each piece worked on the example it was written for.</p>\n<p>A real day does not come in pieces. A family sends a photo and a question in the same message. Another sends a discharge summary. A third asks whether the policy pays for ICU rent and wants to see where it says so. Sixty WhatsApp messages wait to be sorted, and nobody is waiting for those. Meher wants one Sahay that handles all of it, and Farhan wants to know, before Parchi signs up for four hundred bills a week, what a bill costs. The pieces you have do not answer that: you have never run them together, on the model you would ship, with the bill added up.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "intake.ts: a photo or a PDF into a record",
+          "interview": false,
+          "body": [
+            "Export Upload (a zod object: claim_id nullable string, patient string, hospital nullable string, total number), uploadBlock(file) (a .pdf as a document block with pdf(file), anything else as an image block with billPhoto(file)) and readUpload(file): messages.parse with 'claude-sonnet-5-5', max_tokens 4096, [uploadBlock(file), a text block] as the one user message and output_config: { format: zodOutputFormat(Upload) }, returning parsed_output.",
+            "Under if (import.meta.main), print FILE: CLAIM, PATIENT, HOSPITAL, TOTAL for bill-CLM-2408.png and discharge-CLM-2401.pdf (no claim id, no hospital for nulls). The check reads uploads the task never named, a pharmacy slip among them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sahay.ts: Sahay, end to end",
+          "interview": false,
+          "body": [
+            "Export ask(question, { upload, model, maxSteps }) (defaults 'claude-sonnet-5-5' and 8) returning { answer, stop, requests, dollars }. The first user message is the question, or, with an upload, [uploadBlock(upload), the question as a text block]. Then chapter 19's loop with the given turn, toolResults and dollars: push each reply exactly as it came, return the text when it stops for anything but tool_use, stop at maxSteps with answer '' and stop 'max_steps'.",
+            "Under if (import.meta.main), ask How much will the policy pay for this? with bill-CLM-2408.png and print the answer, then N requests, $D. The check asks claims, photos and PDFs the task never named."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cite.ts: show the family where it says so",
+          "interview": false,
+          "body": [
+            "Export explain(question): one request to 'claude-sonnet-5-5' (max_tokens 2048) whose user message is [the policy as a text document with title 'Parchi Suraksha policy wording', citations: { enabled: true } and cache_control: { type: 'ephemeral' }, the question]. Return { text, quotes }: the text blocks' text joined, and the cited_text of every citation in order.",
+            "Under if (import.meta.main), print the text and then [N] \"QUOTE\" for each quote, for Is the ambulance paid? and Are gloves and masks paid?. The check asks questions the task never named, and every one after the first must read the cache."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "report.ts: the day's run, and what it cost",
+          "interview": false,
+          "body": [
+            "With ask() and dollars() from sahay.ts: ask How much will ID pay? for every claim (Sonnet 5.5), ask How much will the policy pay for this? with each of UPLOADS, and sort the inbox in one batch (custom_id m.id, 'claude-haiku-5-5', max_tokens 1024, system: SORT), each succeeded result priced with dollars(usage, 'claude-haiku-5-5') x BATCH_DISCOUNT.",
+            "Print claims: 16 answered, N requests, $D; uploads: 2 answered, N requests, $D; inbox: N sorted in one batch, $D; total: $D (6 decimals). All sixteen answers must be right."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Putting the pieces together: one request shape for every turn, an upload in the first message, the same loop for a question with or without a photo.",
+        "Choosing the model with numbers: the cheapest model that gets all sixteen claims right, measured, not guessed.",
+        "What an upload costs: photo and PDF tokens, paid in full once and read from the cache after that.",
+        "Citations on a cached document: the family sees the clause, and the policy is paid for once.",
+        "A day's bill: real time where someone waits, a batch where nobody does, and the report that adds it up."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/an-agent-the-claude-way",
+          "text": "19. An agent the Claude way"
+        },
+        {
+          "href": "/learn/claude-ts/interview-round",
+          "text": "21. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Sahay does a whole day of Parchi's work: it reads a family's upload (a bill photo or a discharge summary PDF) into a typed record…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/capstone",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 4,
+      "partTitle": "Ship it",
+      "title": "Interview round",
+      "eyebrow": "Claude and the Anthropic SDK (TypeScript) · Chapter 21 of 21",
+      "lead": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: reading any reply safely, a cache that never hits, JSON without forcing, what a photo costs, batch or real time, and retries that multiply. Each one ends with a measured run against the lab's Claude. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: reading any reply safely, a cache that never hits, JSON without forcing, what a photo costs, batch or real time, and retries that multiply. Each one ends with a measured run against the lab's Claude. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ship it",
+        "6 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Sahay is live. Families get answers on WhatsApp, Kamla's desk reads the first draft of every claim, and Farhan watches the bill. Meher wants a second engineer for Sahay, and <strong>Arjun</strong> runs the interview the way he reviews code: \"Short problems, ten minutes each. I do not care whether you remember a field name. I care whether you know the edge that breaks a Claude app in production, and whether you measure instead of guessing.\"</p>\n<p>Every question is a bug Parchi really had, or nearly had: a family who got <code>undefined</code>, a cache that wrote on every request, a triage script that stopped working on a new model, a photo from a new phone, a batch nobody should have waited for, and an outage that sent twelve requests for one question. Each uses one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases, and every question is tried on requests the check makes itself. The ideas are below, as a refresher and as the things an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: read-any-reply.ts, why content[0].text fails",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export readReply(reply): { text, tools, thought, complete }: the text blocks' text joined, the tool_use blocks' names in order, whether a thinking (or redacted_thinking) block is there, and whether stop_reason is end_turn. Never read content[0].",
+            "Under if (import.meta.main), ask 'claude-opus-5-5' (max_tokens 4096, Sahay's system prompt, TOOLS) How much will CLM-2402 pay? and print JSON.stringify(readReply(reply)). The check reads replies with tools, citations, a cut and none of those."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: stable-prefix.ts, what invalidates a cache",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. oldRequest (given) writes the cache on every request and never reads it. Export buildRequest(question, now): the same request (model, max_tokens, the policy cached, the three tools, the question) with everything before the breakpoint the same byte for byte every time, and the date (now.toDateString()) still sent, after the cached part.",
+            "Under if (import.meta.main), send the three QUESTIONS (given) a day apart with oldRequest, then with buildRequest, and print old: read R1, R2, R3 and new: read R1, R2, R3 (the cache reads). The check sends four questions at four times through your buildRequest: every one after the first must read the cache."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: triage.ts, JSON without forcing",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export Triage (zod: claim_id nullable string, category z.enum(CATEGORIES)) and triage(text): one client.messages.parse request to 'claude-haiku-5-5' (max_tokens 1024, a system prompt of your own, the text as the one user message, output_config: { format: zodOutputFormat(Triage) }), returning parsed_output. No tool_choice, no prefill.",
+            "Under if (import.meta.main), send oldTriage (given), catch the Anthropic.BadRequestError and print old: STATUS TYPE; then print JSON.stringify(await triage(text)) for Is CLM-2411 approved or still pending? and for Do you need a cancelled cheque for the claim?. The check triages inbox messages it never showed you."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: before-upload.ts, tokens from an image",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export preflight(bytes): { ok: false, reason } for more than 5 MB or a side over 8000 px (size(bytes) is given); else { ok: true, tokens } where tokens is width x height / 750 rounded up, after scaling a long edge over 1568 px down to 1568 (both sides scaled and rounded).",
+            "Under if (import.meta.main), print FILE: N tokens for bill-CLM-2408.png and pharmacy-slip-ramesh.jpg. The check compares your answers with the API's own count for photos it makes up, two of which the API refuses."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: batch-or-now.ts, batch versus real time",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export runDay(jobs): every job with 'claude-haiku-5-5', max_tokens 1024, system: SORT and its text. Waiting jobs go in real time, one messages.create each; the rest in ONE batch (custom_id the job's id), waited for and matched by custom_id. Return a Map from job id to label ('unknown' for a result that did not succeed).",
+            "Under if (import.meta.main), run JOBS (given) and print ID (now): LABEL or ID (batch): LABEL for each job in order. The check runs jobs of its own."
+          ]
+        },
+        {
+          "label": "Task 6 · interview question",
+          "title": "Interview: retries-multiply.ts, which errors to retry, and how often",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Export requestsPerCall(sdkMaxRetries, wrapperTries): the most requests one call can send when the SDK's retries sit under a wrapper's tries.",
+            "Under if (import.meta.main), for new Anthropic() and then new Anthropic({ maxRetries: 0 }): labOutage(40), one withRetries (given) call that fails, the requests the lab saw meanwhile (labRequestCount, given), then clear the faults. Print default client: N requests (formula F) and maxRetries 0: N requests (formula F), with F from requestsPerCall(2, 4) and (0, 4)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 6 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, name the edge, build the smallest thing that runs, then measure it.",
+        "Six ideas again, at interview depth: content blocks (chapter 1), the cache's prefix (13 and 14), structured output instead of a forced tool or a prefill (2, 7 and 9), image tokens and limits (10), batches (17), and retries (18)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/claude-ts/capstone",
+          "text": "20. Capstone: Sahay, end to end"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered six timed questions, one idea each, from across the whole lab: reading any reply safely, a cache that never…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/claude-ts/interview-round",
+      "index": 20,
+      "number": 21
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:40.195Z"
+}

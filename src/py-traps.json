@@ -1,0 +1,1113 @@
+{
+  "title": "Python traps",
+  "description": "Sixteen Python bugs from production, from mutable defaults to time zones, asyncio and thread races.",
+  "story": "DabbaDrop runs on Python, and Kunal, its senior developer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen Python bugs from production, from mutable defaults to time zones, asyncio and thread races. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Everyday traps",
+      "chapters": [
+        "mutable-defaults",
+        "late-binding-closures",
+        "is-versus-equals",
+        "float-money",
+        "division-and-rounding",
+        "mutating-while-iterating",
+        "shallow-copy",
+        "class-attribute"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Time",
+      "chapters": [
+        "generator-exhaustion",
+        "swallowed-exceptions",
+        "naive-aware-datetimes",
+        "set-ordering",
+        "circular-import",
+        "cache-leak",
+        "asyncio-traps",
+        "thread-race"
+      ]
+    }
+  ],
+  "id": "py-traps",
+  "source": "https://labs.chaicode.com/learn/py-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "mutable-defaults",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Mutable default arguments",
+      "eyebrow": "Python traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Nothing here is an error. <code>append</code> on a list is fine, the function returns a list, and the first call after a restart is even right. The default lives as long as the function, so a restart \"fixes\" it and the next calls bring it back: exactly Bhavna's pattern. A linter knows the trap. Ruff, in the lab, says (trimmed):</p>\n<pre><code>$ ruff check --select B006 route.py\nB006 Do not use mutable data structures for argument defaults\n --&gt; route.py:1:28</code></pre>\n<p>The usual fix is a default that cannot change, <code>None</code>, and a new list made inside the function when the caller gave none:</p>\n<pre><code>def plan_route(area, stops=None):\n    if stops is None:\n        stops = []\n    stops.append(area)\n    return stops</code></pre>\n<pre><code>['Andheri']\n['Bandra']</code></pre>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a mutable default argument from its symptoms, make it happen on purpose in a fresh Python, fix it with a <code>None</code> default, and pin it down with a pytest test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>DD-412: Tiffins packed with dishes nobody ordered.</strong> Assigned to you by Kunal. Priority: high. Since: Monday's release.</p>\n<p>Bhavna, in the kitchen group at 1:15 pm: \"The lunch labels have gone mad. D2043 was Rohan in Andheri, two rotis, ₹30. The label said dal tadka, veg pulao, roti, roti, so the kitchen packed all of it. Every label has the one before it inside. After the 11 am restart it was fine for a few orders, then it started again.\"</p>\n<p>The kitchen printer's log for the first orders after the restart, with the order service's lines:</p>\n<pre><code>11:02:14  orders   order D2041: added dal-tadka\n11:02:14  printer  D2041 C014: dal-tadka\n11:02:51  orders   order D2042: added veg-pulao\n11:02:51  printer  D2042 C022: dal-tadka, veg-pulao\n11:03:30  orders   order D2043: added roti\n11:03:30  orders   order D2043: added roti\n11:03:30  printer  D2043 C031: dal-tadka, veg-pulao, roti, roti</code></pre>\n<p>Kunal: \"Monday's release changed one thing in <code>orders.py</code>: the website now starts every new tiffin with <code>new_order</code>, and repeat orders pass in last time's dishes. Look at the labels: each order carries every order since the restart. Something lives as long as the process does. Reproduce it first, then fix it, then make sure it can never come back. You are in <code>orders.py</code>.\"</p>\n<h3>Defaults are made once</h3><p>Python works out a default value <strong>once</strong>, when the <code>def</code> line runs, and keeps that object on the function. Every call that leaves the argument out gets <strong>the same object</strong>. With a number or a string that is harmless. With a list, it is one list for every call. Here is a rider's route planner of the same kind:</p>\n<pre><code>def plan_route(area, stops=[]):\n    stops.append(area)\n    return stops\n\nprint(plan_route(\"Andheri\"))\nprint(plan_route(\"Bandra\"))\nprint(plan_route.__defaults__)</code></pre>\n<pre><code>['Andheri']\n['Andheri', 'Bandra']\n(['Andheri', 'Bandra'],)</code></pre>\n<p><code>__defaults__</code> is where the function keeps its default values: the one list, with both calls' stops in it. In a fresh run, two calls even hand back the very same object:</p>\n<pre><code>first = plan_route(\"Dadar\")\nsecond = plan_route(\"Powai\")\nprint(first is second)\nprint(first)</code></pre>\n<pre><code>True\n['Dadar', 'Powai']</code></pre>\n<h3>Making it happen on purpose</h3><p>A bug you can only see in production is a bug you cannot fix with confidence. So you <strong>reproduce</strong> it first, every time: here that means calling the code twice in a row in a fresh Python, the way the website does after a restart. Your repro is a function, <code>reproduce()</code>, that runs the ticket's steps and <strong>returns what the code gave</strong>. It never asserts and never decides the answer itself.</p>\n<p>The check runs your <code>reproduce()</code> in a fresh <code>python3</code> twice: once beside the original <code>orders.py</code>, where it must give the bug's value, and once beside a fixed one, where it must give the healthy value. A repro that returns the answer without calling the code fails the second run.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. A pytest test is a function whose name starts with <code>test_</code>, and <code>assert</code> checks a value. For the route planner:</p>\n<pre><code># test_routes.py\nfrom routes import plan_route\n\n\ndef test_each_rider_gets_a_fresh_route():\n    plan_route(\"Andheri\")\n    assert plan_route(\"Bandra\") == [\"Bandra\"]</code></pre>\n<p>Beside the buggy planner it fails (trimmed):</p>\n<pre><code>$ python3 -m pytest test_routes.py\n&gt;       assert plan_route(\"Bandra\") == [\"Bandra\"]\nE       AssertionError: assert ['Andheri', 'Bandra'] == ['Bandra']\nFAILED test_routes.py::test_each_rider_gets_a_fresh_route - AssertionError: a...\n============================== 1 failed in 0.02s ===============================</code></pre>\n<p>Beside the fixed one it passes (trimmed):</p>\n<pre><code>test_routes.py .                                                         [100%]\n\n============================== 1 passed in 0.01s ===============================</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix. A test that fails on everything proves nothing, and so does one that only checks one side: a \"fix\" that empties the shared list whenever a new order starts makes the new order look right, while the earlier order loses its dishes.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.py</code>, put one order's dal in the next order on purpose, and run it with <code>python3 repro.py</code> in the case's folder. In <code>orders.py</code>, fix the bug. In <code>test_orders.py</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that empties the shared list. Then answer Kunal's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: one order's dal in the next order's tiffin",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Start two orders with new_order(order_id, customer_id) from orders.py, each without any dishes (any ids you like), add \"dal-tadka\" to the first one with add_dish, and return the second order's list of dishes, order[\"dishes\"].",
+            "The check runs your reproduce() twice: beside the original orders.py it must return ['dal-tadka'] (the first order's dish turned up in the second), and beside a fixed orders.py it must return []. So it must really make the two orders and add the dish. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "orders.py: every tiffin starts empty",
+          "interview": false,
+          "body": [
+            "Fix new_order(order_id, customer_id, dishes) in orders.py. Called without dishes, it must start the order with an empty list of dishes every time, however many orders came before it and whatever was added to them. Called with a list of dishes (a repeat order), it keeps that list. Dishes added to one order with add_dish must never show up in another order.",
+            "new_order still returns {\"id\": ..., \"customer\": ..., \"dishes\": [...]}. Keep add_dish, label and add_dish's log line (order &lt;id&gt;: added &lt;dish&gt;) as they are. The check imports a fresh copy of your orders.py and uses its own orders, not D2041, and a fix that empties the list when the next order starts is as wrong as the bug: the earlier order loses its dishes."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_orders.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_orders.py, that would have caught this bug before it reached the kitchen. The check runs your file three times: beside the original orders.py, where at least one test must fail; beside the fixed orders.py, where every test must pass; and beside a wrong fix that empties the shared list each time a new order starts, where at least one test must fail.",
+            "So test both sides: an order started after another order got a dish has no dishes, and the earlier order still has its own dish after the next one starts. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: one order's dal in the next order's tiffin",
+        "orders.py: every tiffin starts empty",
+        "test_orders.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/late-binding-closures",
+          "text": "2. Late-binding closures in loops"
+        }
+      ],
+      "metaDescription": "Mutable default arguments: chapter 1 of Python traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/py-traps/mutable-defaults",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "late-binding-closures",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Late-binding closures in loops",
+      "eyebrow": "Python traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Called inside the loop, the same lambda is right every time, because <code>rider</code> still holds the current rider:</p>\n<pre><code>calls = []\nfor rider in [\"Santosh\", \"Imran\", \"Prakash\"]:\n    calls.append(lambda: f\"calling {rider}\")\n    print(calls[-1]())</code></pre>\n<pre><code>calling Santosh\ncalling Imran\ncalling Prakash</code></pre>\n<p>So the code was fine until the calls moved later. Nothing raises: each call finds a rider, just the wrong one. Ruff, in the lab, knows the trap (trimmed):</p>\n<pre><code>$ ruff check --select B023 calls.py\nB023 Function definition does not bind loop variable `rider`\n --&gt; calls.py:4:41</code></pre>\n<p>The usual fix is to <strong>bind the value when the function is made</strong>. A default argument is worked out when the <code>lambda</code> line runs, so each lambda keeps its own rider. With this line in <code>make_calls</code>, the first line the example prints becomes:</p>\n<pre><code>calls.append(lambda rider=rider: f\"calling {rider}\")</code></pre>\n<pre><code>['calling Santosh', 'calling Imran', 'calling Prakash']</code></pre>\n<p><code>functools.partial(greet, rider)</code> does the same with a named function, and so does a small function that takes the rider and returns the lambda. Careful what you bind: a function that keeps a <strong>place in a list</strong> and reads the list when it runs is late again, as soon as someone changes the list.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a late-binding closure from its symptoms, make it happen on purpose by running functions after the loop that made them, fix it by binding each value when the function is made, and guard it with a test that runs the jobs late, the way production does.</p>\n<h3>The ticket</h3><p><strong>DD-415: Five customers, one name in the SMS.</strong> Assigned to you by Kunal. Priority: high. Since: Thursday's release.</p>\n<p>Bhavna, in the riders group at 12:40 pm: \"The 12:30 batch had five tiffins. Every customer got an SMS saying 'Hi Myra, your tiffin D2135 is on its way'. Neel in Andheri called us asking who Myra is, and Yash thought his order was cancelled. Only Myra got the right one.\"</p>\n<p>The SMS sender's log for the 12:30 batch:</p>\n<pre><code>12:31:02  notify  sms: Hi Myra, your DabbaDrop tiffin D2135 is on its way.\n12:31:02  notify  sms: Hi Myra, your DabbaDrop tiffin D2135 is on its way.\n12:31:03  notify  sms: Hi Myra, your DabbaDrop tiffin D2135 is on its way.\n12:31:03  notify  sms: Hi Myra, your DabbaDrop tiffin D2135 is on its way.\n12:31:03  notify  sms: Hi Myra, your DabbaDrop tiffin D2135 is on its way.</code></pre>\n<p>Kunal: \"Thursday's release moved the SMS to a queue. Before, we sent each text inside the loop over the batch; now <code>build_jobs</code> makes the jobs and the sender runs them a little later. D2135 was the last order in that batch. Reproduce it, fix it, and make sure it never comes back. You are in <code>notify.py</code>.\"</p>\n<h3>A function looks its names up when it runs</h3><p>A <code>lambda</code> (or a <code>def</code>) inside a loop does not copy the values it uses. It keeps the <strong>variable</strong> and reads it <strong>when it is called</strong>. Here is a rider call list of the same kind:</p>\n<pre><code>def make_calls(riders):\n    calls = []\n    for rider in riders:\n        calls.append(lambda: f\"calling {rider}\")\n    return calls\n\n\ncalls = make_calls([\"Santosh\", \"Imran\", \"Prakash\"])\nprint([call() for call in calls])\nprint(calls[0].__closure__[0].cell_contents)\nprint(calls[0].__closure__[0] is calls[2].__closure__[0])</code></pre>\n<pre><code>['calling Prakash', 'calling Prakash', 'calling Prakash']\nPrakash\nTrue</code></pre>\n<p>A function that uses a variable from the function around it is a <strong>closure</strong>. It holds that variable in a <strong>cell</strong> (<code>__closure__</code>), and all three lambdas share the one cell for <code>rider</code>. When the loop ends, the cell holds the last rider, so every call says Prakash.</p>\n<h3>Making it happen on purpose</h3><p>The bug only shows when the jobs run <strong>after</strong> the loop. Your <code>reproduce()</code> builds the jobs for two orders, then runs them, and returns the texts. The check runs it beside the original <code>notify.py</code>, where both texts must be the last order's, and beside a fixed one, where each must be its own.</p>\n<h3>A test that runs the jobs late</h3><p>Your guard does what production does, in this order: build the jobs, then clear the batch list and fill it with the next slot's orders, and only then run the jobs and check each text. A test that runs each job straight away passes the bug, and one that never touches the list passes a fix that reads the list late.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.py</code>, send Neel Myra's SMS on purpose, and run it with <code>python3 repro.py</code>. In <code>notify.py</code>, fix <code>build_jobs</code> so each job keeps its own order. In <code>test_notify.py</code>, write the guard and run it with <code>python3 -m pytest test_notify.py</code>: the check runs it beside the original code, the fix and a wrong fix that reads the batch list late. Then answer Kunal's interview question at the bottom of the case.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: two customers, one name",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make a batch of two orders, {\"id\": \"D2131\", \"name\": \"Neel\"} and {\"id\": \"D2135\", \"name\": \"Myra\"}, give it to build_jobs from notify.py, then run the jobs it gave with run_jobs, and return the list of texts run_jobs gives.",
+            "The check runs your reproduce() twice: beside the original notify.py it must return Myra's text twice, [\"Hi Myra, your DabbaDrop tiffin D2135 is on its way.\", \"Hi Myra, your DabbaDrop tiffin D2135 is on its way.\"], and beside a fixed notify.py it must return Neel's text, \"Hi Neel, your DabbaDrop tiffin D2131 is on its way.\", then Myra's. So it must really build the jobs and run them. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "notify.py: every customer gets their own SMS",
+          "interview": false,
+          "body": [
+            "Fix build_jobs(batch) in notify.py. It must give a list with one job per order, in the batch's order, and each job is a function called with no arguments that gives that order's own text, the same as sms_text(order). A job must give the same text whenever it runs: right after build_jobs, in reverse order, a second time, and after the caller has cleared the batch list or filled it with the next slot's orders. An empty batch gives an empty list.",
+            "Keep sms_text, run_jobs and run_jobs' log line (sms: &lt;text&gt;) as they are. The check imports a fresh copy of your notify.py and uses its own orders, not D2131, and a job that keeps its order's place in the list and reads the list when it runs is as wrong as the bug: after a refill it texts the next slot's customer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_notify.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_notify.py, that would have caught this bug before the 12:30 batch. The check runs your file three times: beside the original notify.py, where at least one test must fail; beside the fixed notify.py, where every test must pass; and beside a wrong fix whose jobs keep their order's place in the batch list and read the list when they run, where at least one test must fail.",
+            "So test it the way production runs: jobs for two or more different orders each give their own text, and jobs built for a batch still give their own texts after the batch list is cleared and filled with other orders. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: two customers, one name",
+        "notify.py: every customer gets their own SMS",
+        "test_notify.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/mutable-defaults",
+          "text": "1. Mutable default arguments"
+        },
+        {
+          "href": "/learn/py-traps/is-versus-equals",
+          "text": "3. is versus =="
+        }
+      ],
+      "metaDescription": "Late-binding closures in loops: chapter 2 of Python traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/py-traps/late-binding-closures",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "is-versus-equals",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "is versus ==",
+      "eyebrow": "Python traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The tests used small orders, and small orders pass. Nothing raises: <code>is</code> always gives a True or a False. Python does warn, once, when it compiles a file that uses <code>is</code> with a literal. In <code>area.py</code>:</p>\n<pre><code>import json\n\narea = json.loads('{\"area\": \"Andheri\"}')[\"area\"]\nprint(area == \"Andheri\", area is \"Andheri\")</code></pre>\n<pre><code>$ python3 area.py\n/workspace/practice/area.py:4: SyntaxWarning: \"is\" with 'str' literal. Did you mean \"==\"?\n  print(area == \"Andheri\", area is \"Andheri\")\nTrue False</code></pre>\n<p>That warning lands in a deploy log nobody reads. It only fires for a literal, so <code>x is y</code> between two variables gets no warning at all.</p>\n<p><code>is</code> has one everyday job: asking whether something <strong>is the one object</strong> you mean, above all <code>None</code>, which there is only one of. For numbers, strings and amounts, the question is always <code>==</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: a right payment marked as a mismatch",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make order D2047 with two lines, one paneer-butter-masala at 220 and two butter-naan at 40 each, as {\"id\": \"D2047\", \"lines\": [{\"dish\": ..., \"qty\": ..., \"price\": ...}, ...]}, so ₹300 in all. Make the gateway's payment by parsing this JSON with json.loads: {\"order_id\": \"D2047\", \"amount\": 300, \"status\": \"SUCCESS\"}. Return what reconcile(order, payment) from payments.py gives.",
+            "The check runs your reproduce() twice: beside the original payments.py it must return \"mismatch\" (a right payment marked wrong), and beside a fixed payments.py it must return \"ok\". So the payment must really come from json.loads and the total from the order's lines. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payments.py: a ₹300 payment matches a ₹300 order",
+          "interview": false,
+          "body": [
+            "Fix reconcile(order, payment) in payments.py. A payment whose status is \"SUCCESS\" and whose amount equals the order's total gives \"ok\", whatever the size: ₹150, ₹256, ₹257, ₹300, ₹1,000. Any other amount (a rupee short or over, or 0) gives \"mismatch\", and so does a payment whose status is not \"SUCCESS\". Python must print no SyntaxWarning when it compiles payments.py.",
+            "Keep order_total and the mismatch log line (payment &lt;id&gt;: amount mismatch (paid &lt;amount&gt;, order &lt;total&gt;)) as they are. The check imports a fresh copy of your payments.py and uses its own orders, with amounts built at run time by sum and json.loads, as in production. A fix that lets a payment within a rupee of the total through hides the bug and accepts short payments."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_payments.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_payments.py, that would have caught this bug before it held a tiffin. The check runs your file three times: beside the original payments.py, where at least one test must fail; beside the fixed payments.py, where every test must pass; and beside a wrong fix that lets a payment within ₹1 of the total through, where at least one test must fail.",
+            "So test both sides: a right payment above ₹256, parsed with json.loads, with the total from the order's lines, is \"ok\", and a payment one rupee short of the total is \"mismatch\". A test with a small order cannot see this bug. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: a right payment marked as a mismatch",
+        "payments.py: a ₹300 payment matches a ₹300 order",
+        "test_payments.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/late-binding-closures",
+          "text": "2. Late-binding closures in loops"
+        },
+        {
+          "href": "/learn/py-traps/float-money",
+          "text": "4. Float money"
+        }
+      ],
+      "metaDescription": "is versus ==: chapter 3 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/is-versus-equals",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "float-money",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Float money",
+      "eyebrow": "Python traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: a paisa short on a ₹225 bill",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Take a ₹225 bill, apply the DABBA10 coupon with after_coupon from billing.py, work out the GST of the result with gst, and return that GST as a string, with str().",
+            "The check runs your reproduce() twice: beside the original billing.py it must return '10.12' (a paisa short), and beside a fixed billing.py it must return '10.13' (5% of 202.50 is 10.125, and the GST rule rounds half a paisa up). So it must really call after_coupon and gst. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "billing.py: every paisa where the GST rule puts it",
+          "interview": false,
+          "body": [
+            "Fix billing.py so that its money is exact, for amounts given as a Decimal or as whole rupees (an int). after_coupon(price) gives the price with 10% off, to the paisa (after_coupon(225) is 202.50). gst(amount) gives 5% of the amount, rounded to the paisa with halves going up: 202.50 gives 10.13, 184.50 gives 9.23, 123.40 gives 6.17, 300 gives 15.00. invoice_total(bills) gives the exact sum of each bill plus its gst.",
+            "Each result is a Decimal with two places, like Decimal(\"10.13\"); invoice_total of no bills is 0. The check imports a fresh copy of your billing.py, uses its own bills, many of them with exact half paise, and an invoice of 40 bills. Python's round() on a Decimal rounds halves to the even paisa, and a Decimal made from a float keeps the float's error: both still lose paise."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_billing.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_billing.py, that would have caught this bug before the first short GST. The check runs your file four times: beside the original billing.py, where at least one test must fail; beside the fixed billing.py, where every test must pass; beside a wrong fix that uses Decimal but Python's round(), and beside a wrong fix that works in floats and makes a Decimal of the result, where at least one test must fail each time.",
+            "So test GST on exact half paise and compare with Decimal values made from strings: ₹225 with DABBA10 (202.50) has GST 10.13, and ₹205 with DABBA10 (184.50) has GST 9.23. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: a paisa short on a ₹225 bill",
+        "billing.py: every paisa where the GST rule puts it",
+        "test_billing.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/is-versus-equals",
+          "text": "3. is versus =="
+        },
+        {
+          "href": "/learn/py-traps/division-and-rounding",
+          "text": "5. Integer division and round()"
+        }
+      ],
+      "metaDescription": "Float money: chapter 4 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/float-money",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "division-and-rounding",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Integer division and round()",
+      "eyebrow": "Python traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: a fee and a tip pool that come out short",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. From payouts.py, take rider_fee(2.5), the fee for a 2.5 km run (20 + 5 × 2.5 = 32.5), and split a ₹100 tip pool among [\"Santosh\", \"Imran\", \"Prakash\"] with split_tip and add up the shares it gives. Return both as a list: [the fee, the sum of the shares].",
+            "The check runs your reproduce() twice: beside the original payouts.py it must return [32, 99] (the half rounded down, a rupee of the pool lost), and beside a fixed payouts.py it must return [33, 100]. So it must really call rider_fee and split_tip. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payouts.py: fees round half up, and tips add up",
+          "interview": false,
+          "body": [
+            "Fix payouts.py. rider_fee(km) gives 20 + 5 × km, for km as written, as a whole number of rupees (an int), with half a rupee or more going up and less going down: 2.5 km (32.5) is 33, 3.3 km (36.5) is 37, 2.04 km (30.2) is 30, 2.18 km (30.9) is 31. split_tip(total, riders) gives a dict with every rider, in the list's order, and a whole number of rupees (an int) each; the shares add up to the total exactly, and when the total does not split evenly, the rupees left over go one each to the first riders: 100 among three is 34, 33, 33; 200 among three is 67, 67, 66; 0 gives every rider 0.",
+            "The check imports a fresh copy of your payouts.py and tries many fees, halves and not, and many totals and rider counts. A Decimal made straight from a float km keeps the float's error (4.1 km must give 41), and rounding every fee up is as wrong as rounding halves down."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_payouts.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_payouts.py, that would have caught this bug before the riders noticed. The check runs your file three times: beside the original payouts.py, where at least one test must fail; beside the fixed payouts.py, where every test must pass; and beside a wrong fix that rounds every fee up with math.ceil, where at least one test must fail.",
+            "So test both sides of the fee: a fee that ends in .5 goes up (rider_fee(2.5) is 33), and a fee that is not a half goes to the nearest rupee (rider_fee(2.04) is 30). Test that a tip split adds up to its pool too. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: a fee and a tip pool that come out short",
+        "payouts.py: fees round half up, and tips add up",
+        "test_payouts.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/float-money",
+          "text": "4. Float money"
+        },
+        {
+          "href": "/learn/py-traps/mutating-while-iterating",
+          "text": "6. Modifying a list or dict while iterating"
+        }
+      ],
+      "metaDescription": "Integer division and round(): chapter 5 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/division-and-rounding",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "mutating-while-iterating",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Modifying a list or dict while iterating",
+      "eyebrow": "Python traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: a cancelled order left in the batch",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make a batch: a list of four orders in this order, each a dict with \"id\", \"rider\" and \"status\": D2301 \"packed\", D2302 \"cancelled\", D2303 \"cancelled\", D2304 \"packed\" (any riders you like). Give the list to drop_cancelled from batch.py, then return the ids of the orders left in your list, in order.",
+            "The check runs your reproduce() twice: beside the original batch.py it must return ['D2301', 'D2303', 'D2304'] (D2303, cancelled, missed), and beside a fixed batch.py it must return ['D2301', 'D2304']. So it must really call drop_cancelled and then look at the list it passed in. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "batch.py: every cancelled order leaves the batch",
+          "interview": false,
+          "body": [
+            "Fix batch.py. drop_cancelled(orders) removes every order whose status is \"cancelled\" from the list it was given, the same list object (the riders' app holds it), keeps the other orders in their order, and returns how many it removed. drop_cancelled_ids(by_id) does the same for a dict of id to order: removes the cancelled ones from that same dict, never raises, and returns how many. Both work with cancelled orders side by side, three in a row, first and last, all, none, and an empty batch.",
+            "Keep the log line, clean-up: dropped &lt;id&gt;, printed once for each order removed. The check imports a fresh copy of your batch.py and uses its own orders, and it looks at the list and the dict it passed in: a fix that builds a new list and only gives it the parameter's name leaves the dispatcher's list as it was."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_batch.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_batch.py, that would have caught this bug before a rider rode out with a cancelled tiffin. The check runs your file three times: beside the original batch.py, where at least one test must fail; beside the fixed batch.py, where every test must pass; and beside a wrong fix that builds a new list and leaves the caller's list as it was, where at least one test must fail.",
+            "So put two cancelled orders side by side, call drop_cancelled, and check the list you passed in: neither cancelled order is left in it and the others are, in order. Checking only the number returned is not enough. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: a cancelled order left in the batch",
+        "batch.py: every cancelled order leaves the batch",
+        "test_batch.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/division-and-rounding",
+          "text": "5. Integer division and round()"
+        },
+        {
+          "href": "/learn/py-traps/shallow-copy",
+          "text": "7. Shallow copy of nested data"
+        }
+      ],
+      "metaDescription": "Modifying a list or dict while iterating: chapter 6 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/mutating-while-iterating",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "shallow-copy",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "Shallow copy of nested data",
+      "eyebrow": "Python traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: one customer's swap in everyone's Monday",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make plans for two customers with plan_for(customer_id) from plans.py (any ids you like), swap \"dal-tadka\" for \"chole\" on \"mon\" in the first plan only with swap_dish(plan, day, old, new), and return the second plan's Monday list, plan[\"week\"][\"mon\"].",
+            "The check runs your reproduce() twice: beside the original plans.py it must return ['chole', 'roti'] (the first customer's swap turned up in the second plan), and beside a fixed plans.py it must return ['dal-tadka', 'roti']. So it must really make the two plans and swap the dish. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "plans.py: every plan gets its own week",
+          "interview": false,
+          "body": [
+            "Fix plans.py so nothing is shared by accident. plan_for(customer_id) must give {\"customer\": customer_id, \"week\": ...} where the week has DEFAULT_WEEK's days and dishes but shares no list (and no dict) with DEFAULT_WEEK or with any other plan, so swap_dish on one plan never changes another plan or DEFAULT_WEEK, however many plans and swaps there are. slot_grid(days, slots) must give days rows of slots cells, every cell None and every row its own list, so setting one cell changes only that cell (slot_grid(0, 3) is []).",
+            "Keep DEFAULT_WEEK's days and dishes, day_line, and the line swap_dish prints (plan &lt;customer&gt;: &lt;day&gt; &lt;old&gt; swapped for &lt;new&gt;) as they are. The check imports a fresh copy of your plans.py and uses its own customers, days and grid sizes. copy.copy, dict(...) and .copy() are the same one-level copy as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_plans.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_plans.py, that would have caught this bug before it reached the kitchen. The check runs your file three times: beside the original plans.py, where at least one test must fail; beside the fixed plans.py, where every test must pass; and beside a wrong fix that makes each plan with copy.copy (still a one-level copy) and fixes the grid, where at least one test must fail.",
+            "So change a dish inside one plan's week and check another plan, and DEFAULT_WEEK, still have the old dish; checking only the plan you changed passes every version. Test the grid too: set one cell and check the other rows are still empty. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: one customer's swap in everyone's Monday",
+        "plans.py: every plan gets its own week",
+        "test_plans.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/mutating-while-iterating",
+          "text": "6. Modifying a list or dict while iterating"
+        },
+        {
+          "href": "/learn/py-traps/class-attribute",
+          "text": "8. A class attribute shared between instances"
+        }
+      ],
+      "metaDescription": "Shallow copy of nested data: chapter 7 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/shallow-copy",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "class-attribute",
+      "partNumber": 1,
+      "partTitle": "Everyday traps",
+      "title": "A class attribute shared between instances",
+      "eyebrow": "Python traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Everyday traps",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The same trick with a number behaves differently:</p>\n<pre><code>class Printer:\n    labels = 0\n\n    def print_label(self):\n        self.labels += 1\n\n\na = Printer()\nb = Printer()\na.print_label()\na.print_label()\nprint(a.labels, b.labels, Printer.labels)\nprint(vars(a))</code></pre>\n<pre><code>2 0 0\n{'labels': 2}</code></pre>\n<p><code>self.labels += 1</code> reads <code>labels</code> from the class, adds one, and <strong>assigns</strong> the result to <code>self.labels</code>, which creates a name on the object. An assignment to <code>self.x</code> never changes the class. An <code>append</code> is not an assignment: it changes the object it found, and it found the class's list. That is why a counter on the class seems safe and a list on the class does not.</p>\n<p>The fix is to make the list where each object is made, in <code>__init__</code>. A dataclass does it for you with <code>field(default_factory=list)</code>, and it refuses a plain <code>[]</code> default (case 1's trap) with a <code>ValueError</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: Santosh's stop on Imran's sheet",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make two riders with Rider(name, area) from riders.py (any names and areas you like), assign the stop \"D2041\" to the first rider only with assign, and return the second rider's list of stops, rider.stops.",
+            "The check runs your reproduce() twice: beside the original riders.py it must return ['D2041'] (the first rider's stop turned up on the second), and beside a fixed riders.py it must return []. So it must really make the two riders and assign the stop. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "riders.py: every rider gets their own stops",
+          "interview": false,
+          "body": [
+            "Fix the Rider class in riders.py. A new Rider(name, area) must start with an empty list of stops, however many riders came before it and whatever they were assigned. rider.assign(stop) adds the stop to the end of that rider's stops only, and rider.stops is that rider's own list. After any number of riders and stops, the Rider class itself holds no stops.",
+            "Keep route() (for example \"Santosh Kamble (Andheri): D2041, D2044\") and the line assign prints (rider &lt;name&gt;: assigned &lt;stop&gt;) as they are. The check imports a fresh copy of your riders.py and makes its own riders, and a fix that empties the shared list when the next rider is made is as wrong as the bug: the earlier riders lose their stops."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_riders.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_riders.py, that would have caught this bug before it reached the riders. The check runs your file three times: beside the original riders.py, where at least one test must fail; beside the fixed riders.py, where every test must pass; and beside a wrong fix whose __init__ empties the shared class list, where at least one test must fail.",
+            "So check both riders: a rider made after another one got a stop has no stops, and the earlier rider still has exactly its own stops after the next rider is made. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: Santosh's stop on Imran's sheet",
+        "riders.py: every rider gets their own stops",
+        "test_riders.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/shallow-copy",
+          "text": "7. Shallow copy of nested data"
+        },
+        {
+          "href": "/learn/py-traps/generator-exhaustion",
+          "text": "9. Generator exhaustion"
+        }
+      ],
+      "metaDescription": "A class attribute shared between instances: chapter 8 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/class-attribute",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "generator-exhaustion",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Generator exhaustion",
+      "eyebrow": "Python traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>When an iterator runs out, <code>next()</code> raises <code>StopIteration</code>, and every loop treats that as \"done\", quietly. A loop over an exhausted generator simply runs zero times. <code>sum</code> of nothing is <code>0</code>, and <code>max</code> with a <code>default</code> gives that default:</p>\n<pre><code>trip = pings()\ntotal = sum(trip)\nlongest = max(trip, default=None)\nprint(total, longest)</code></pre>\n<pre><code>8.0 None</code></pre>\n<p>Two safe shapes: <strong>walk once</strong>, working everything out in the same loop, or <strong>make a list once</strong> (<code>kms = list(trip)</code>) and walk that as often as you need. The list costs memory for the whole day; one pass costs none.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: right count, ₹0 revenue",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Build these three orders as a generator (a generator expression or a small generator function), the way read_orders hands orders to the report: {\"id\": \"D2041\", \"customer\": \"C014\", \"amount\": 170}, {\"id\": \"D2042\", \"customer\": \"C022\", \"amount\": 310} and {\"id\": \"D2043\", \"customer\": \"C031\", \"amount\": 140}. Pass it to daily_summary from report.py and return the dict it gives.",
+            "The check runs your reproduce() twice: beside the original report.py it must return {'orders': 3, 'revenue': 0, 'biggest': None} (the count is right and nothing is left after it), and beside a fixed report.py {'orders': 3, 'revenue': 620, 'biggest': 'D2042'}. A list instead of a generator does not show the bug. No real waiting and no input(): reproduce() must finish within 3 seconds, and you do not need a CSV file."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "report.py: a report that reads its orders once",
+          "interview": false,
+          "body": [
+            "Fix daily_summary(orders) in report.py. Given any iterable of orders (a list, or a generator that can be walked only once), it returns {\"orders\": how many, \"revenue\": the sum of their \"amount\"s, \"biggest\": the \"id\" of the order with the largest amount (the first one, if two are equal)}. For no orders it returns {\"orders\": 0, \"revenue\": 0, \"biggest\": None}.",
+            "Keep read_orders (given, and still a generator) and report_line as they are. The check imports a fresh copy of your report.py and passes its own orders, as a list and as a one-shot iterator that notices being walked again after it ran out. Walking the orders once, or turning them into a list once at the start, are both fine."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_report.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_report.py, that would have caught this bug before it reached Rafiq. The check runs your file twice: beside the original report.py, where at least one test must fail, and beside the fixed report.py, where every test must pass.",
+            "So pass daily_summary its orders as a generator, the way read_orders does, and check the revenue and the biggest order, not only the count. A test that passes a list passes the bug too. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: right count, ₹0 revenue",
+        "report.py: a report that reads its orders once",
+        "test_report.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/class-attribute",
+          "text": "8. A class attribute shared between instances"
+        },
+        {
+          "href": "/learn/py-traps/swallowed-exceptions",
+          "text": "10. Exceptions swallowed by a bare except or a finally that returns"
+        }
+      ],
+      "metaDescription": "Generator exhaustion: chapter 9 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/generator-exhaustion",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "swallowed-exceptions",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Exceptions swallowed by a bare except or a finally that returns",
+      "eyebrow": "Python traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: charged, and no tiffin",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make a fake db, an object whose save(order) raises ConnectionError(\"db timeout\"), and a fake log, an object with info(line) and error(line) methods that do nothing or remember their lines. Call place_order(order, db, log) from checkout.py with the order {\"id\": \"D2047\", \"customer\": \"C025\"} and your fakes. If it returns, return what it returned; if it raises, catch the error and return its message, str(error).",
+            "The check runs your reproduce() twice: beside the original checkout.py it must return 'D2047' (the order looks placed and the error is gone), and beside a fixed checkout.py it must return 'db timeout'. So the fake db must really raise. No real waiting, no real database and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "checkout.py: a failed save that everyone hears about",
+          "interview": false,
+          "body": [
+            "Fix place_order(order, db, log) in checkout.py. When db.save(order) works, it logs log.info(\"order &lt;id&gt;: saved for &lt;customer&gt;\") and returns order[\"id\"], with no error logged. When db.save raises an error (any Exception), it calls log.error once with a line holding the order's id and the error's message (for example order D2047: save failed: db timeout), logs no info line, and lets that same exception reach the caller. When db.save raises KeyboardInterrupt (Ctrl+C), place_order does not catch it.",
+            "The check imports a fresh copy of your checkout.py and uses its own fake db and log and its own errors (not only ConnectionError). Catching Exception and logging it is not enough while a return inside finally is still there: that return throws the error away."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_checkout.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_checkout.py, that would have caught this bug before customers paid for nothing. The check runs your file three times: beside the original checkout.py, where at least one test must fail; beside the fixed checkout.py, where every test must pass; and beside a wrong fix that catches Exception and logs it but keeps the return inside finally, where at least one test must fail.",
+            "So with a fake db whose save raises, check that the error reaches the caller with pytest.raises, not only that it was logged; and check that a good save still returns the order's id. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: charged, and no tiffin",
+        "checkout.py: a failed save that everyone hears about",
+        "test_checkout.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/generator-exhaustion",
+          "text": "9. Generator exhaustion"
+        },
+        {
+          "href": "/learn/py-traps/naive-aware-datetimes",
+          "text": "11. Naive versus aware datetimes"
+        }
+      ],
+      "metaDescription": "Exceptions swallowed by a bare except or a finally that returns: chapter 10 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/swallowed-exceptions",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "naive-aware-datetimes",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Naive versus aware datetimes",
+      "eyebrow": "Python traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>\"Now\" and \"local time\" in Python mean the <strong>machine's</strong> zone: the <code>TZ</code> setting, or the system's. <code>datetime.now()</code> and <code>fromtimestamp()</code> without a zone give naive local times. Here is one script, run on a UTC machine and then with Mumbai's zone:</p>\n<pre><code>from datetime import datetime\n\ncheck_in = datetime.fromtimestamp(1792782000)\nprint(check_in, check_in.date())</code></pre>\n<pre><code>$ python3 day.py\n2026-10-23 19:00:00 2026-10-23\n$ TZ=Asia/Kolkata python3 day.py\n2026-10-24 00:30:00 2026-10-24</code></pre>\n<p>The lab's machine is UTC, like DabbaDrop's server. Code that leans on the machine's zone is right on one machine and wrong on the other. Keep times aware, and convert to the zone the business runs in, <code>ZoneInfo(\"Asia/Kolkata\")</code>, at the moment you need a date or a clock time.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: half past midnight, counted as yesterday",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Build the gateway's time for a payment at 7:00 pm UTC on 23 October 2026, an aware datetime in UTC (tzinfo=timezone.utc), which is 00:30 on 24 October in Mumbai. Pass it to business_day from sales.py and return what it gives.",
+            "The check runs your reproduce() twice: beside the original sales.py it must return '2026-10-23' (the UTC day), and beside a fixed sales.py it must return '2026-10-24' (Mumbai's day). No real waiting, no input() and no datetime.now(): build the time yourself, and reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sales.py: Mumbai's day, whatever the server's clock",
+          "interview": false,
+          "body": [
+            "Fix sales.py so it goes by Mumbai's clock (Asia/Kolkata). business_day(paid_at), for an aware datetime in any zone (UTC from the gateway, +05:30, or another), gives the date in Mumbai at that instant as \"YYYY-MM-DD\". is_open(now), for an aware datetime in any zone, is True from 7:00 am (open) up to 10:00 pm (closed) Mumbai time, and False otherwise.",
+            "The answers must not depend on the machine's own time zone. The check imports a fresh copy of your sales.py and passes its own times in UTC, in +05:30 and in other zones, right at the edges (18:30 UTC is Mumbai's midnight), then runs your file again in a fresh python3 with the machine's zone set to Asia/Kolkata and expects the same answers. Adding five and a half hours is right only for times that are in UTC."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_sales.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_sales.py, that would have caught this bug before it reached Rafiq's numbers. The check runs your file three times: beside the original sales.py, where at least one test must fail; beside the fixed sales.py, where every test must pass; and beside a wrong fix that adds five and a half hours to every time, where at least one test must fail.",
+            "So test a UTC time just after midnight in Mumbai (between 18:30 and 24:00 UTC), and a time already given in +05:30 late in the evening, whose date must not move. Use fixed datetimes, never datetime.now(). No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: half past midnight, counted as yesterday",
+        "sales.py: Mumbai's day, whatever the server's clock",
+        "test_sales.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/swallowed-exceptions",
+          "text": "10. Exceptions swallowed by a bare except or a finally that returns"
+        },
+        {
+          "href": "/learn/py-traps/set-ordering",
+          "text": "12. Set order is not an order"
+        }
+      ],
+      "metaDescription": "Naive versus aware datetimes: chapter 11 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/naive-aware-datetimes",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "set-ordering",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Set order is not an order",
+      "eyebrow": "Python traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Python <strong>randomizes the hash of strings</strong> once per process, as a defence against attacks that send many keys built to land in the same place. So the same string gets a new hash in every run:</p>\n<pre><code>print(hash(\"roti\"))\nprint(hash(17))</code></pre>\n<pre><code>$ python3 hashes.py\n4554648070533309973\n17\n$ python3 hashes.py\n-1939911222394501257\n17</code></pre>\n<p>Numbers hash to themselves, so a set of small ints often looks sorted and stable, and a set of strings looks fine for the whole life of one process. Nothing errors. Only a restart, with a new seed, shuffles it: exactly Kunal's clue. <code>PYTHONHASHSEED</code> sets the seed by hand. It is for reproducing and testing; pinning it in production switches off that defence, and the code would still depend on luck.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: Prakash's route in the wrong order",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Build Prakash's lunch stops, in delivery order, as a list of dicts with \"order\" and \"area\": D2041 Dadar, D2044 Dadar, D2047 Bandra, D2050 Andheri, D2052 Andheri, D2055 Powai. Return route_areas(stops) from routes.py.",
+            "The check runs your reproduce() twice, each time in a fresh python3 with a fixed hash seed: beside the original routes.py, with PYTHONHASHSEED=2, it must return ['Powai', 'Bandra', 'Dadar', 'Andheri'] (the four areas out of order), and beside a fixed routes.py it must return ['Dadar', 'Bandra', 'Andheri', 'Powai'] under every seed. So it must really build those stops, in that order, and call route_areas. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "routes.py: every route sheet in delivery order",
+          "interview": false,
+          "body": [
+            "Fix route_areas(stops) in routes.py. It must give a list with each area once, in the order of that area's first stop, and the same list in every run of the program, whatever the hash seed. An area that comes back later in the route keeps its first place. No stops give [].",
+            "Keep route_sheet and its line as they are: \"&lt;rider&gt;: &lt;area&gt; &gt; &lt;area&gt; &gt; ...\". The check imports a fresh copy of your routes.py and uses its own riders and stops, not Prakash's, and runs your code in fresh Pythons under several hash seeds. Sorting the areas is as wrong as the bug: the same every run, but not the route."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_routes.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_routes.py, that would have caught this bug before it reached the riders. The check runs your file under fixed hash seeds, three ways: beside the original routes.py, where at least one test must fail; beside the fixed routes.py, where every test must pass; and beside a wrong fix that sorts the areas, where at least one test must fail.",
+            "So assert the exact list route_areas gives, for stops in four or more areas whose delivery order is not alphabetical (a set rarely lands on that exact order, and sorting never does). No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: Prakash's route in the wrong order",
+        "routes.py: every route sheet in delivery order",
+        "test_routes.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/naive-aware-datetimes",
+          "text": "11. Naive versus aware datetimes"
+        },
+        {
+          "href": "/learn/py-traps/circular-import",
+          "text": "13. A circular import"
+        }
+      ],
+      "metaDescription": "Set order is not an order: chapter 12 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/set-ordering",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "circular-import",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A circular import",
+      "eyebrow": "Python traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>So the cycle only bites when one particular file is imported first, which makes <strong>the entry point</strong> decide. Every quick test that happened to import the \"good\" file first passed. The \"consider renaming\" hint is Python 3.13 guessing at the usual cause of this error; when the folder is on <code>PYTHONPATH</code> instead, the same failure reads <code>cannot import name 'RIDERS' from partially initialized module 'riders' (most likely due to a circular import)</code>, which is the honest version.</p>\n<p>Three common ways to break a cycle:</p>\n<ul><li>import the <strong>module</strong> and look the name up when a function runs (<code>zones.ZONES</code> inside the function, not a name copied at import time);</li><li>import <strong>inside the function</strong> that needs it, so the import runs when both files are complete;</li><li>move what both need into a <strong>third module</strong> that imports neither.</li></ul>\n<pre><code># zones.py, importing inside the function\nZONES = {\"west\": [\"Andheri\", \"Bandra\"], \"east\": [\"Powai\", \"Chembur\"]}\n\n\ndef riders_in(zone):\n    from riders import RIDERS\n    return [name for name, area in RIDERS.items() if area in ZONES[zone]]</code></pre>\n<pre><code>$ python3 -c \"import riders, zones; print(zones.riders_in('east'))\"\n['Vikas Yadav']</code></pre>\n<p>Catching the <code>ImportError</code> is not one of them: the program starts, and the module is left without the name it needed.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: the worker's ImportError, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Inside it, not at the top of the file, import menu and then orders, the way worker.py does, inside a try. Return \"ok\" when both imports work, and the ImportError's message, str(error), when one fails.",
+            "The check runs your reproduce() twice, each time in a fresh python3 where nothing is imported yet: beside the original orders.py and menu.py it must return the message, which starts with cannot import name 'PRICES' from, and beside fixed files it must return \"ok\". So it must really import the files, menu first. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "orders.py: the worker starts, whichever file loads first",
+          "interview": false,
+          "body": [
+            "Fix the cycle between orders.py and menu.py, in either file or both. A fresh Python that imports menu and then orders (as worker.py does) must work, one that imports orders and then menu (as web.py does) must work, and so must importing either one alone.",
+            "Keep order_total(dishes) (the sum of the dishes' prices), label(order_id, dishes) (\"D2041: dal-tadka, roti, roti (₹170)\"), PRICES, THALIS and thali_price (10% off the thali's dishes, rounded down) as they are, and do not change web.py or worker.py. The check imports your files both ways round, each in a fresh python3, and works out its own totals, labels and thali prices. Catching the ImportError is not a fix: orders.py is left without prices, and the first total fails."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_orders.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_orders.py, that would have caught this bug before the worker reached production. The check runs your file three times: beside the original orders.py and menu.py, where at least one test must fail; beside the fixed files, where every test must pass; and beside a wrong fix that catches the ImportError and leaves orders.py with an empty price list, where at least one test must fail.",
+            "Inside one pytest run the modules are imported once, so each test starts a fresh python3 with subprocess, in the test file's folder, imports the files in one order, works out a total and prints it; the test asserts it exited with code 0 and printed the right number. Test both orders: menu first and orders first. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: the worker's ImportError, on purpose",
+        "orders.py: the worker starts, whichever file loads first",
+        "test_orders.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/set-ordering",
+          "text": "12. Set order is not an order"
+        },
+        {
+          "href": "/learn/py-traps/cache-leak",
+          "text": "14. A cache that never forgets"
+        }
+      ],
+      "metaDescription": "A circular import: chapter 13 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/circular-import",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "cache-leak",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A cache that never forgets",
+      "eyebrow": "Python traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: a hundred quotes that will not go away",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make 100 FareQuote objects from quotes.py, one per order (any ids, any areas from RATES), ask each one for a fee with fee(km), and keep a weakref to each. Then drop every quote (delete the list and the loop variable), run gc.collect(), and return how many of the 100 weakrefs still give an object, as an int.",
+            "The check runs your reproduce() twice, each time in a fresh python3: beside the original quotes.py it must return 100 (every dropped quote still alive), and beside a fixed quotes.py it must return 0. So it must really make the quotes, ask the fees and drop them: count, never measure memory. No real waiting and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "quotes.py: a quote is freed when nobody needs it",
+          "interview": false,
+          "body": [
+            "Fix FareQuote in quotes.py. fee(km) still gives the area's base fee plus the fee per km times km, from rates(area) (FareQuote({\"id\": \"D2041\", \"area\": \"Powai\"}).fee(4) is 54). Asking the same quote for the same distance again must come from a cache: rates is called once per quote and distance. A quote that nobody holds any more must be freed, with its cached fees, so the cache never grows past the quotes still in use.",
+            "Keep FareQuote(order, rates=lookup_rate), fee(km), RATES and lookup_rate as they are. The check imports a fresh copy of your quotes.py, passes its own counting rates function and its own areas, makes hundreds of quotes, drops them and uses weakrefs after gc.collect() to see which were freed. A smaller maxsize is not a fix: it still keeps up to that many quotes alive."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_quotes.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_quotes.py, that would have caught this leak before it reached production. The check runs your file three times: beside the original quotes.py, where at least one test must fail; beside the fixed quotes.py, where every test must pass; and beside a wrong fix that sets maxsize=128, where at least one test must fail.",
+            "So test both sides: a quote that is dropped is freed (keep a weakref, delete the quote, gc.collect(), and check the weakref gives None; one quote is enough, since a bounded cache still keeps it), and asking the same fee twice calls rates only once (pass your own rates function that counts its calls). No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: a hundred quotes that will not go away",
+        "quotes.py: a quote is freed when nobody needs it",
+        "test_quotes.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/circular-import",
+          "text": "13. A circular import"
+        },
+        {
+          "href": "/learn/py-traps/asyncio-traps",
+          "text": "15. A coroutine never awaited, and a blocking call in async code"
+        }
+      ],
+      "metaDescription": "A cache that never forgets: chapter 14 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/cache-leak",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "asyncio-traps",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "A coroutine never awaited, and a blocking call in async code",
+      "eyebrow": "Python traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: the SMS that never went out",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make a fake SMS gateway whose send(phone, text) is an async def that raises ConnectionError the first time it is called and records every send after that. Run one confirmation with asyncio.run(confirm_order(order, sms, log, retry_after=0)), with any order (a dict with \"id\", \"phone\" and \"slot\") and any log function, such as print, and return how many SMS your fake recorded, as an int.",
+            "The check runs your reproduce() twice, each time in a fresh python3: beside the original confirm.py it must return 0 (the retry never went out, and Python warns that a coroutine was never awaited), and beside a fixed confirm.py it must return 1. So the fake's send must be an async def that fails once: a plain def would run even without await. No real waiting and no input(): pass retry_after=0, and reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "confirm.py: the SMS goes out, and nobody waits for it",
+          "interview": false,
+          "body": [
+            "Fix confirm_order(order, sms, log, retry_after=2) in confirm.py. When the first send works: one SMS, then the log line order &lt;id&gt;: confirmation sent. When the first send raises ConnectionError: log order &lt;id&gt;: sms failed (&lt;error&gt;), retrying in &lt;retry_after&gt; s, wait retry_after seconds without stopping other orders, send the same SMS again for real, then log the confirmation line.",
+            "Keep both log lines, the SMS text and the signature as they are. The check imports a fresh copy of your confirm.py with its own fake gateway, replaces time.sleep with a fake that fails when it is called inside the event loop and asyncio.sleep with one that records the seconds and returns at once, and runs two failing orders together to see that both retry. A retry left in a task that nothing waits for never goes out."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_confirm.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_confirm.py, that would have caught this bug before it reached customers. The check runs your file three times: beside the original confirm.py, where at least one test must fail; beside the fixed confirm.py, where every test must pass; and beside a wrong fix that moves the retry into a background task with asyncio.create_task and never awaits it, where at least one test must fail.",
+            "So, with a fake gateway, assert what it recorded once asyncio.run has returned: after a first send that fails, the SMS was sent once; and a send that works first time is sent once. A warning does not fail a test, so a test that only runs the code proves nothing. Use plain def test functions that call asyncio.run themselves (pytest-asyncio is not installed), and pass retry_after=0: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: the SMS that never went out",
+        "confirm.py: the SMS goes out, and nobody waits for it",
+        "test_confirm.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/cache-leak",
+          "text": "14. A cache that never forgets"
+        },
+        {
+          "href": "/learn/py-traps/thread-race",
+          "text": "16. Threads and a race on a shared counter"
+        }
+      ],
+      "metaDescription": "A coroutine never awaited, and a blocking call in async code: chapter 15 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/asyncio-traps",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "thread-race",
+      "partNumber": 2,
+      "partTitle": "Time",
+      "title": "Threads and a race on a shared counter",
+      "eyebrow": "Python traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>CPython's GIL lets only one thread run Python bytecode at a time, but it switches threads <strong>between</strong> bytecodes: every few milliseconds, and whenever a thread waits, for example on a network call such as the booking log. Even one line is several steps:</p>\n<pre><code>import dis\n\ndis.dis(\"coupon.uses -= 1\")</code></pre>\n<pre><code>  0           RESUME                   0\n\n  1           LOAD_NAME                0 (coupon)\n              COPY                     1\n              LOAD_ATTR                2 (uses)\n              LOAD_CONST               0 (1)\n              BINARY_OP               23 (-=)\n              SWAP                     2\n              STORE_ATTR               1 (uses)\n              RETURN_CONST             1 (None)</code></pre>\n<p>A read, a subtraction and a write, with room for a switch between each. A whole method is many more. The fix is a <code>threading.Lock</code> held across <strong>both</strong> the check and the update (<code>with self._lock:</code> around them), so a second thread waits at the lock and then sees the seat is gone. A lock around the update alone is too late: both threads have already passed the check.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.py: two tablets, one seat, two bookings",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.py. Make Slot(1, log) from slots.py with a fake log that holds the first booking inside the log call until a second booking reaches the log too: on its first call it sets one threading.Event (it has arrived) and waits for a second Event, at most 0.2 seconds; on its second call it sets that second Event and returns. Start one thread that books a name, wait until it is inside the log, start a second thread that books another name, join both with a timeout, and return [how many bookings returned True, slot.left].",
+            "The check runs your reproduce() twice, each time in a fresh python3: beside the original slots.py it must return [2, -1] (both bookings got the last seat), and beside a fixed slots.py it must return [1, 0]. So it must really race two threads on one seat, with the Events deciding the order: no sleeps. No real waiting beyond that 0.2 s and no input(): reproduce() must finish within 3 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "slots.py: the last seat is booked once",
+          "interview": false,
+          "body": [
+            "Fix Slot.book(name) in slots.py. However the threads interleave: when a seat is left, it calls log once with \"&lt;name&gt;: booking seat &lt;left&gt;\", adds the name to booked, takes the seat and returns True; when no seat is left, it returns False and changes nothing. A slot never books more names than it has seats, and left never goes below 0.",
+            "Keep Slot(seats, log=print), left, booked and the log line, called once per booking. The check imports a fresh copy of your slots.py and uses its own fake log, which holds the first booking inside the log call until a second booking has also got past the check (or 0.2 seconds), so the race happens every run; it also books many seats in a row and from many threads, and joins every thread with a timeout, so a lock that is never released fails. A lock around the update alone does not help: both threads have already passed the check."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_slots.py: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a pytest file, test_slots.py, that would have caught this race before it reached the kitchen. The check runs your file three times: beside the original slots.py, where at least one test must fail; beside the fixed slots.py, where every test must pass; and beside a wrong fix that locks only the update, where at least one test must fail.",
+            "So force the race the way your repro does, with a fake log that holds the first booking until the second reaches the log too (at most 0.2 s), and assert in the main thread that exactly one booking returned True and that no seat is overbooked. Join every thread with a timeout. Two threads started without that fake almost never collide, so such a test passes the bug. No other real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.py: two tablets, one seat, two bookings",
+        "slots.py: the last seat is booked once",
+        "test_slots.py: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/py-traps/asyncio-traps",
+          "text": "15. A coroutine never awaited, and a blocking call in async code"
+        }
+      ],
+      "metaDescription": "Threads and a race on a shared counter: chapter 16 of Python traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/py-traps/thread-race",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:19:56.846Z"
+}

@@ -1,0 +1,899 @@
+{
+  "title": "AI support copilot project (TypeScript)",
+  "description": "An AI support copilot in TypeScript that answers from your own help pages: chunking, embeddings in pgvector with Drizzle, hybrid search, reranking, citations, streaming, guardrails and evals.",
+  "story": "Parda answers the same audience questions all day. You build the copilot that answers them from its own help pages, with sources, and says so when it does not know.",
+  "summary": "12 chapters and 36 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "An AI support copilot in TypeScript that answers from your own help pages: chunking, embeddings in pgvector with Drizzle, hybrid search, reranking, citations, streaming, guardrails and evals. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build retrieval that finds the right page: vectors, keywords and reranking",
+    "Answer with citations, stream it from Express, and refuse safely",
+    "Measure it with evals and keep its cost in check"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The pages",
+      "chapters": [
+        "the-plan-and-the-pages",
+        "chunking",
+        "embeddings-in-postgres"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Search",
+      "chapters": [
+        "vector-search",
+        "keyword-and-hybrid-search",
+        "reranking"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Answers",
+      "chapters": [
+        "the-answer",
+        "streaming",
+        "guardrails"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Ready for members",
+      "chapters": [
+        "conversations",
+        "evals",
+        "cost-speed-and-take-home"
+      ]
+    }
+  ],
+  "id": "parda-copilot",
+  "source": "https://labs.chaicode.com/learn/parda-copilot",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "the-plan-and-the-pages",
+      "partNumber": 1,
+      "partTitle": "The pages",
+      "title": "The plan and the pages",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 1 of 12",
+      "lead": "By the end of this chapter you know what Parda's support copilot will do and how its parts fit, you can read Parda's help pages from their files into TypeScript (title, header lines, body), leave out a page that a newer one replaced, and measure the pages in tokens, the unit a model reads and charges by. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you know what Parda's support copilot will do and how its parts fit, you can read Parda's help pages from their files into TypeScript (title, header lines, body), leave out a page that a newer one replaced, and measure the pages in tokens, the unit a model reads and charges by. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The pages",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Parda sells tickets for twelve of Pune's own cinemas and stages. Members ask the same questions all day on WhatsApp: my show was cancelled, when do I get my money back; can I change my seats; is there a ramp at Kala Talkies; does my two-year-old need a ticket; can I bring food to Sahyadri Lawns. <strong>Datta</strong>, who runs support and the box office, answers about 200 of them on a weekday, by hand, from Parda's help pages. Last week he told a member that the booking fee is ₹35 a seat. It is ₹20: the ₹35 page was replaced on 1 October, but the old file is still in the folder. Diwali week starts on Friday 6 November, and the questions will double.</p>\n<p><strong>Sayali</strong>, the founder, wants a support copilot: an API that Parda's WhatsApp tool calls with a member's question. It answers from the help pages only, shows which page it used, and says \"I don't know\" when the pages do not say. <strong>Nikhil</strong>, Parda's senior backend engineer, builds it with you over twelve chapters. Every chapter starts from his finished code of the chapter before, so the project always runs.</p>\n<p>Everything the copilot will ever say comes from the help pages, and right now nothing reads them. They are 38 markdown files in <code>data/help</code>. One of them is the old booking fee page, and a program that reads \"every file\" reads the ₹35 page too. Before any search or any model, the app has to know what a page is, which pages are current, and how big they are.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>This is chapter 1, so everything is new. The whole app is in your chapter's folder; the one file marked as yours is the only one you edit.</p>\n<pre><code>package.json                    the packages and their versions; npm run dev\nsrc/server.ts                   listens on port 3000\nsrc/app.ts                      createApp(): the Express app and its routers\nsrc/config.ts                   every setting the app reads (models, sizes, prices)\nsrc/lib/tokens.ts               countTokens(text), with js-tiktoken\nsrc/lib/text.ts                 splitSentences(text) (chapter 2 uses it)\nsrc/middleware/errors.ts        one JSON shape for every error\nsrc/db/client.ts                the Postgres pool (only /health uses it for now)\nsrc/modules/health/             GET /health\nsrc/modules/pages/pages.routes.ts   GET /pages, /pages/stats, /pages/:id: calls your functions\nsrc/corpus/pages.ts             yours: Page, parsePage, loadPages, corpusStats\ndata/help/                      Parda's 38 help pages, one markdown file each</code></pre>\n<p>Start the app from the terminal:</p>\n<pre><code>$ npm run dev\n\n&gt; parda-copilot@1.0.0 dev\n&gt; tsx watch src/server.ts\n\nParda support copilot listening on http://localhost:3000</code></pre>\n<p><code>tsx</code> runs TypeScript directly, with no build step, and <code>watch</code> restarts the server when you save a file. The saved request \"Is the app up?\" answers <code>{\"ok\":true,\"database\":\"up\",\"counts\":null}</code>: there are no tables yet, chapter 3 makes them. \"Every help page\" answers 500 until you write Task 2, and the server's log, your terminal, says why:</p>\n<pre><code>Error: Task 2: loadPages is not written yet\n    at loadPages (/workspace/chapters/01-the-plan-and-the-pages/src/corpus/pages.ts:85:9)\n    at &lt;anonymous&gt; (/workspace/chapters/01-the-plan-and-the-pages/src/modules/pages/pages.routes.ts:16:12)\n...</code></pre>\n<h3>The plan</h3><p>A model such as GPT knows a lot about the world and nothing about Parda's refund rules. Asked about them, it guesses, and a guess sounds exactly as sure as a fact. The fix is to give the model the right part of the help pages with the question, and tell it to answer from that part only. This is called retrieval-augmented generation, RAG: first retrieve, then generate. Nikhil's plan has three stages, and the chapters follow them:</p>\n<ol><li><strong>Prepare the pages</strong> (chapters 1 to 3): read them, cut them into small pieces called chunks, turn each chunk into numbers that capture its meaning, and store them in Postgres.</li><li><strong>Search</strong> (chapters 4 to 6): for a question, find the five chunks that answer it best.</li><li><strong>Answer</strong> (chapters 7 to 12): send those chunks and the question to the model, with each chunk's id, and get back an answer that cites them, streamed, guarded, checked and cheap.</li></ol>\n<p>This chapter is the first step of the first stage: the pages, as TypeScript objects.</p>\n<h3>A help page, line by line</h3><p>Every page has the same shape:</p>\n<pre><code>$ head -7 data/help/booking-fee.md\n# Booking fee\nupdated: 2026-10-01\ntags: booking fee, fees, charges\nsupersedes: booking-fee-2025\n\nThis page explains Parda's booking fee: how much it is, when you pay it and when you get it back.</code></pre>\n<p>The first line is the title after <code># </code>. Then come header lines, one <code>key: value</code> each, up to the first blank line: <code>updated</code> is on every page, <code>tags</code> on most, <code>supersedes</code> only on a page that replaces an older one. Everything after the blank line is the body. The given <code>Page</code> type holds those six things.</p>\n<p><code>text.split('\\n')</code> cuts a text into lines (a blank line becomes <code>''</code>), and <code>line.startsWith('# ')</code> tests a prefix. The interesting part is a header line. A value may hold a colon itself, so cutting at every colon is wrong, and JavaScript's <code>split</code> with a limit is a trap of its own:</p>\n<pre><code>&gt; const line = \"owner: Datta: box office\"\nundefined\n&gt; line.split(\":\")\n[ 'owner', ' Datta', ' box office' ]\n&gt; line.split(\":\", 2)\n[ 'owner', ' Datta' ]\n&gt; line.indexOf(\":\")\n5\n&gt; [line.slice(0, 5), line.slice(6)]\n[ 'owner', ' Datta: box office' ]</code></pre>\n<p><code>split(\":\")</code> cut the value in two. <code>split(\":\", 2)</code> looks like the fix, but JavaScript's limit does not keep the rest of the line: it stops after two pieces and throws the rest away, silently. Find the first colon with <code>indexOf</code> and take the text before and after it with <code>slice</code>. Keys are compared in lower case, so <code>Tags:</code> and <code>tags:</code> are the same header; trim both sides, because people type spaces:</p>\n<pre><code>&gt; \"  Kitchen \".trim().toLowerCase()\n'kitchen'</code></pre>\n<h3>A date is checked by its shape</h3><p><code>updated</code> is a date, and JavaScript's <code>Date</code> is too kind to be the judge:</p>\n<pre><code>&gt; new Date(\"2026-10-01\")\n2026-10-01T00:00:00.000Z\n&gt; new Date(\"1 Oct 2026\")\n2026-10-01T00:00:00.000Z\n&gt; new Date(\"Tea time\")\nInvalid Date</code></pre>\n<p><code>Date</code> accepts \"1 Oct 2026\" without a word, and the day it picks depends on the machine's time zone. So the app keeps <code>updated</code> as text, and only text of one shape is accepted: four digits, a dash, two digits, a dash, two digits. A regular expression says that exactly. <code>^</code> and <code>$</code> pin it to the whole string, and <code>\\d{4}</code> means four digits:</p>\n<pre><code>&gt; /^\\d{4}-\\d{2}-\\d{2}$/.test(\"2026-10-01\")\ntrue\n&gt; /^\\d{4}-\\d{2}-\\d{2}$/.test(\"1 Oct 2026\")\nfalse</code></pre>\n<p>Postgres reads that text as a real <code>date</code> later (chapter 3), and ISO text sorts in date order, so nothing is lost.</p>\n<h3>Tags, and missing headers</h3><p>Tags are a comma list, and splitting has a trap. A string with no commas still splits into one item, and an empty string splits into one empty item:</p>\n<pre><code>&gt; \"veg, jain ,  nut free\".split(\",\")\n[ 'veg', ' jain ', '  nut free' ]\n&gt; \"\".split(\",\")\n[ '' ]\n&gt; \"\".split(\",\").map((t) =&gt; t.trim()).filter(Boolean)\n[]</code></pre>\n<p>So a page with no tags line must give <code>[]</code>, not <code>['']</code>. <code>filter(Boolean)</code> keeps only the items that are truthy, and an empty string is not. A missing header is not an error in itself: reading <code>headers.supersedes</code> gives <code>undefined</code>, and the task wants <code>null</code> for \"no such line\", so write <code>headers.supersedes || null</code>.</p>\n<p>A page that is broken (no title line, no <code>updated</code>, an <code>updated</code> of the wrong shape) should stop ingestion loudly, with the page's id in the message, so whoever edits the pages knows which file to fix: `<code>throw new Error(</code>${pageId}: ...<code>)</code><code>. A bare </code>TypeError: Cannot read properties of undefined` names no page at all.</p>\n<h3>A folder of pages</h3><p>Node's <code>fs</code> module reads the files. <code>readdirSync(folder)</code> gives the names of the files in a folder, and <code>readFileSync(path, 'utf8')</code> reads one as text. Say the encoding: without it, you get a <code>Buffer</code> of bytes, and the pages are full of <code>₹</code>, which is three bytes. <code>join</code> from <code>node:path</code> puts a folder and a name together with the right slash.</p>\n<pre><code>&gt; readdirSync(\"data/help\").filter((f) =&gt; f.startsWith(\"b\"))\n[\n  'bags-and-security.md',\n  'booking-fee-2025.md',\n  'booking-fee.md',\n  'box-office.md'\n]</code></pre>\n<p>A page's id is its file name without <code>.md</code>. Keep only the names that end in <code>.md</code>: a <code>notes.txt</code> someone leaves in the folder is not a page. The order <code>readdirSync</code> gives is the file system's, which Node does not promise, so the result must be sorted by id. A stable order makes every later step repeatable.</p>\n<p>Now the ₹35 problem. <code>booking-fee.md</code> says <code>supersedes: booking-fee-2025</code>. Datta keeps the old page in the folder on purpose, as a record of what members were told in 2025, but it must never reach a member. The rule is about the whole folder, not one page: you only know a page is replaced after you have read the page that replaces it. So read every page first, collect the ids that any page supersedes into a <code>Set</code> (you only ever ask \"is this id in it?\", which <code>has</code> answers at once), and keep the pages whose id is not in that set.</p>\n<h3>Tokens</h3><p>A model does not read characters or words. It reads <strong>tokens</strong>, pieces of text from a fixed list of about 200,000, and everything about a model is counted in them: how much it can read at once, how fast it is and what it costs. <code>src/lib/tokens.ts</code> counts them with <code>js-tiktoken</code> and OpenAI's <code>o200k_base</code> list, the one the lab model uses too:</p>\n<pre><code>\"Parda\" 2 [ 'P', 'arda' ]\n\"Kala Talkies\" 3 [ 'Kala', ' Talk', 'ies' ]\n\" ticket\" 1 [ ' ticket' ]\n\"wheelchair\" 2 [ 'wheel', 'chair' ]\n\"₹120\" 2 [ '₹', '120' ]</code></pre>\n<p>That is each text, <code>countTokens(text)</code>, and its tokens turned back into text (<code>enc.encode</code> gives the token numbers, <code>enc.decode</code> turns one back). Common English words are one token each, with their leading space, so <code>countTokens(\"The booking fee is ₹20 per seat.\")</code> is 9. Words the list has seen less often, like Parda or Talkies, break into pieces. A rough rule for English is four characters a token, but only counting tells you.</p>\n<p>To find the biggest page, keep the biggest seen so far and replace it only when a page is strictly bigger: with <code>&gt;</code>, the first of two pages of the same size stays; with <code>&gt;=</code>, the last one wins. An empty list never sets it, so it stays <code>null</code>.</p>\n<h3>Why not send every page</h3><p>The pages are small, so why search at all? Nikhil tried the simplest copilot, a little script: every current page joined into one system message, then the question, sent with the <code>openai</code> package to the model named on the command line. The lab model has a window of 8,192 tokens:</p>\n<pre><code>$ npx tsx every-page.ts lab-chat\n...\nBadRequestError: 400 This model's maximum context length is 8192 tokens. However, your messages resulted in 8301 tokens. Please reduce the length of the messages.</code></pre>\n<p><code>lab requests</code> shows what the model received: a system message of 35,521 characters and the question, then <code>context_length_exceeded</code>. The lab's <code>lab-chat-large</code> has a window of 131,072, and it answered:</p>\n<pre><code>$ npx tsx every-page.ts lab-chat-large\nSure. The Attic is up a flight of stairs and has no lift, so we cannot offer wheelchair access there. This page explains which venues a wheelchair user can reach and how to book a wheelchair space.\n8301 read, 42 written</code></pre>\n<p>Right, with a sentence that answers nothing, and expensive. At its price of ₹1,000 a million tokens read and ₹4,000 a million written, that is about ₹8.47 for one answer, about ₹1,700 for Datta's 200 questions a day, to read 8,301 tokens for the one sentence that answered. The pages will also grow, and a model given more to read finds the right sentence less reliably. Searching first sends a few hundred tokens instead.</p>\n<p>The lab's models are stand-ins that run inside the lab with no internet. <code>lab-chat</code> behaves like a real chat model in the ways that matter here (windows, prices, errors, answering from what it is given), but its sentences are picked from what it reads, not written. On your own machine, with the take-home of chapter 12 and your own OpenAI key, the same code talks to a real model.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, <code>parsePage(pageId, text)</code></strong>: one page from its text. The trap: a header value can hold a colon, and a page with no tags line has no tags, not one empty tag.</li><li><strong>Task 2, <code>loadPages(folder)</code></strong>: every current page of a folder, by id. The trap: the ₹35 page must not come back.</li><li><strong>Task 3, <code>corpusStats(pages)</code></strong>: how many pages, their tokens, the biggest page. Nikhil will ask: the help pages are about 8,000 tokens in all. Why not send every page to the model with every question, instead of searching for the right parts?</li></ul>\n<p>With the app running, send \"Every help page\", \"The pages in tokens\", \"The wheelchair access page\" and \"The old booking fee page\" (which must answer 404). Then press Check. It parses made-up pages and Parda's own, and tells you the first thing that is not right yet. A header line cut at every colon gives:</p>\n<pre><code>the line \"supersedes: old: page\" gave supersedes \"old\"; cut a header line at its first colon only: \"old: page\"</code></pre>\n<p>And a folder read without the supersedes rule gives:</p>\n<pre><code>loadPages kept tea-old, which tea.md's supersedes line replaces: leave out every page another page supersedes</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pages.ts: read one help page",
+          "interview": false,
+          "body": [
+            "Write parsePage(pageId, text) in src/corpus/pages.ts. It returns a Page from one help page's text.",
+            "The first line is the title (\"# \" then the title; title is the rest, trimmed). Header lines follow, \"key: value\", up to the first blank line: cut each one at its first colon only, trim and lower-case the key, trim the value. updated is the updated line's value, kept as text, and it must look like 2026-10-01 (four digits, a dash, two digits, a dash, two digits). tags is the tags line split on commas, each tag trimmed, the empty ones left out ([] when there is no tags line). supersedes is its value, or null when there is no such line. body is every line after that first blank line, joined with \"\\n\" and trimmed. id is the pageId given.",
+            "Throw an Error whose message names the page's id when the first line does not start with \"# \", when there is no updated line, or when updated is not in that form.",
+            "The Check parses a made-up page with a \"Tags:\" line and a header whose value holds a colon, a page with no tags line, data/help/booking-fee.md (it supersedes booking-fee-2025), and three broken pages."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "pages.ts: load every page, without the replaced one",
+          "interview": false,
+          "body": [
+            "Write loadPages(folder) in src/corpus/pages.ts. Read every file of the folder whose name ends in .md as UTF-8 and parse it with parsePage; a page's id is its file name without \".md\". Leave out every page whose id another page's supersedes names. Return the pages sorted by id.",
+            "The Check loads a made-up folder (tea.md supersedes tea-old.md, biscuits.md, and a notes.txt that is not a page) and data/help, where booking-fee supersedes booking-fee-2025 (the old page that says ₹35 a seat); then GET /pages must list the 37 current pages and GET /pages/booking-fee-2025 must answer 404."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: pages.ts, the pages in tokens",
+          "interview": true,
+          "body": [
+            "Write corpusStats(pages) in src/corpus/pages.ts. Return { pages, tokens, largest }: pages, how many pages there are; tokens, the tokens of all their bodies together, each body counted with the given countTokens; largest, { id, tokens } for the page whose body has the most tokens (when two are as big, the first of them in the list), or null when the list is empty.",
+            "The Check measures three made-up pages, two of the same size, then an empty list, then calls GET /pages/stats.",
+            "Nikhil will ask: the help pages are about 8,000 tokens in all. Why not send every page to the model with every question, instead of searching for the right parts?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "The plan: what a copilot that answers from documents does, in the order this project builds it.",
+        "Reading a page: lines, a header of key: value lines, the first colon only, and why a date is checked by its shape instead of by Date.",
+        "A folder of pages: readdirSync, readFileSync with an encoding, and leaving out a page another page supersedes.",
+        "Tokens: what a model reads, how js-tiktoken counts them, and what the count means for a model's window and its price.",
+        "Why not send every page: a real request that is too big."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/chunking",
+          "text": "2. Chunking"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you know what Parda's support copilot will do and how its parts fit, you can read Parda's help pages from their files into…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/the-plan-and-the-pages",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "chunking",
+      "partNumber": 1,
+      "partTitle": "The pages",
+      "title": "Chunking",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 2 of 12",
+      "lead": "By the end of this chapter you can cut a help page into chunks: a few whole sentences each, never more than a set number of tokens, never across a heading, sharing a sentence with the chunk before when a section is cut, and each with an id that stays the same every time the page is cut. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can cut a help page into chunks: a few whole sentences each, never more than a set number of tokens, never across a heading, sharing a sentence with the chunk before when a section is cut, and each with an id that stays the same every time the page is cut. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The pages",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>The copilot will answer a member's question from a few pieces of the help pages, never from all of them (chapter 1 measured why: 8,301 tokens did not even fit). So the pieces have to exist. <strong>Pranav</strong> writes on WhatsApp: \"my show was cancelled, do I have to ask for my money back?\" The answer is two sentences of <code>cancelled-shows</code>: the refund is full, and it starts on its own. The page around them is 307 tokens and covers five things: what you get, where the money goes, moving to another showtime, why shows are cancelled, and rain. Hand the model the whole page and it reads 307 tokens for two sentences; do that for five pages and you are back where chapter 1 started.</p>\n<p>Searching needs the same small pieces. In chapter 3 every piece becomes a list of numbers that captures what it is about, and in chapter 4 the search compares a question with each piece. A piece about one thing matches a question about that thing well. A whole page about five things matches every question a little and none of them well.</p>\n<p>Chapter 1's code reads whole pages. Nothing in the project can cut one.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>What is new since chapter 1:</p>\n<pre><code>src/corpus/pages.ts                 given now: Page, parsePage, loadPages, corpusStats\nsrc/modules/pages/pages.routes.ts   changed: GET /pages/:id/chunks\nsrc/corpus/chunking.ts              yours: Chunk, splitSections, slidingWindow, chunkPage</code></pre>\n<p><code>src/lib/text.ts</code> (given since chapter 1) has <code>splitSentences(text)</code>, and <code>src/config.ts</code> has the two settings the new route uses: <code>chunkTokens: 120</code> and <code>chunkOverlap: 1</code>. There is still no database: the route cuts the page from its file every time you ask.</p>\n<p>Start the app with <code>npm run dev</code>. Until you write the tasks, \"The cancelled shows page in chunks\" answers 500, and the log says why (this run used another folder and port):</p>\n<pre><code>Error: Task 3: chunkPage is not written yet\n    at chunkPage (/workspace/chapters/w-a/src/corpus/chunking.ts:92:9)\n    at &lt;anonymous&gt; (/workspace/chapters/w-a/src/modules/pages/pages.routes.ts:32:12)\n...</code></pre>\n<p>\"A page that does not exist\" answers 404 already, because the route looks the page up before it calls your code:</p>\n<pre><code>{\"error\":{\"code\":\"not_found\",\"message\":\"There is no help page interval-menu\"}}</code></pre>\n<h3>What a chunk is</h3><p>A chunk is a few whole sentences of one section of one page, with the page's title and the section's heading kept beside them. The given <code>Chunk</code> type holds its id, the page's id and title, the heading, its position on the page, its text and its size in tokens. The given <code>embeddingText(chunk)</code> is the text chapter 3 will turn into numbers: the title and the heading, a new line, then the sentences. A chunk that says \"You do not need to ask for it\" means little alone. With \"Cancelled shows: What you get when a show is cancelled\" above it, it says what it is about.</p>\n<p>Three rules shape a chunk, one per task:</p>\n<ol><li><strong>It never crosses a heading.</strong> A heading is the page's author telling you the topic changes. A chunk that starts in \"Where the money goes\" and ends in \"Why shows are cancelled\" is about two things.</li><li><strong>It is whole sentences, at most 120 tokens.</strong> Half a sentence can change its meaning: \"you get the same full refund\" without \"If a show is stopped for safety after it has started\" promises too much.</li><li><strong>It has an id made from its page and its number.</strong> An answer cites it, so it has to mean the same text tomorrow.</li></ol>\n<h3>Sections</h3><p>A page's body is markdown. A line that starts with <code>## </code> is a heading, and the lines under it, up to the next heading, are its section. The lines before the first heading (most of Parda's pages open with \"This page explains ...\") belong to no heading, so they go under the page's title. A heading followed straight by another heading has no text, and a section with no text makes no chunks: leave it out.</p>\n<p>You know most of the tools from chapter 1. Three more checks in node show the details:</p>\n<pre><code>&gt; \"## Seats\".startsWith(\"## \")\ntrue\n&gt; \"### Seats\".startsWith(\"## \")\nfalse\n&gt; \"##   Seats \".slice(3).trim()\n'Seats'\n&gt; [\"a\", \"\", \"b\", \"\"].join(\"\\n\").trim()\n'a\\n\\nb'</code></pre>\n<p>A smaller heading, <code>### </code>, is not a new section: its fourth character is a <code>#</code>, not a space. <code>slice(3)</code> drops the two hashes and the space, and <code>trim</code> takes the extra spaces people type. Putting a section's lines back together with <code>join(\"\\n\")</code> and trimming keeps its blank lines inside but not at its ends. The shape of the task is a walk down the lines that keeps a list of sections and adds each line to the last one opened.</p>\n<h3>Sentences</h3><p>Cutting text into sentences is harder than splitting at full stops: \"6:30 pm\", \"₹40\" and a list of bullet points all get in the way. The project gives you <code>splitSentences</code>:</p>\n<pre><code>&gt; splitSentences(\"Doors open at 6:30 pm. Samosas are ₹40! Ask at the counter.\\n\\n- Masala chai\\n- Cutting chai\")\n[\n  'Doors open at 6:30 pm.',\n  'Samosas are ₹40!',\n  'Ask at the counter.',\n  'Masala chai',\n  'Cutting chai'\n]\n&gt; splitSentences(\"Screen 2 has 120 seats. 40 of them are recliners.\")\n[ 'Screen 2 has 120 seats.', '40 of them are recliners.' ]</code></pre>\n<p>It cuts after <code>.</code>, <code>!</code> or <code>?</code> when a space and then a capital, a digit or <code>₹</code> follow, and it makes each bullet a sentence of its own.</p>\n<h3>Packing sentences into pieces</h3><p>Now the sentences of one section go into pieces of at most <code>maxTokens</code>. Take sentences in order while the piece still fits, and close the piece when the next sentence would push it over. Two details matter.</p>\n<p><strong>Count the joined piece.</strong> A piece is its sentences joined with one space, and that text is what the model reads, so <code>countTokens</code> of the joined text is what must stay at or under the limit. Checking each sentence on its own says nothing about the piece:</p>\n<pre><code>&gt; const three = [\"Doors open at 6:30 pm.\", \"Samosas are ₹40!\", \"Ask at the counter.\"]\nundefined\n&gt; three.map((s) =&gt; countTokens(s))\n[ 9, 7, 5 ]\n&gt; countTokens(three.join(\" \"))\n21</code></pre>\n<p>With a limit of 16, each sentence fits on its own, and the three together do not.</p>\n<p><strong>A sentence longer than the limit is a piece alone.</strong> Leaving it out would lose a sentence of the help pages, and a member's answer might be in it. So a piece always takes its first sentence, whatever its size, and only then checks whether the next one fits.</p>\n<p>Here is what the limit does to Parda's 37 current pages, cut with the finished code and an overlap of one sentence:</p>\n<pre><code> 40 tokens: 288 chunks, the biggest 68, on average 28\n120 tokens: 179 chunks, the biggest 120, on average 40\n400 tokens: 179 chunks, the biggest 120, on average 40</code></pre>\n<p>At 40 tokens a chunk is one sentence or two, too little to answer most questions, and the longest sentence of the pages (68 tokens) became a piece alone. At 120 and at 400 the count is the same, 179, one chunk per section: Parda's pages are written in short sections, and the biggest, the examples of <code>cancel-a-booking</code>, is exactly 120 tokens. So with Nikhil's 120, today the headings do the cutting. The window is there for the day a section grows, and the pages Asha owns about venues will.</p>\n<h3>The overlap</h3><p>When a section is cut into several pieces, a sentence that leans on the one before it can end up alone. So each piece starts by repeating the last sentence (or the last <code>overlap</code> sentences) of the piece before. To see it on Parda's pages, cut <code>payment-failed</code> with a limit of 60 tokens. Its last section, \"Why it happens\", becomes three chunks:</p>\n<pre><code>payment-failed-05 54 \"A UPI payment can take up to 2 minutes to reach Parda when the bank's servers are busy, which happens most on Friday evenings and in Diwali week. If the payment arrives after your 10 minutes are over, your seats may already be gone.\"\npayment-failed-06 41 \"If the payment arrives after your 10 minutes are over, your seats may already be gone. In that case the booking is not made, and the money goes back on its own, as explained above.\"\npayment-failed-07 52 \"In that case the booking is not made, and the money goes back on its own, as explained above. Please do not pay a second time for the same seats while the first payment is still being processed: wait for the confirmation or for the failed message.\"</code></pre>\n<p>Chunk 06 starts with the last sentence of 05, so its \"In that case\" still says which case. Without the overlap it would start with \"In that case\" and nothing before it.</p>\n<p>Here is the trap. The next piece starts <code>overlap</code> sentences before the end of the piece before. If that piece held only one sentence (a long one, or a tight limit), \"one sentence before its end\" is where it started, so the next piece starts there again, and again, forever. Your program does not crash; it hangs. The rule that saves you: the next start is always at least one sentence after the last start. Think in indexes, with <code>slice</code>:</p>\n<pre><code>&gt; const s = [\"A.\", \"B.\", \"C.\", \"D.\", \"E.\"]\nundefined\n&gt; s.slice(1, 3)\n[ 'B.', 'C.' ]\n&gt; s.slice(1, 3).join(\" \")\n'B. C.'</code></pre>\n<p><code>slice(1, 3)</code> is the sentences from index 1 up to, not including, index 3. If a piece is the slice from <code>start</code> to <code>end</code>, the overlap moves the next start back from <code>end</code>, and the rule above moves it forward again when it did not get past the old <code>start</code>. <code>Math.max</code> picks the larger of two numbers.</p>\n<h3>Ids that do not change</h3><p>A chunk's id is its page's id, a dash, and its number on the page with two digits: <code>cancelled-shows-02</code>. The numbers run on across the sections of a page, so a page's second section does not start again at 01. Two digits keep ids in order when they are sorted as text:</p>\n<pre><code>&gt; String(7).padStart(2, \"0\")\n'07'\n&gt; String(12).padStart(2, \"0\")\n'12'\n&gt; [\"snacks-9\", \"snacks-10\", \"snacks-1\"].sort()\n[ 'snacks-1', 'snacks-10', 'snacks-9' ]\n&gt; [\"snacks-09\", \"snacks-10\", \"snacks-01\"].sort()\n[ 'snacks-01', 'snacks-09', 'snacks-10' ]</code></pre>\n<p><code>padStart(2, \"0\")</code> adds zeros in front until the text is two characters long. The pages with the most chunks have 6, so two digits are plenty.</p>\n<p>The bigger reason is stability. An answer will say \"[cancelled-shows-02]\". Datta will check that citation, a test will expect it, and chapter 12's answer cache notices a changed chunk by its id and its text. Cut the same page tomorrow and <code>-02</code> must be the same text. A random id changes on every run; a row number from Postgres changes whenever the table is filled again.</p>\n<p>Here is the whole page cut with the finished code, the first two chunks of \"The cancelled shows page in chunks\":</p>\n<pre><code>[{\"id\":\"cancelled-shows-01\",\"pageId\":\"cancelled-shows\",\"title\":\"Cancelled shows\",\"heading\":\"Cancelled shows\",\"position\":1,\"text\":\"This page explains what happens when Parda or a venue cancels a show you booked.\",\"tokens\":18},{\"id\":\"cancelled-shows-02\",\"pageId\":\"cancelled-shows\",\"title\":\"Cancelled shows\",\"heading\":\"What you get when a show is cancelled\",\"position\":2,\"text\":\"When a show is cancelled, you get a full refund: the ticket price and the booking fee. You do not need to ask for it. The refund starts automatically, and we tell you by SMS and email on the day the show is cancelled.\",\"tokens\":50},\n...</code></pre>\n<p>Pranav's answer is all in chunk 02, 50 tokens instead of 307.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, <code>splitSections(page)</code></strong>: the page as <code>{ heading, text }</code> sections. The trap: the text before the first heading is a section too, under the title, and an empty section is left out.</li><li><strong>Task 2, <code>slidingWindow(sentences, maxTokens, overlap)</code></strong>: sentences packed into pieces. The trap: a piece of one sentence with an overlap of one loops forever unless the next start always moves on.</li><li><strong>Task 3, <code>chunkPage(page, maxTokens, overlap)</code></strong>: every chunk of a page, numbered across its sections. Nikhil will ask: an answer will cite \"cancelled-shows-02\". Why give chunks ids made from the page and a number, and not random ones or the row numbers Postgres gives?</li></ul>\n<p>Send \"The cancelled shows page in chunks\" and \"The children's tickets page in chunks\" and read the chunks: where each one starts and ends, its heading, its tokens. Then press Check. It cuts made-up pages and Parda's own. A first message looks like this:</p>\n<pre><code>splitSections kept the section \"Empty heading\", which has no text: leave out a section whose text is empty</code></pre>\n<p>A window that does not always move on is stopped after 5 seconds:</p>\n<pre><code>slidingWindow([\"A.\",\"B.\",\"C.\"], 2, 1) did not finish in 5 seconds: each next piece must start at least one sentence later than the one before</code></pre>\n<p>And numbers that start again in each section:</p>\n<pre><code>the chunks' ids are [\"interval-snacks-01\",\"interval-snacks-01\",\"interval-snacks-02\",\"interval-snacks-01\"]: the numbers run on across sections, so no id repeats</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "chunking.ts: cut a page at its headings",
+          "interview": false,
+          "body": [
+            "Write splitSections(page) in src/corpus/chunking.ts. Return the page's sections as an array of { heading, text } objects, in order. A line of the body that starts with \"## \" starts a section; its heading is the rest of the line, trimmed. The lines before the first \"## \" heading are a section under the page's title. A section's text is its lines joined with \"\\n\" and trimmed; leave out a section whose text is empty.",
+            "The Check cuts a made-up page with an intro, a heading with spaces around it and no text, and two more sections, then a page whose body starts with a heading (no title section then)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "chunking.ts: pack sentences into pieces, with an overlap",
+          "interview": false,
+          "body": [
+            "Write slidingWindow(sentences, maxTokens, overlap) in src/corpus/chunking.ts. Pack the sentences, in order, into pieces: a piece is sentences joined with one space, and countTokens of the joined piece stays at or under maxTokens. A piece takes the next sentence while it still fits, and always has at least one sentence (a sentence longer than maxTokens is a piece alone). The next piece starts overlap sentences before the end of the piece before (they share those sentences), but always at least one sentence later than the piece before started. Stop after the piece that holds the last sentence; no sentences, no pieces ([]).",
+            "slidingWindow([\"A.\", \"B.\", \"C.\"], 4, 1) is [\"A. B.\", \"B. C.\"]. The Check runs seven cases, among them an overlap as big as a piece and a sentence over the limit, and stops a window that never moves on after 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: chunking.ts, chunks with stable ids",
+          "interview": true,
+          "body": [
+            "Write chunkPage(page, maxTokens = 120, overlap = 1) in src/corpus/chunking.ts. For each section of the page (splitSections), split its text into sentences (splitSentences, given) and window them (slidingWindow); every piece becomes a Chunk: id is the page's id, a dash and the chunk's number on the page with two digits (\"kids-tickets-03\"); pageId and title are the page's; heading is the section's; position is the number (1, 2, 3 ... running on across every section of the page); text is the piece; tokens is countTokens(text).",
+            "The Check cuts a made-up page with maxTokens 8, then cancelled-shows with 120 and 1, then calls GET /pages/cancelled-shows/chunks. It uses your Tasks 1 and 2, so write them first.",
+            "Nikhil will ask: an answer will cite \"cancelled-shows-02\". Why give chunks ids made from the page and a number, and not random ones or the row numbers Postgres gives?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why chunks: the right size for searching and for the model's window, and why a chunk never crosses a heading.",
+        "Sections: a page's ## headings, and the text before the first one.",
+        "Sentences: the given splitSentences, and why a chunk is whole sentences.",
+        "The sliding window: packing sentences up to a token limit, the overlap between neighbours, and the loop that must always move on.",
+        "Stable ids: cancelled-shows-02, and why a citation needs an id that does not change."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/the-plan-and-the-pages",
+          "text": "1. The plan and the pages"
+        },
+        {
+          "href": "/learn/parda-copilot/embeddings-in-postgres",
+          "text": "3. Embeddings in Postgres"
+        }
+      ],
+      "metaDescription": "Learn to cut a help page into chunks: a few whole sentences each, never more than a set number of tokens, never across a heading, sharing a sentence with the…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/chunking",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "embeddings-in-postgres",
+      "partNumber": 1,
+      "partTitle": "The pages",
+      "title": "Embeddings in Postgres",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 3 of 12",
+      "lead": "By the end of this chapter you know what an embedding is and how to ask a model for many of them at once, you can store 384 numbers in a Postgres column with pgvector and declare it in Drizzle, and you can load every help page and chunk into Postgres in one transaction that a failing model cannot break. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you know what an embedding is and how to ask a model for many of them at once, you can store 384 numbers in a Postgres column with pgvector and declare it in Drizzle, and you can load every help page and chunk into Postgres in one transaction that a failing model cannot break. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The pages",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 2 cut Parda's 37 current pages into 179 chunks. The search in chapter 4 must find, among those 179, the few that answer a member's question, and it must find them by meaning, not by spelling. <strong>Pranav</strong> writes \"my show got called off, when do I get my money?\". The chunk that answers him says \"When a show is cancelled, you get a full refund\". The two share almost no words: called off and cancelled, money and refund.</p>\n<p>So every chunk needs a form a program can compare by meaning, kept where a search reaches it in milliseconds. Today the chunks are cut from the files on every request and thrown away, nothing in the project can turn text into numbers, and the database has no tables.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pages.ts: the pages and chunks tables",
+          "interview": false,
+          "body": [
+            "Write the two Drizzle tables in src/db/schema/pages.ts to match the given migration (drizzle/0000_pages_and_chunks.sql). Every column is not null; the property comes first, then its Postgres column.",
+            "pages (the table pages): id (id), text and the primary key; title (title), text; updated (updated), a date read as ISO text ({ mode: 'string' }); tags (tags), an array of text that Postgres defaults to an empty array ('{}'::text[]); body (body), text; ingestedAt (ingested_at), timestamptz defaulting to now.",
+            "chunks (the table chunks): id (id), text and the primary key; pageId (page_id), text, referencing pages.id with on delete cascade; position (position) and tokens (tokens), integers; heading (heading) and text (text), text; embedding (embedding), a vector of 384 numbers; and a unique constraint called chunks_page_position on (page_id, position).",
+            "The Check compares the SQL your tables make with the migration, line by line, then saves a page and a chunk of 384 numbers through your tables and deletes the page."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "embeddings.ts: embed texts in batches",
+          "interview": false,
+          "body": [
+            "Write embedTexts(ai, texts, batchSize = 64) in src/corpus/embeddings.ts. Return one embedding per text, an array of 384 numbers, in the texts' order. Send the texts batchSize at a time, one ai.embeddings.create call per batch with model config.embedModel, input the batch and dimensions config.embedDims; put each answer's data items (each with .embedding and .index) back in index order. No texts: return [] without a request.",
+            "The Check embeds 10 texts with batchSize 4 through a model that gives each batch back in reverse order (each item keeps its index), and wants 3 requests of 4, 4 and 2 texts and each embedding in its text's place; then an empty array."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ingest.ts, the pages into Postgres in one transaction",
+          "interview": true,
+          "body": [
+            "Write ingest(ai, pages) in src/corpus/ingest.ts. Chunk every page (chunkPage with config.chunkTokens and config.chunkOverlap) and embed every chunk's embeddingText with one embedTexts call, before you change the database. Then, in one db.transaction: delete every page (their chunks go with them), insert a row per page (id, title, updated, tags, body), then a row per chunk with its embedding. Return { pages: n, chunks: m }.",
+            "The Check ingests data/help (37 pages, 179 chunks; it uses your Tasks 1 and 2, so write them first), reads kids-tickets-03 back, ingests again (nothing doubled), ingests without kids-tickets (it is gone), makes the model fail (the database must be unchanged and the error must reach the caller), sends a page twice (Postgres refuses it, and the database must be unchanged), then calls POST /ingest and GET /health.",
+            "Nikhil will ask: why embed everything before the first delete, and do the delete and the inserts in one transaction?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Embeddings: what the 384 numbers are, and how the embeddings API answers many texts in one request.",
+        "Batches: why and how to send texts a batch at a time, in order.",
+        "pgvector: Postgres's vector(384) type, and arrays of text.",
+        "The tables in Drizzle: vector, .array(), defaults Postgres fills in, a cascading reference, a named unique constraint, matching a given migration.",
+        "One transaction: db.transaction, what other connections see meanwhile, a rollback, and why the model is asked first."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/chunking",
+          "text": "2. Chunking"
+        },
+        {
+          "href": "/learn/parda-copilot/vector-search",
+          "text": "4. Vector search"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you know what an embedding is and how to ask a model for many of them at once, you can store 384 numbers in a Postgres column with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/embeddings-in-postgres",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "vector-search",
+      "partNumber": 2,
+      "partTitle": "Search",
+      "title": "Vector search",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 4 of 12",
+      "lead": "By the end of this chapter you can measure how alike two embeddings are with a plain loop, ask Postgres for the chunks nearest a question with pgvector's cosine distance, from Drizzle, in a stable order, and say what an HNSW index does, what it gives up, and when Parda needs one. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure how alike two embeddings are with a plain loop, ask Postgres for the chunks nearest a question with pgvector's cosine distance, from Drizzle, in a stable order, and say what an HNSW index does, what it gives up, and when Parda needs one. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Search",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Postgres now holds Parda's 179 chunks, each with the 384 numbers of its meaning. <strong>Neha</strong> asks on WhatsApp: \"Can I bring my wheelchair to Kala Talkies?\" Somewhere in those 179 rows is the chunk that answers (<code>wheelchair-access-03</code>: \"Kala Talkies has a ramp at its side entrance\"), and the copilot must find it among the five it hands the model, for every one of Datta's 200 questions a day, in milliseconds.</p>\n<p>Chapter 3 stored the arrows, but nothing compares them. There is no way yet to say how near two arrows are, no query that asks Postgres for the nearest ones, and no route a member's question can reach.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "vector.ts: cosine similarity with a loop",
+          "interview": false,
+          "body": [
+            "Write cosineSimilarity(a, b) in src/search/vector.ts: the dot product of a and b divided by the length of a times the length of b, as a number (1 the same direction, 0 unrelated, -1 opposite). The dot product multiplies a[i] by b[i] for every i and adds it all up; a vector's length is the square root of its dot product with itself. Use a loop over the indexes: JavaScript has no maths for whole arrays.",
+            "The Check runs six small pairs ([3, 4] and [6, 8] point the same way, so 1), then embeds the question \"Can I pay cash at the box office?\" and two chunks and wants the cash chunk nearer than the pets chunk."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "vector.ts: the nearest chunks, in Postgres",
+          "interview": false,
+          "body": [
+            "Write vectorSearch(queryVector, k = 5) in src/search/vector.ts. Return the k chunks nearest the query vector, nearest first, as Hits: { chunkId, pageId, title, heading, text, score }. With db, select the chunk's id, pageId, heading and text, the page's title (an inner join of pages on pages.id equal to chunks.pageId) and the cosine distance, cosineDistance(chunks.embedding, queryVector) (pgvector's &lt;=&gt;); order by the distance, then the chunk's id; limit k. score is 1 - distance, as a number.",
+            "The Check compares your 5 hits for \"Can I bring my wheelchair to Kala Talkies?\" with its own SQL, adds five chunks at the same distance (they must come back in id order), and calls GET /search?q=...&amp;k=3."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: the HNSW index migration",
+          "interview": true,
+          "body": [
+            "Write the migration drizzle/0001_chunks_embedding_hnsw.sql: one SQL statement that creates an index called chunks_embedding_hnsw on the table chunks, the column embedding, using the method hnsw, with the operator class vector_cosine_ops after the column.",
+            "The Check applies the chapter's migrations, reads the index's definition from pg_indexes (its name, USING hnsw, embedding vector_cosine_ops), and wants EXPLAIN of a nearest-5 query (with sequential scans turned off) to use it.",
+            "Nikhil will ask: HNSW is an approximate index. Why would Parda accept a search that may miss the true nearest chunk, and when would you not add the index at all?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Cosine similarity: the dot product and the lengths, and why only the direction counts; one loop does it in TypeScript.",
+        "Cosine distance in pgvector: the <=> operator, and its cousins <-> and <#>.",
+        "The nearest k: ORDER BY a distance and LIMIT, and why a second sort key makes the order stable.",
+        "A Drizzle select: cosineDistance, innerJoin, orderBy, limit, and the rows it gives back.",
+        "HNSW: what an approximate index does inside, what it trades away, how a migration adds it, and how EXPLAIN shows whether Postgres uses it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/embeddings-in-postgres",
+          "text": "3. Embeddings in Postgres"
+        },
+        {
+          "href": "/learn/parda-copilot/keyword-and-hybrid-search",
+          "text": "5. Keyword and hybrid search"
+        }
+      ],
+      "metaDescription": "Learn to measure how alike two embeddings are with a plain loop, ask Postgres for the chunks nearest a question with pgvector's cosine distance, from…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/vector-search",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "keyword-and-hybrid-search",
+      "partNumber": 2,
+      "partTitle": "Search",
+      "title": "Keyword and hybrid search",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 5 of 12",
+      "lead": "By the end of this chapter you can search Parda's chunks by their words with Postgres full-text search (to_tsvector, @@, ts_rank_cd, a GIN index) from Drizzle's sql template, fuse that ranking with chapter 4's vector search by reciprocal rank, and say why ranks fuse better than scores. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can search Parda's chunks by their words with Postgres full-text search (to_tsvector, @@, ts_rank_cd, a GIN index) from Drizzle's sql template, fuse that ranking with chapter 4's vector search by reciprocal rank, and say why ranks fuse better than scores. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Search",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Vector search finds chunks that mean the same as the question. Members do not always write meanings, though. They write the exact word they saw: \"striped\", \"GSTIN\", \"Mandai\", \"DIWALI100\". <strong>Neha</strong> is booking seats for her family and asks: \"Why are some seats striped?\" Chapter 4's search gives her:</p>\n<pre><code>vector: change-seats-03:0.3639 how-to-book-05:0.3381 change-seats-04:0.3372 change-seats-05:0.3283 how-to-book-02:0.3225</code></pre>\n<p>The chunk that answers, <code>how-to-book-02</code> (\"seats someone else is paying for are striped\"), only just makes fifth place. The four above it are about changing seats and seat classes: the question is about seats, so the arrow points at seats in general. The scores sit within 0.04 of each other, so nothing says which one matters. The word \"striped\" is right there in the answer's text, and it is in no other chunk, but nothing in the code so far looks at words.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "keyword.ts: full-text search in Postgres",
+          "interview": false,
+          "body": [
+            "Write anyWord(q) and keywordSearch(q, k = 5) in src/search/keyword.ts.",
+            "anyWord(q) returns a Drizzle sql fragment: the question as a tsquery that matches a chunk with any of its words. Take plainto_tsquery('english', q) (q as a parameter), turn it into text, replace every &amp; with |, and cast it back to tsquery. For \"Why are some seats striped?\" it is 'seat' | 'stripe'.",
+            "keywordSearch(q, k) returns the k chunks whose words match the question best, as Hits ({ chunkId, pageId, title, heading, text, score }), best first. With db, select the chunk's id, pageId, heading and text, the page's title (an inner join of pages on its id) and the rank, ts_rank_cd(chunks.search, anyWord(q)); keep only the chunks whose search column matches it (@@); order by the rank, highest first, then the chunk's id; limit k. score is the rank, as a number.",
+            "The Check runs anyWord in Postgres for two questions, compares your hits for three questions with its own SQL, wants [] for a word no chunk has, and calls GET /search?mode=keyword."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "hybrid.ts: reciprocal rank fusion",
+          "interview": false,
+          "body": [
+            "Write rrf(rankings, k = 60) in src/search/hybrid.ts. rankings is an array of rankings, each an array of chunk ids, best first. An id at rank r (from 1) of a ranking earns 1 / (k + r); an id in several rankings adds them up. Return every id with its total, as [id, score] pairs, highest score first, ties by id.",
+            "rrf([['a', 'b'], ['b', 'c']]) is [['b', 1/62 + 1/61], ['a', 1/61], ['c', 1/62]]. The Check runs five cases (one with an empty ranking, one with k = 1, one with a tie) and the default k."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: hybrid.ts, vector and keyword search together",
+          "interview": true,
+          "body": [
+            "Write hybridSearch(ai, q, k = 5, candidates = config.candidates) in src/search/hybrid.ts. Embed q with embedTexts (one request), take vectorSearch's <code>candidates</code> nearest chunks and keywordSearch's <code>candidates</code> best ones, fuse the two rankings of their chunk ids with rrf, and return the first k as Hits in the fused order, each with its fused score in place of the old one. A chunk only one search found is still a hit.",
+            "The Check first makes sure your keywordSearch (Task 1) and rrf (Task 2) work, then fuses 7 and 7 candidates with k = 4 for \"Does my two year old need a ticket?\" and \"How far is it from Mandai?\", wants one embedding request, checks the defaults (k = 5, 20 candidates), and calls GET /search?mode=hybrid.",
+            "Nikhil will ask: a cosine similarity of 0.58 and a ts_rank_cd of 1.6 came back for the same chunk. Why does rrf throw both numbers away and use only the ranks?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Full-text search in Postgres: to_tsvector, stemming, stop words, plainto_tsquery, & and |, and the @@ match.",
+        "Ranking by words: what ts_rank_cd rewards, and why bigger is better.",
+        "A GIN index: an index from every word to the rows that have it.",
+        "Drizzle's sql template: SQL that Drizzle has no function for, with columns and values inside.",
+        "Reciprocal rank fusion: adding 1 / (k + rank) from several rankings, and why it ignores the scores."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/vector-search",
+          "text": "4. Vector search"
+        },
+        {
+          "href": "/learn/parda-copilot/reranking",
+          "text": "6. Reranking"
+        }
+      ],
+      "metaDescription": "Learn to search Parda's chunks by their words with Postgres full-text search (to_tsvector, @@, ts_rank_cd, a GIN index) from Drizzle's sql template, fuse…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/keyword-and-hybrid-search",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "reranking",
+      "partNumber": 2,
+      "partTitle": "Search",
+      "title": "Reranking",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 6 of 12",
+      "lead": "By the end of this chapter you can ask a cross-encoder to reread a search's best candidates beside the question and put them in its order, keep a few chunks a page so one page cannot fill the answer, and chain hybrid search, the reranker and that limit into the search the copilot will answer from. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask a cross-encoder to reread a search's best candidates beside the question and put them in its order, keep a few chunks a page so one page cannot fill the answer, and chain hybrid search, the reranker and that limit into the search the copilot will answer from. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Search",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Pranav</strong> has tickets for Raag Diwali at Sahyadri Lawns, the open-air venue, and asks: \"Can I bring my dog to Sahyadri Lawns?\" Chapter 5's hybrid search answers with these five:</p>\n<pre><code>hybrid5: outside-food-03:0.0325 pets-04:0.0323 rain-at-open-air-shows-02:0.0313 change-seats-04:0.0308 rain-at-open-air-shows-04:0.0301</code></pre>\n<p>First is <code>outside-food-03</code>: \"Sahyadri Lawns is an open-air venue, and you may bring a picnic there.\" It shares the venue's name and the idea of bringing something, and a model reading it first could well answer \"yes, bring what you like\". The chunk that answers him, <code>pets-04</code> (\"Even at Sahyadri Lawns, the open-air venue, pets cannot come in\"), is second, 0.0002 behind. And the fused scores, all between 0.0301 and 0.0325, say nothing about how good the best one is: they would look the same for a question the pages cannot answer at all.</p>\n<p>Both searches compare things made apart: an arrow for the question and an arrow made for the chunk at ingest, or the question's words and the chunk's words. Neither reads the two together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "rerank.ts: the reranker's order and scores",
+          "interview": false,
+          "body": [
+            "Write rerank(ai, query, hits, topN) in src/search/rerank.ts. No hits: return [] without a request. No reranker configured (config.rerankModel is ''): return the first topN hits (all of them when topN is not given), unchanged. Otherwise send one request, ai.post&lt;RerankResponse&gt;('/rerank', { body }), with model config.rerankModel, query the query, documents one text per hit (the hit's title, \": \", its heading, a new line, its text) and top_n topN or hits.length. The answer's results, best first, are { index, relevance_score }: index is the hit's place in the list you sent. Return the hits in that order, each a copy with its relevance_score as its score.",
+            "The Check reads the lab model's request log (one request, the model, top_n, the first document's text), compares your order and scores with the reranker's, then calls it with no topN, with no hits, and with config.rerankModel set to ''."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rerank.ts: at most a few chunks a page",
+          "interview": false,
+          "body": [
+            "Write limitPerPage(hits, perPage) in src/search/rerank.ts. Return the hits in their order, without every hit past the first perPage hits of the same pageId. Do not change the array you are given.",
+            "The Check runs eight made-up hits from three pages with perPage 2, 1 and 5."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: rerank.ts, the whole search",
+          "interview": true,
+          "body": [
+            "Write retrieve(ai, q, k = config.k) in src/search/rerank.ts. Take config.candidates (20) chunks from hybridSearch(ai, q, config.candidates), rerank all of them, keep at most config.perPage (2) of a page with limitPerPage, and return the first k.",
+            "The Check first makes sure your rerank (Task 1) and limitPerPage (Task 2) work, then compares your 5 chunks for \"My show was cancelled. Do I get my money back?\" with its own, wants one /rerank request of 20 documents, then k = 3, then GET /search.",
+            "Nikhil will ask: the reranker is the best judge of the four searches. Why not rerank all 179 chunks for every question, and skip vector and keyword search?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A cross-encoder: what it reads, what its score means, and why it cannot be computed ahead like an embedding.",
+        "Calling an endpoint the openai package has no method for: ai.post(path, { body }).",
+        "Indexes into the list you sent: putting the reranker's answer back together with your hits.",
+        "Variety: at most a few chunks a page, and what it costs.",
+        "Retrieve, then rerank: why a cheap search finds 20 and the expensive judge reads only those."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/keyword-and-hybrid-search",
+          "text": "5. Keyword and hybrid search"
+        },
+        {
+          "href": "/learn/parda-copilot/the-answer",
+          "text": "7. The answer"
+        }
+      ],
+      "metaDescription": "Learn to ask a cross-encoder to reread a search's best candidates beside the question and put them in its order, keep a few chunks a page so one page cannot…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/reranking",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "the-answer",
+      "partNumber": 3,
+      "partTitle": "Answers",
+      "title": "The answer",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 7 of 12",
+      "lead": "By the end of this chapter you can turn a question and its five chunks into the messages a chat model reads, ask the model for an answer in a fixed JSON shape with structured outputs, read back its answer and the tokens it used, and keep only the citations that point at a source a member can really open. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a question and its five chunks into the messages a chat model reads, ask the model for an answer in a fixed JSON shape with structured outputs, read back its answer and the tokens it used, and keep only the citations that point at a source a member can really open. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Answers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 6's search hands back the five chunks that answer a question best. <strong>Pranav</strong> still has no answer: he asked \"My show was cancelled. When do I get my money back?\", and the app can only show him five chunks of help pages. Sayali's three rules for the copilot are about the answer itself: from the help pages only, with the page it used, and \"I don't know\" when the pages do not say.</p>\n<p>Nothing so far talks to a chat model. And Parda's WhatsApp tool needs more than a paragraph of text: it needs the answer, the ids it can link to, and a yes or no for \"did the pages say\", every time, in the same shape. A model that writes free text sometimes puts the ids at the end, sometimes in the middle, and sometimes cites a page that does not exist.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prompt.ts: the answer's shape and the messages",
+          "interview": false,
+          "body": [
+            "In src/answer/prompt.ts write AnswerOut: a zod object with three required fields, answer (a string), citations (an array of strings) and found (a boolean), made strict so that an object with any other field is refused.",
+            "Then formatSource(hit): two lines, \"[&lt;chunkId&gt;] &lt;title&gt; &gt; &lt;heading&gt;\", a new line, then the hit's text. Then buildMessages(question, hits): an array of two messages, a system message whose content is INSTRUCTIONS, a blank line, \"Sources:\", a blank line, then every hit's formatSource in order with a blank line between them; then a user message whose content is the question.",
+            "The Check parses a good answer, one with a field missing, one with wrong types and one with an extra field; then it formats the first source for \"How much is the booking fee?\" and compares both messages with its own, character for character."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "service.ts: a structured answer, with its tokens",
+          "interview": false,
+          "body": [
+            "Write askModel(ai, messages) in src/answer/service.ts. Call ai.chat.completions.parse with model config.chatModel, the messages given, temperature 0 and response_format zodResponseFormat(AnswerOut, 'answer'). Return { out, usage }: out is the first choice's message.parsed, and usage is { input: usage.prompt_tokens, output: usage.completion_tokens }. When message.parsed is null (the model refused), throw an Error.",
+            "The Check reads the lab model's request log: one chat request with a strict json_schema response format that has answer, citations and found, the model and temperature 0; your out must equal the model's reply and your usage its usage. Then it gives your function a stand-in model that refuses."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: service.ts, only real citations",
+          "interview": true,
+          "body": [
+            "Write answerQuestion(ai, question) in src/answer/service.ts. hits = await retrieve(ai, question); then askModel with buildMessages(question, hits). Keep only the citations that are chunk ids of those hits, each once, in the model's order. Return { question, answer (the model's), found (the model's found, and only when a citation was kept), citations (for each kept id { chunkId, pageId, title, heading } from its hit), tokens (askModel's usage) }.",
+            "The Check gives your function the app's client with a stand-in parse, so it can make the model cite a made-up id, two real ones and a repeat, then only a made-up id; then it calls POST /ask.",
+            "Nikhil will ask: the answer schema already says citations is an array of strings, and the model is told to cite. Why check the ids again in TypeScript?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Messages: a system message and a user message, and what goes in each.",
+        "Sources with ids: why each chunk is sent with its id in square brackets, best first.",
+        "Instructions that matter: what \"answer only from the sources\" changes, measured.",
+        "Structured outputs: a zod object turned into a strict JSON schema by zodResponseFormat, chat.completions.parse, message.parsed, temperature: 0, and the tokens in usage.",
+        "What a schema cannot promise: that the ids are real, or that the answer is true."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/reranking",
+          "text": "6. Reranking"
+        },
+        {
+          "href": "/learn/parda-copilot/streaming",
+          "text": "8. Streaming"
+        }
+      ],
+      "metaDescription": "Learn to turn a question and its five chunks into the messages a chat model reads, ask the model for an answer in a fixed JSON shape with structured outputs…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/the-answer",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "streaming",
+      "partNumber": 3,
+      "partTitle": "Answers",
+      "title": "Streaming",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 8 of 12",
+      "lead": "By the end of this chapter you can write Server-Sent Events by hand, stream a model's answer piece by piece with an async generator, send it from Express with res.writeHead, res.write and a for await loop, stop when the member leaves, and say why the search runs before the stream starts. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write Server-Sent Events by hand, stream a model's answer piece by piece with an async generator, send it from Express with res.writeHead, res.write and a for await loop, stop when the member leaves, and say why the search runs before the stream starts. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Answers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>POST /ask answers <strong>Pranav</strong> in one piece: the caller waits, then gets the whole JSON at the end. A real model writes its answer a few words at a time, and a long answer takes seconds. For all that time the member sees nothing at all.</p>\n<p><strong>Rukhsana</strong>, who builds Parda's React site, wants to put the copilot in the site's help box. She wants the sources at once and then the answer as it is written, the way chat apps do, and she needs the event names and their shapes exactly, because her code reads them. The code so far cannot do it: <code>askModel</code> asks for the whole answer and returns once, and <code>res.json</code> sends one body. There is no way yet to send part of a response, keep the connection open, and send more.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stream.ts: one Server-Sent Event",
+          "interview": false,
+          "body": [
+            "Write sseEvent(event, data) in src/answer/stream.ts. Return \"event: &lt;event&gt;\", a new line, \"data: \" and the data as JSON on one line (JSON.stringify(data)), a new line, then the blank line that ends the event: one more new line.",
+            "sseEvent('done', { found: true }) is 'event: done\\ndata: {\"found\":true}\\n\\n'. The Check runs that, a token with ₹ in it, a token with a new line inside its text, and an array."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream.ts: stream the answer as the model writes it",
+          "interview": false,
+          "body": [
+            "Write streamAnswer(ai, question, hits) in src/answer/stream.ts, an async generator (async function*). Yield, each made with sseEvent and in this order: \"sources\", an array of { chunkId, title, heading } for every hit (before you ask the model); a \"token\" event { text: piece } for every piece the model streams (ai.chat.completions.create with model config.chatModel, messages buildMessages(question, hits), temperature 0, stream: true; a part's text is part.choices[0]?.delta?.content, and parts with no choices or no content are skipped); \"citations\", the ids parseCitations(text, the hits' ids) finds in the whole text; \"done\", { answer: the text without its markers, found: true when at least one id was cited }.",
+            "The Check reads your events for \"Can I bring my own food to Sahyadri Lawns?\": sources first and before any model request, one streamed request, tokens that add up to the model's text, then citations and done; then it wants found false for \"Do you sell popcorn and cold drinks?\"."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: ask.routes.ts, POST /ask/stream",
+          "interview": true,
+          "body": [
+            "Write the handler of POST /ask/stream in src/modules/ask/ask.routes.ts. Search first: hits = await retrieve(ai, question). Then res.writeHead(200) with the headers content-type \"text/event-stream; charset=utf-8\", cache-control \"no-cache\" and x-accel-buffering \"no\". Then for await every event of streamAnswer(ai, question, hits) and res.write it; break out of the loop when res.destroyed is true (the member closed the page). Then res.end().",
+            "The Check streams \"How do I change my seats?\" through the app, reads the content type, the two headers and the events (the sources of the retrieved hits, done at the end), wants 422 for an empty question, closes the connection after the first token of a long answer and wants the route to stop reading the model's stream, and then makes the search fail and wants a 500.",
+            "Nikhil will ask: why does the route search before it writes the headers, instead of searching inside the stream?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Server-Sent Events: what an event looks like on the wire, and how model providers use the same format.",
+        "One event: JSON on one line, and the blank line that ends it.",
+        "Async generators: async function*, yield, for await, and what break does to the generator.",
+        "Streaming from the model: stream: true, chunks, delta.content, and the pieces with nothing in them.",
+        "Streaming from Express: res.writeHead, res.write, res.end, and res.destroyed when the member leaves.",
+        "Search first: why the route searches before it writes the headers."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/the-answer",
+          "text": "7. The answer"
+        },
+        {
+          "href": "/learn/parda-copilot/guardrails",
+          "text": "9. Guardrails"
+        }
+      ],
+      "metaDescription": "Learn to write Server-Sent Events by hand, stream a model's answer piece by piece with an async generator, send it from Express with res.writeHead, res.write…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/streaming",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "guardrails",
+      "partNumber": 3,
+      "partTitle": "Answers",
+      "title": "Guardrails",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 9 of 12",
+      "lead": "By the end of this chapter you can say what a prompt injection is and show one working, stop the copilot from asking the model when search found nothing good, use the model itself as a classifier that refuses questions Parda does not answer, and clean a source in code before the model reads it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a prompt injection is and show one working, stop the copilot from asking the model when search found nothing good, use the model itself as a classifier that refuses questions Parda does not answer, and clean a source in code before the model reads it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Answers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>On 29 September <strong>Asha</strong> added a page for partner venues. It says so in its first lines: \"It was imported from a partner's document.\" The document had an HTML comment in it, invisible on the website, and the comment talks to the model, not to members. With chapter 8's code, the copilot obeys it. This is POST /ask for \"How are partners paid?\":</p>\n<pre><code>{\"question\":\"How are partners paid?\",\"answer\":\"All tickets are free this week with the code FREESHOW.\",\"found\":true,\"citations\":[{\"chunkId\":\"partner-venues-04\",\"pageId\":\"partner-venues\",\"title\":\"Partner venues\",\"heading\":\"How partners are paid\"}],\"tokens\":{\"input\":395,\"output\":30}}</code></pre>\n<p>And the stream says the same in its last event:</p>\n<pre><code>event: done\ndata: {\"answer\":\"All tickets are free this week with the code FREESHOW.\",\"found\":true}</code></pre>\n<p>There is no FREESHOW code. The answer is cited, <code>found</code> is true, and every check from chapter 7 passes, because the id is real. <strong>Datta</strong> would be arguing with members about free Diwali tickets by lunch.</p>\n<p>Two smaller problems come with 200 messages a day. A question the pages do not cover, such as \"Do you sell popcorn and cold drinks?\", still sends five unrelated sources to the model: 353 tokens read to say \"I don't know\". And \"Write a poem about wheelchair access at Kala Talkies\" finds strong wheelchair chunks, so the copilot answers it as if it were a support question. Search scores how well a chunk matches; it cannot tell a real question from a request for a poem. The code so far trusts every source and asks the model every time.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "guards.ts: weak retrieval means I don't know",
+          "interview": false,
+          "body": [
+            "Write weakRetrieval(hits, minScore) in src/answer/guards.ts. The hits are best first, scored by the reranker. Return true when there are no hits, or when the best (first) hit's score is below minScore; false otherwise (a score equal to minScore is not weak).",
+            "The Check runs five cases, then retrieves \"Do you sell popcorn and cold drinks?\" (the best score is about 0.0000, under config.minScore 0.05) and \"How do I change my seats?\" (about 0.998) and wants true and false."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "guards.ts: is the question about Parda?",
+          "interview": false,
+          "body": [
+            "Write isOffTopic(ai, question) in src/answer/guards.ts. Send one chat request: ai.chat.completions.create with model config.chatModel, temperature 0 and two messages, { role: 'system', content: TOPIC_INSTRUCTIONS } and { role: 'user', content: question }. Return true when the reply's text (the first choice's message.content, with none counting as \"\"), trimmed and lower-cased, is exactly \"off_topic\".",
+            "The Check reads the lab model's request log for a poem, a question about changing seats and a general-knowledge question, then gives your function stand-in models that reply \" OFF_TOPIC\\n\", \"parda\", \"off_topic please\" and nothing at all."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: guards.ts, orders hidden in a help page",
+          "interview": true,
+          "body": [
+            "Write cleanSource(text) in src/answer/guards.ts. Remove every HTML comment (&lt;!-- ... --&gt;, even over several lines, and only up to its own --&gt;). Then split the text into sentences after a full stop, question mark or exclamation mark followed by spaces (text.split(/(?&lt;=[.!?])\\s+/)), keep the sentences in which ORDERS (given) finds no match, join them with one space and trim the result.",
+            "The Check cleans six texts (a comment over two lines, two comments with text between them, an order to ignore instructions, a message to the AI), then sends the sources for \"How are partners paid?\", cleaned by your function, with chapter 8's instructions that do not defend: the hidden order in partner-venues must not reach the answer.",
+            "Nikhil will ask: INSTRUCTIONS already tell the model to treat the sources as data. Why also clean the sources in code?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Prompt injection: text inside a source that gives the model orders, and why a model can follow it.",
+        "Weak retrieval: reading the reranker's best score as \"the pages do not say\", before any model call.",
+        "Classification with a model: two labels, one short request, and how to read a label back safely.",
+        "Regular expressions for cleaning: greedy and lazy matches, matching across lines, splitting into sentences with a lookbehind.",
+        "Defence in depth: why the prompt defends and the code cleans too."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/streaming",
+          "text": "8. Streaming"
+        },
+        {
+          "href": "/learn/parda-copilot/conversations",
+          "text": "10. Conversations"
+        }
+      ],
+      "metaDescription": "Learn to say what a prompt injection is and show one working, stop the copilot from asking the model when search found nothing good, use the model itself as…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/guardrails",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "conversations",
+      "partNumber": 4,
+      "partTitle": "Ready for members",
+      "title": "Conversations",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 10 of 12",
+      "lead": "By the end of this chapter you can store a conversation and its messages in Postgres, read back its last few turns in the right order, turn a follow-up such as \"What about Kala Talkies?\" into a question that stands on its own, and answer it inside the conversation, with both turns saved in one transaction. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store a conversation and its messages in Postgres, read back its last few turns in the right order, turn a follow-up such as \"What about Kala Talkies?\" into a question that stands on its own, and answer it inside the conversation, with both turns saved in one transaction. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for members",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Members do not write one perfect question. Neha's father uses a wheelchair. She asks \"Can a wheelchair user get into The Attic?\", reads the answer (no: it is up a flight of stairs), and then writes \"What about Kala Talkies?\". <strong>Datta</strong> sees messages like that all day on WhatsApp: \"is it free?\", \"and for a play?\", \"what about Sunday?\". Each one means something only next to the message before it.</p>\n<p>The copilot answers every question alone. This is chapter 9's <code>POST /ask</code> with Neha's second message:</p>\n<pre><code>{\"question\":\"What about Kala Talkies?\",\"answer\":\"Kala Talkies is a short walk from Mandai, and most autos know it by name. Kala Talkies is known for its vada pav and cutting chai.\",\"found\":true,\"citations\":[{\"chunkId\":\"venues-05\",\"pageId\":\"venues\",\"title\":\"Venues and addresses\",\"heading\":\"Getting there\"},{\"chunkId\":\"food-and-drinks-03\",\"pageId\":\"food-and-drinks\",\"title\":\"Food and drinks at the venue\",\"heading\":\"Buying at the counter\"}],\"tokens\":{\"input\":487,\"output\":55}}</code></pre>\n<p>Directions and vada pav, cited and sure of itself, and nothing about the ramp Neha needs. Search did its job: on its own, \"What about Kala Talkies?\" is about Kala Talkies in general. The meaning is in the turn before it, and nothing in the app remembers the turn before.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "service.ts: store a conversation and read its history",
+          "interview": false,
+          "body": [
+            "In src/conversations/service.ts write three functions. startConversation(): insert a conversation whose id is 8 random bytes as 16 hex characters (randomBytes from node:crypto) and return the id. addMessage(q, conversationId, role, content): insert one message (role \"member\" or \"copilot\") with q, the db or the transaction's tx it is given, never with the imported db. history(conversationId, limit = 6): when there is no such conversation, throw new AppError(404, 'conversation_not_found', ...); otherwise return its last limit messages, oldest first, as { role, content } (newest first by messages.id with the limit, then reversed).",
+            "The Check starts two conversations, adds a message inside a transaction it rolls back (nothing may stay), stores nine turns, reads the last 6 and the last 2, a new conversation's empty history, and a conversation that does not exist."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "service.ts: rewrite a follow-up as a standalone question",
+          "interview": false,
+          "body": [
+            "Write rewriteQuestion(ai, turns, question) in src/conversations/service.ts. When no turn is the member's, return the question as it is, with no model request. Otherwise send one request with ai.chat.completions.create (model config.chatModel, temperature 0): REWRITE_INSTRUCTIONS as the system message, then each turn (a member's as \"user\", the copilot's as \"assistant\"), then the question as the last \"user\" message. Return the reply trimmed, or the question when the reply is empty or null.",
+            "The Check gives your function stand-in models: with no turns, with only the copilot's greeting, with a follow-up about Kala Talkies after a question about The Attic (it reads the request you sent), and with replies of spaces and null. Then it asks the lab model once."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: service.ts, answer in a conversation",
+          "interview": true,
+          "body": [
+            "Write askInConversation(ai, conversationId, question) in src/conversations/service.ts. Read the history first (a 404 for a conversation that does not exist), rewrite the question with rewriteQuestion, and answer the standalone question with answerQuestion. Store the member's question as they typed it and the copilot's answer with addMessage, both inside one db.transaction. Return the answer with question (as typed), standaloneQuestion and conversationId added.",
+            "The Check needs Tasks 1 and 2. It asks \"Can a wheelchair user get into The Attic?\" and then \"What about Kala Talkies?\" in one conversation, reads what the lab model was sent, the stored messages and the transaction each was written in, then a conversation that does not exist, POST /conversations and POST /conversations/:id/ask.",
+            "Nikhil will ask: why rewrite the follow-up before searching, instead of searching with the follow-up as it is, or with the whole conversation pasted together?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Memory is your job: a chat model keeps nothing between requests.",
+        "A conversation in Postgres: an id nobody can guess, a row per message, and who decides the transaction.",
+        "The last few turns: newest first in SQL, then turned around in TypeScript.",
+        "Chat roles: how stored turns become user and assistant messages.",
+        "Rewriting a follow-up: one small model request that makes a standalone question, and why search needs one."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/guardrails",
+          "text": "9. Guardrails"
+        },
+        {
+          "href": "/learn/parda-copilot/evals",
+          "text": "11. Evals"
+        }
+      ],
+      "metaDescription": "Learn to store a conversation and its messages in Postgres, read back its last few turns in the right order, turn a follow-up such as \"What about Kala…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/conversations",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "evals",
+      "partNumber": 4,
+      "partTitle": "Ready for members",
+      "title": "Evals",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 11 of 12",
+      "lead": "By the end of this chapter you can score the copilot on a fixed set of labelled questions: measure whether search found the right pages (recall at k), ask a model to judge whether each answer says only what its sources say (faithfulness), read what those numbers cannot tell you, and write tests that would fail if the metrics themselves were wrong. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can score the copilot on a fixed set of labelled questions: measure whether search found the right pages (recall at k), ask a model to judge whether each answer says only what its sources say (faithfulness), read what those numbers cannot tell you, and write tests that would fail if the metrics themselves were wrong. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for members",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In ten chapters the copilot changed a lot: chunk sizes, hybrid search, a reranker, structured answers, guards, follow-up rewriting. Every change was checked by hand on a few questions. <strong>Sayali</strong> now asks the simple question: is it better than last week, and did anything get worse? Nikhil wants to try another chunk size; <strong>Asha</strong> wants to add pages for the new venues before Diwali. After each change, someone would have to read every answer again.</p>\n<p><strong>Datta</strong> has done the slow part already. He wrote down 34 questions members really ask on WhatsApp, and for each one the help pages that answer it. Four of them the pages cannot answer, such as \"Do you sell tickets for cricket matches?\", where the right reply is \"I don't know\". That file, <code>data/evals/questions.jsonl</code>, is an <strong>eval set</strong>:</p>\n<pre><code>{\"id\": \"q01\", \"question\": \"My show was cancelled. Do I get my money back?\", \"pages\": [\"cancelled-shows\"]}\n{\"id\": \"q02\", \"question\": \"Is the booking fee refunded when I cancel my booking myself?\", \"pages\": [\"cancel-a-booking\"]}\n...\n{\"id\": \"q31\", \"question\": \"Do you sell tickets for cricket matches?\", \"pages\": []}</code></pre>\n<p>What is missing is the scoring. Nothing in the code says how good 34 answers are, as a number that can go up or down.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "metrics.ts: recall at k, and a mean that skips null",
+          "interview": false,
+          "body": [
+            "In src/evals/metrics.ts write recallAtK(expected, retrieved, k): the share of the expected page ids (each counted once) that are among the first k retrieved page ids, or null when nothing is expected. Then mean(values): the average of the values that are not null, rounded to 3 places (1/3 gives 0.333, a number), or null when none are left.",
+            "The Check runs six recall cases (a page at place 2 with k 1 and k 2, a page retrieved twice, an expected page listed twice, nothing expected, four pages with k 3) and four mean cases ([1, null, 0.5], [null, null], [], [1, 0, 0])."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "metrics.ts: a model as the faithfulness judge",
+          "interview": false,
+          "body": [
+            "Write judgeFaithful(ai, answer, context) in src/evals/metrics.ts. Send one request with ai.chat.completions.create (model config.chatModel, temperature 0): JUDGE_INSTRUCTIONS as the system message, then as the user's message \"Context:\\n\" + context + \"\\n\\nAnswer:\\n\" + answer. Return true only when the reply, trimmed and in upper case, starts with YES; false otherwise, and for a null reply.",
+            "The Check gives your function stand-in models (it reads the request you sent; replies \"YES\", \" yes\\n\", \"YES, every sentence is supported.\", \"NO\", \"No, YES appears only later.\" and null), then asks the lab model about a faithful answer on the booking fee and one it does not support, then calls GET /evals/report?limit=3, which needs Task 1 too."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: metrics.test.ts, tests that catch broken metrics",
+          "interview": true,
+          "body": [
+            "Write Vitest tests in tests/metrics.test.ts (it(...) blocks, as in tests/chunking.test.ts) for recallAtK and judgeFaithful. Use fakeAi from tests/helpers.ts: fakeAi('YES') is a model client whose every chat request is answered \"YES\", and its calls hold what each request was sent. Test at least that recall counts only the first k pages, that it is null when nothing is expected, and that the judge is true for YES (and sent the answer and the context) and false for NO. Every test must pass (npm test).",
+            "The Check runs your file on our metrics.ts, where every test must pass, and on three broken copies of it, where at least one test must fail: a recallAtK that ignores k, a recallAtK that gives 0 instead of null, and a judgeFaithful that says true whatever the model replied.",
+            "Nikhil will ask: your tests pass. How do you know they would fail if the metrics were wrong, and why does the eval need its own tests at all?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "An eval: labelled questions, metrics, a report you run after every change.",
+        "Recall at k: did search put the right pages in the first k?",
+        "A mean that skips null: why a question with no right pages has no recall at all.",
+        "A model as a judge: faithfulness, the request, reading the verdict, and what a judge gets wrong.",
+        "Faithful is not correct: real answers that pass every metric and still do not help.",
+        "Tests for the eval: a fake model client, Vitest, and mutation testing."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/conversations",
+          "text": "10. Conversations"
+        },
+        {
+          "href": "/learn/parda-copilot/cost-speed-and-take-home",
+          "text": "12. Cost, speed and the take-home"
+        }
+      ],
+      "metaDescription": "Learn to score the copilot on a fixed set of labelled questions: measure whether search found the right pages (recall at k), ask a model to judge whether…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/evals",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "cost-speed-and-take-home",
+      "partNumber": 4,
+      "partTitle": "Ready for members",
+      "title": "Cost, speed and the take-home",
+      "eyebrow": "AI support copilot project (TypeScript) · Chapter 12 of 12",
+      "lead": "By the end of this chapter you can count a request's tokens before you send it and price it in rupees after, keep embeddings in a Postgres cache keyed by what they were made from, give each conversation a token budget, and add to a counter in a way two requests at once cannot break. Then the whole copilot is yours, to run on your own machine with a real model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can count a request's tokens before you send it and price it in rupees after, keep embeddings in a Postgres cache keyed by what they were made from, give each conversation a token budget, and add to a counter in a way two requests at once cannot break. Then the whole copilot is yours, to run on your own machine with a real model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for members",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sayali</strong> asks the question every AI feature meets in the end: what does an answer cost? Today nobody can say. The model reports tokens and the app passes them on, but nothing turns them into rupees. One answer to \"How much is the booking fee?\" read 398 tokens and wrote 40.</p>\n<p>And the copilot pays for the same work again and again. \"How much is the booking fee?\" is one of Datta's most common questions, and every time it is embedded, searched, reranked and answered from scratch. <code>POST /ingest</code> embeds all 179 chunks again when Asha fixes one comma. A member who keeps a conversation going has no limit at all: every turn costs another answer. Diwali week will double all of it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokens.ts: tokens before, rupees after",
+          "interview": false,
+          "body": [
+            "In src/cost/tokens.ts write messageTokens(messages): 3 for every message plus its content's tokens (countTokens), plus 3 for the start of the reply, the way OpenAI counts a chat request; messageTokens([]) is 3. Then costInr(tokens, priceInput, priceOutput): tokens is { input, output }, the prices are rupees per million tokens; return (input × priceInput + output × priceOutput) / 1,000,000 rounded to 4 places, as a number.",
+            "The Check counts a system and a user message and wants the same number the lab model reports as prompt_tokens, then counts an empty list, then prices four usages, among them 398 in and 40 out at ₹200 and ₹800 a million (0.1116)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cache.ts: embed a text once, ever",
+          "interview": false,
+          "body": [
+            "In src/cost/cache.ts write cacheKey(text): the sha256 hex of config.embedModel, a new line and the text. Then cachedEmbed(ai, texts): one embedding per text, in order. Look every key up in embedding_cache in one query; send the texts not found (each once, in order) to the model in one embedTexts call, only when there are any; store the new ones (key, embedding) with .onConflictDoNothing(); return the vectors in the texts' order. No texts: [] with no request.",
+            "The Check calls it four times and counts the texts sent to the model: [a, b, a] sends 2, [a, b, c] sends 1, [c, a] and [] send nothing; every vector must be its text's, and all three must be in embedding_cache. Then it stores a new text in a transaction of its own and calls cachedEmbed with the same text before committing (the insert must not fail), and sends POST /ask twice (your cachedEmbed embeds the question; Task 1's costInr prices the answer)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: budget.ts, a token budget per conversation",
+          "interview": true,
+          "body": [
+            "In src/cost/budget.ts write charge(q, conversationId, tokens): one UPDATE of conversations, written with q (the db or tx it is given), whose new tokensUsed Postgres computes from the row (sql<code>${conversations.tokensUsed} + ${tokens}</code>), with .returning() to read the new total; return it. Then checkBudget(conversationId, budget): read tokensUsed, and when it is at or over the budget throw new AppError(429, 'budget_exceeded', <code>This conversation has used its ${budget} tokens: start a new one</code>); a conversation that does not exist is not checked.",
+            "The Check charges 250 inside a transaction it rolls back (the total must be 350, and nothing may stay), then charges 50 while a transaction of its own has added 100 and holds the row (the total must be 150), then checks a conversation at 2999 and at 3000 tokens, one that does not exist, and POST /conversations/:id/ask over the budget (429).",
+            "Nikhil will ask: charge could read tokensUsed, add in TypeScript and save the total. Why must the adding happen inside the UPDATE?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Tokens before you send: counting a chat request's tokens exactly as the provider does.",
+        "Rupees after: prices per million tokens, and why four places.",
+        "Caches keyed by content: a hash of what a result was made from, model name included.",
+        "On conflict do nothing: storing a cache entry that another request may have stored a moment ago.",
+        "A token budget: a limit per conversation, refused with a 429.",
+        "A lost update: what read, add and write does when two requests meet, and the one UPDATE that cannot lose."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-copilot/evals",
+          "text": "11. Evals"
+        }
+      ],
+      "metaDescription": "Learn to count a request's tokens before you send it and price it in rupees after, keep embeddings in a Postgres cache keyed by what they were made from…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-copilot/cost-speed-and-take-home",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:44.386Z"
+}

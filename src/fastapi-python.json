@@ -1,0 +1,2104 @@
+{
+  "title": "APIs with FastAPI",
+  "description": "Production APIs in Python: validation, errors, Postgres, auth, webhooks, streaming, tests.",
+  "story": "DakiyaGo, a Jaipur courier startup, takes bookings on WhatsApp. Merchants want an API, and you build it.",
+  "summary": "26 chapters and 106 tasks in FastAPI. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Production APIs in Python: validation, errors, Postgres, auth, webhooks, streaming, tests. 26 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build validated, documented APIs with FastAPI",
+    "Use Postgres with transactions and migrations",
+    "Secure, test and ship an API, with AI behind it"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "First API",
+      "chapters": [
+        "your-first-api",
+        "path-and-query",
+        "request-bodies",
+        "response-models",
+        "errors",
+        "crud-in-memory"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Structure and data",
+      "chapters": [
+        "dependencies",
+        "routers-and-structure",
+        "databases",
+        "queries-and-relationships",
+        "transactions-and-concurrency",
+        "migrations"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Security and real-world behaviour",
+      "chapters": [
+        "passwords-and-tokens",
+        "permissions",
+        "async-and-external-calls",
+        "background-tasks-and-webhooks",
+        "files-and-forms",
+        "streaming-and-websockets"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Production",
+      "chapters": [
+        "middleware-and-logging",
+        "limits-and-caching",
+        "testing-apis",
+        "openapi-and-versioning",
+        "deploying",
+        "serving-ai",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "fastapi-python",
+  "source": "https://labs.chaicode.com/learn/fastapi-python",
+  "chapterCount": 26,
+  "taskCount": 106,
+  "chapters": [
+    {
+      "slug": "your-first-api",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "Your first API",
+      "eyebrow": "APIs with FastAPI · Chapter 1 of 26",
+      "lead": "By the end of this chapter you can say what an API is and what an HTTP request and response carry, write a FastAPI app with routes that answer JSON, run it with uvicorn and ask it with curl, read the documentation FastAPI writes for you, and call your app from a test. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what an API is and what an HTTP request and response carry, write a FastAPI app with routes that answer JSON, run it with uvicorn and ask it with curl, read the documentation FastAPI writes for you, and call your app from a test. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "Free chapter"
+      ],
+      "why": "<p>DakiyaGo picks parcels up from Jaipur's small businesses (blue pottery, block prints, spices, silver) and delivers them to pincodes across India. Today every booking comes in on WhatsApp: \"2 parcels, 1.2 kg each, Mumbai 400076, COD 799\". <strong>Imran</strong>, who looks after the merchants, types each one into a spreadsheet. <strong>Devika</strong>, the founder, has a bigger problem: the larger merchants run their own shop software, and their developers keep asking the same thing. \"Where is your API? Our software should book the parcel when the order is placed, and ask you for the price before the customer pays.\"</p>\n<p>Everything you have written in Python so far runs <strong>for you</strong>: you start it, it reads a file, prints, and stops. A merchant's software cannot use that. It needs a program of DakiyaGo's that is <strong>always running</strong>, that <strong>another program</strong> can reach over the network at any moment, ask a question in an agreed format, and get an answer it can read without a human. That program is an API. <strong>Aman</strong>, DakiyaGo's staff backend engineer, builds it with FastAPI, and this lab builds it with you, from the first route to a production service.</p>",
+      "lesson": "<h3>An API is a program other programs call</h3><p>An <strong>API</strong> (application programming interface) is a program that answers other programs. A web API answers over <strong>HTTP</strong>, the same protocol your browser speaks. Every exchange is one <strong>request</strong> and one <strong>response</strong>, both plain text on a network connection.</p>\n<p>The request says what the client wants. This is the request curl sent to an API we will write in a moment (<code>curl -v</code> shows it, the lines starting with <code>&gt;</code>):</p>\n<pre><code>&gt; GET /hubs HTTP/1.1\n&gt; Host: localhost:8000\n&gt; User-Agent: curl/7.88.1\n&gt; Accept: */*</code></pre>\n<ul><li>The <strong>method</strong> (<code>GET</code>) says what kind of thing to do: <code>GET</code> reads, <code>POST</code> creates, <code>PUT</code> and <code>PATCH</code> change, <code>DELETE</code> removes.</li><li>The <strong>path</strong> (<code>/hubs</code>) says which thing. One API has many paths.</li><li><strong>Headers</strong> are <code>name: value</code> lines about the request: which host, which program asked, what it accepts. A request that sends data (a booking, say) adds a <strong>body</strong> after the headers.</li></ul>\n<p>The response says what happened, and carries the answer:</p>\n<pre><code>HTTP/1.1 200 OK\ndate: Thu, 22 Oct 2026 11:38:54 GMT\nserver: uvicorn\ncontent-length: 108\ncontent-type: application/json\n\n[{\"code\":\"JPR-MN\",\"area\":\"Malviya Nagar\",\"riders\":14},{\"code\":\"JPR-VK\",\"area\":\"Vaishali Nagar\",\"riders\":11}]</code></pre>\n<p>The first line is the <strong>status</strong>: a number for programs and a phrase for people. Then headers (<code>content-type: application/json</code> says the body is JSON), a blank line, and the <strong>body</strong>. A merchant's software reads the status first, then parses the body. The status numbers come in families:</p>\n<table><thead><tr><th>Status</th><th>Means</th><th>For example</th></tr></thead><tbody><tr><td>2xx</td><td>it worked</td><td>200 OK, 201 Created</td></tr><tr><td>4xx</td><td>the client asked wrongly</td><td>404 Not Found, 405 Method Not Allowed, 422 bad data</td></tr><tr><td>5xx</td><td>the server failed</td><td>500 Internal Server Error</td></tr></tbody></table>\n<p><strong>JSON</strong> is the language of the body: objects in <code>{}</code>, lists in <code>[]</code>, strings in double quotes, numbers, <code>true</code>, <code>false</code> and <code>null</code>. It maps straight onto Python's dictionaries, lists, strings, numbers, <code>True</code>, <code>False</code> and <code>None</code>, which is why Python is pleasant for APIs.</p>\n<h3>A FastAPI app</h3><p>FastAPI turns Python functions into HTTP routes. Here is that API, in <code>hubs.py</code>:</p>\n<pre><code>from fastapi import FastAPI\n\nHUBS = [\n    {\"code\": \"JPR-MN\", \"area\": \"Malviya Nagar\", \"riders\": 14},\n    {\"code\": \"JPR-VK\", \"area\": \"Vaishali Nagar\", \"riders\": 11},\n]\n\napp = FastAPI()\n\n\n@app.get(\"/hubs\")\ndef hubs():\n    return HUBS</code></pre>\n<ul><li><code>app = FastAPI()</code> makes the <strong>application</strong>: one object that holds every route. It lives at the top level of the file, in a variable, so a server can find it.</li><li><code>@app.get(\"/hubs\")</code> is a <strong>decorator</strong>: it registers the function below it as the answer to <code>GET /hubs</code>. The method is in the decorator's name (<code>get</code>, <code>post</code>, <code>put</code>, <code>delete</code>), the path is its argument.</li><li>The function's <strong>return value is the response</strong>. FastAPI turns the list into JSON, sets <code>content-type: application/json</code> and the status 200. You never write JSON text yourself.</li></ul>\n<h3>Running it, and asking it</h3><p>An app does nothing until a <strong>server</strong> runs it. <strong>uvicorn</strong> is the server: it listens on a port, reads each request off the network, hands it to FastAPI, and writes the response back. You tell it the file and the variable, <code>module:variable</code>:</p>\n<pre><code>$ uvicorn hubs:app\nINFO:     Started server process [104]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)</code></pre>\n<p>It keeps running, waiting for requests, until you press Ctrl+C. The lab has one terminal, so start it <strong>in the background</strong> with <code>&amp;</code>, ask it with <code>curl</code>, and stop it with <code>kill %1</code> (the first background job):</p>\n<pre><code>uvicorn hubs:app &amp;\ncurl -i localhost:8000/hubs\nkill %1</code></pre>\n<p><code>curl -i</code> prints the status line and headers before the body, as above (from here on the date, server and length headers are left out). Ask for something the API does not have, and FastAPI answers for you:</p>\n<pre><code>$ curl -i localhost:8000/hub\nHTTP/1.1 404 Not Found\ncontent-type: application/json\n\n{\"detail\":\"Not Found\"}\n$ curl -i -X POST localhost:8000/hubs\nHTTP/1.1 405 Method Not Allowed\nallow: GET\ncontent-type: application/json\n\n{\"detail\":\"Method Not Allowed\"}</code></pre>\n<p>FastAPI picks a route by <strong>method and path together</strong>. <code>/hub</code> matches no path, so 404. <code>/hubs</code> exists, but only for <code>GET</code>, so a <code>POST</code> gets 405 and an <code>allow</code> header listing what would work.</p>\n<p>On your own laptop you would use <code>fastapi dev hubs.py</code> instead: the same uvicorn underneath, but it <strong>restarts when you save</strong> the file, and prints where the docs are:</p>\n<pre><code> ⚡️ Starting FastAPI in development mode\n 🐍 Using import string: hubs:app\n 🌐 Server started at http://127.0.0.1:8000\n    Documentation at http://127.0.0.1:8000/docs</code></pre>\n<h3>Load once, answer many</h3><p>The file runs <strong>once</strong>, when uvicorn imports it. Each route's function runs <strong>once per request</strong>. Add two prints and watch the log (uvicorn also logs every request it answered):</p>\n<pre><code>print(\"Loading the hubs\")\nHUBS = [{\"code\": \"JPR-MN\", \"area\": \"Malviya Nagar\", \"riders\": 14}]\n\napp = FastAPI()\n\n\n@app.get(\"/hubs\")\ndef hubs():\n    print(\"Answering GET /hubs\")\n    return HUBS</code></pre>\n<pre><code>Loading the hubs\nINFO:     Started server process [104]\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\nAnswering GET /hubs\nINFO:     127.0.0.1:42052 - \"GET /hubs HTTP/1.1\" 200 OK\nAnswering GET /hubs\nINFO:     127.0.0.1:42062 - \"GET /hubs HTTP/1.1\" 200 OK</code></pre>\n<p>So work that is the same for every request (reading a file that changes once a month, building a lookup table) goes at the <strong>top of the file</strong>, and the route only answers from memory. Reading the file inside the route would open it on every request, all day, for the same answer.</p>\n<h3>JSON is not a string you write</h3><p>A common first mistake is to turn the data into JSON text yourself:</p>\n<pre><code>@app.get(\"/hubs\")\ndef hubs():\n    return json.dumps(HUBS)</code></pre>\n<pre><code>HTTP/1.1 200 OK\ncontent-type: application/json\n\n\"[{\\\"code\\\": \\\"JPR-MN\\\", \\\"area\\\": \\\"Malviya Nagar\\\", \\\"riders\\\": 14}]\"</code></pre>\n<p><code>json.dumps</code> made a <strong>string</strong>, and FastAPI did its job: it turned that string into JSON, which is a quoted string full of escaped quotes. The merchant's software asks for a list of hubs and gets one long string. Return the Python data and let FastAPI encode it.</p>\n<h3>The docs FastAPI writes for you</h3><p>FastAPI reads your routes and writes a description of the whole API in a standard format, <strong>OpenAPI</strong>, at <code>/openapi.json</code>:</p>\n<pre><code>$ curl -s localhost:8000/openapi.json\n{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"FastAPI\",\"version\":\"0.1.0\"},\"paths\":{\"/hubs\":{\"get\":{\"summary\":\"Hubs\",\"operationId\":\"hubs_hubs_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{}}}}}}}}}</code></pre>\n<p><code>/docs</code> turns that document into a page where a developer can read every route and try it (open it in your browser on your own laptop; the page loads its scripts from the internet, which the lab does not have). Tools read <code>/openapi.json</code> too, to generate client code in other languages. The defaults say little: the title is <code>FastAPI</code>, the summary is made from the function's name, and routes without a tag sit under \"default\". You can name the API where you make the app, and describe each route in its decorator.</p>\n<h3>Calling your app from a test</h3><p>You do not need a server to try an app. FastAPI's <strong>TestClient</strong> calls it directly, in the same Python process, exactly as an HTTP client would:</p>\n<pre><code>&gt;&gt;&gt; from fastapi.testclient import TestClient\n&gt;&gt;&gt; from hubs import app\n&gt;&gt;&gt; client = TestClient(app)\n&gt;&gt;&gt; r = client.get(\"/hubs\")\n&gt;&gt;&gt; r.status_code\n200\n&gt;&gt;&gt; r.headers[\"content-type\"]\n'application/json'\n&gt;&gt;&gt; r.json()[0]\n{'code': 'JPR-MN', 'area': 'Malviya Nagar', 'riders': 14}\n&gt;&gt;&gt; client.get(\"/riders\").status_code\n404</code></pre>\n<p>This is how your Check works: it imports your file, takes <code>app</code>, and calls your routes with a TestClient (task 1's check runs uvicorn for real instead). It is also how you will test your own APIs later in this lab.</p>\n<h3>Your turn</h3><p>Four tasks, one app per file. Task 1 is the health route every API has; run it for real with uvicorn and curl before you press Check. Tasks 2 and 3 read DakiyaGo's data once and answer from memory: watch for answering a JSON string, and keep pincodes as strings. Task 4 is an interview question: be ready to say where <code>/docs</code> and <code>/openapi.json</code> come from, and why a merchant's developer cares.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "health.py: is the API up?",
+          "interview": false,
+          "body": [
+            "Merchants' software needs to know DakiyaGo's API is running. Make a FastAPI app in a variable called app with one route: GET /health answers the JSON object {\"status\": \"ok\"} with status 200.",
+            "Try it in the terminal: start it in the background with uvicorn health:app &amp;, ask it with curl -i localhost:8000/health, and stop it with kill %1. The check runs your file with uvicorn the same way and asks GET /health over HTTP."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rates.py: the rate card",
+          "interview": false,
+          "body": [
+            "Merchants want DakiyaGo's prices in their own checkout. Make an app with one route: GET /rates answers the whole rate card from /workspace/data/rate_card.json, exactly as the file holds it.",
+            "Read the file once, when the app starts (at the top of the file), not on every request. The check calls GET /rates and compares the answer with the file, then makes every file read fail and calls it again: it must still answer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "serviceable.py: where DakiyaGo delivers",
+          "interview": false,
+          "body": [
+            "Merchants want the list of pincodes DakiyaGo serves before they offer delivery. /workspace/data/pincodes.json holds every pincode DakiyaGo knows; the ones it serves now have active set to true.",
+            "Make an app with one route: GET /serviceable answers an object with exactly two keys: count, how many pincodes are listed, and pincodes, the active pincodes as strings, smallest first. Every active pincode, each once, and no others."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: docs.py, an API that describes itself",
+          "interview": true,
+          "body": [
+            "Imran sends merchants' developers to /docs, the page FastAPI makes from your code. Make an app whose OpenAPI document (/openapi.json) has the title DakiyaGo API and the version 0.1.0, with one route: GET /health answering {\"status\": \"ok\"} as in task 1, with the summary Is the API up? and one tag, ops.",
+            "The check reads /openapi.json and opens /docs. The interviewer will ask where /docs and /openapi.json come from, and why a merchant's developer cares."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What an API is, and what an HTTP request and response carry.",
+        "A FastAPI app: routes, and functions whose return value becomes JSON.",
+        "Running it: uvicorn, fastapi dev, and asking it with curl.",
+        "Load once, answer many: what runs at startup and what runs per request.",
+        "The docs FastAPI writes, and TestClient, which calls your app from a test."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/path-and-query",
+          "text": "2. Path and query parameters"
+        }
+      ],
+      "metaDescription": "Learn to say what an API is and what an HTTP request and response carry, write a FastAPI app with routes that answer JSON, run it with uvicorn and ask it…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/your-first-api",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "path-and-query",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "Path and query parameters",
+      "eyebrow": "APIs with FastAPI · Chapter 2 of 26",
+      "lead": "By the end of this chapter you can put values in a route's path and in its query string, give them types that FastAPI converts and checks, read the 422 a client gets for a wrong value, set limits and fixed choices, answer 404 for a thing that does not exist, and say which route FastAPI picks when two could match. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put values in a route's path and in its query string, give them types that FastAPI converts and checks, read the 422 a client gets for a wrong value, set limits and fixed choices, answer 404 for a thing that does not exist, and say which route FastAPI picks when two could match. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "Free chapter"
+      ],
+      "why": "<p>Chapter 1's routes answer one fixed thing: the health, the whole rate card, every serviceable pincode. Real questions name <strong>one thing</strong>, or <strong>some things</strong>. <strong>Sunita</strong>'s riders keep finding parcels booked to pincodes that do not exist, so merchants should check one pincode before they book. <strong>Imran</strong>'s merchants do not want all forty parcels; they want \"my parcels that are out for delivery\". You cannot write a route for each pincode and each merchant. A route needs <strong>inputs</strong>, and an input from the network is never what you hoped: a word where a number should be, a zone that does not exist, a limit of a million.</p>",
+      "lesson": "<h3>A path parameter names one thing</h3><p>A part of the path in braces is a <strong>path parameter</strong>. Whatever the client puts there arrives in the function argument of the same name:</p>\n<pre><code>from fastapi import FastAPI, HTTPException\n\nHUBS = {\n    \"JPR-MN\": {\"name\": \"Malviya Nagar hub\", \"riders\": 2},\n    \"JPR-VK\": {\"name\": \"Vaishali Nagar hub\", \"riders\": 3},\n}\n\napp = FastAPI()\n\n\n@app.get(\"/hubs/{code}\")\ndef hub(code: str):\n    if code not in HUBS:\n        raise HTTPException(status_code=404, detail=f\"No hub {code}\")\n    return {\"code\": code, **HUBS[code]}</code></pre>\n<pre><code>$ curl -i localhost:8000/hubs/JPR-VK\nHTTP/1.1 200 OK\ncontent-type: application/json\n\n{\"code\":\"JPR-VK\",\"name\":\"Vaishali Nagar hub\",\"riders\":3}\n$ curl -i localhost:8000/hubs/JPR-XX\nHTTP/1.1 404 Not Found\ncontent-type: application/json\n\n{\"detail\":\"No hub JPR-XX\"}</code></pre>\n<p>One route answers every hub. For a hub that does not exist, returning <code>None</code> or <code>{}</code> would answer <strong>200 OK</strong>, and the merchant's software would think it worked. <strong>Raising <code>HTTPException</code></strong> stops the function there and sends the status you name, with your <code>detail</code> in the body, in the same <code>{\"detail\": ...}</code> shape FastAPI uses for its own 404.</p>\n<h3>Types convert, and refuse</h3><p>Everything in a path is <strong>text</strong> on the wire. The type you write on the argument tells FastAPI what to turn it into. Here is a route that counts the parcels booked on one day of October, from <code>parcels.json</code>:</p>\n<pre><code>@app.get(\"/bookings/{day}\")\ndef bookings(day: int):\n    booked = [p for p in PARCELS if int(p[\"booked_at\"][8:10]) == day]\n    return {\"day\": day, \"parcels\": len(booked)}</code></pre>\n<pre><code>$ curl -s localhost:8000/bookings/12\n{\"day\":12,\"parcels\":2}\n$ curl -i localhost:8000/bookings/twelve\nHTTP/1.1 422 Unprocessable Content\ncontent-type: application/json\n\n{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"path\",\"day\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"twelve\"}]}</code></pre>\n<p><code>\"12\"</code> arrived as text and the function got the number <code>12</code>. <code>\"twelve\"</code> cannot become a number, so <strong>your function never ran</strong>: Pydantic checked the value first, and FastAPI answered <strong>422</strong> with a list of problems. Each one says <strong>where</strong> (<code>loc</code>: in the path, the parameter <code>day</code>), <strong>what</strong> (<code>msg</code>), a machine-readable <code>type</code>, and the <code>input</code> it got. A merchant's developer can read exactly what they sent wrong.</p>\n<p>Leave the type off and nothing converts. <code>day</code> stays the string <code>\"12\"</code>, which never equals the number <code>12</code>:</p>\n<pre><code>$ curl -s localhost:8000/bookings/12\n{\"day\":\"12\",\"parcels\":0}\n$ curl -s localhost:8000/bookings/twelve\n{\"day\":\"twelve\",\"parcels\":0}</code></pre>\n<p>No error anywhere: a 200 with a wrong answer, the worst kind of bug. The opposite trap is just as real. A pincode looks like a number, but the files keep it as the string <code>\"302001\"</code>; declare it <code>int</code> and no lookup in a dictionary of strings ever matches.</p>\n<h3>Limits on a parameter</h3><p>A type says what kind of value; often you need more: a day from 1 to 31, a code of a certain shape. <strong><code>Annotated</code></strong> attaches that to the type, and FastAPI's <strong><code>Path</code></strong> and <strong><code>Query</code></strong> carry the rules:</p>\n<pre><code>from typing import Annotated\n\nfrom fastapi import Path as PathParam\n\n\n@app.get(\"/bookings/{day}\")\ndef bookings(day: Annotated[int, PathParam(ge=1, le=31)]):\n    ...</code></pre>\n<pre><code>$ curl -i localhost:8000/bookings/40\nHTTP/1.1 422 Unprocessable Content\ncontent-type: application/json\n\n{\"detail\":[{\"type\":\"less_than_equal\",\"loc\":[\"path\",\"day\"],\"msg\":\"Input should be less than or equal to 31\",\"input\":\"40\",\"ctx\":{\"le\":31}}]}</code></pre>\n<p><code>ge</code> and <code>le</code> are \"greater than or equal\" and \"less than or equal\"; <code>gt</code> and <code>lt</code> leave the end out. For text, <code>min_length</code>, <code>max_length</code> and <code>pattern</code> (a regular expression the whole value must match) do the same. FastAPI's <code>Path</code> shares its name with <code>pathlib.Path</code>, so a file that reads data and checks paths imports one of them under another name. The rules also appear in <code>/openapi.json</code>, so the docs tell developers the range before they send anything.</p>\n<h3>Query parameters</h3><p>An argument that is <strong>not in the path</strong> is a <strong>query parameter</strong>: it comes from the part after <code>?</code>, as <code>name=value</code> pairs joined by <code>&amp;</code>.</p>\n<pre><code>@app.get(\"/riders\")\ndef riders(\n    hub: str | None = None,\n    vehicle: Vehicle | None = None,\n    limit: Annotated[int, Query(ge=1, le=12)] = 5,\n):\n    found = [r for r in RIDERS if hub in (None, r[\"hub\"])]\n    if vehicle is not None:\n        found = [r for r in found if r[\"vehicle\"] == vehicle.value]\n    return found[:limit]</code></pre>\n<pre><code>$ curl -s 'localhost:8000/riders?hub=JPR-MN&amp;vehicle=van'\n[{\"id\":\"R11\",\"name\":\"Sunil Bairwa\",\"hub\":\"JPR-MN\",\"vehicle\":\"van\"}]\n$ curl -s 'localhost:8000/riders?limit=2'\n[{\"id\":\"R01\",\"name\":\"Ramesh Meena\",\"hub\":\"JPR-MN\",\"vehicle\":\"bike\"},{\"id\":\"R02\",\"name\":\"Salim Khan\",\"hub\":\"JPR-MN\",\"vehicle\":\"bike\"}]</code></pre>\n<ul><li>A <strong>default</strong> makes it optional: <code>limit</code> is 5 when the client does not send it.</li><li>A default of <strong><code>None</code></strong> means \"not given\": the route skips that filter.</li><li><strong>No default</strong> makes it required. With <code>hub: str</code>, a bare <code>/riders</code> answers 422 with <code>\"type\":\"missing\",\"loc\":[\"query\",\"hub\"]</code>.</li></ul>\n<p>Quote the URL in the shell: an unquoted <code>&amp;</code> would start a background job.</p>\n<h3>Fixed choices: an enum</h3><p>DakiyaGo has three kinds of vehicle. A <code>str</code> would accept <code>truck</code>; an <strong><code>Enum</code></strong> accepts only its members:</p>\n<pre><code>from enum import Enum\n\n\nclass Vehicle(str, Enum):\n    bike = \"bike\"\n    scooter = \"scooter\"\n    van = \"van\"</code></pre>\n<pre><code>$ curl -i 'localhost:8000/riders?vehicle=truck'\nHTTP/1.1 422 Unprocessable Content\ncontent-type: application/json\n\n{\"detail\":[{\"type\":\"enum\",\"loc\":[\"query\",\"vehicle\"],\"msg\":\"Input should be 'bike', 'scooter' or 'van'\",\"input\":\"truck\",\"ctx\":{\"expected\":\"'bike', 'scooter' or 'van'\"}}]}</code></pre>\n<p>Inheriting from <code>str</code> makes each member a real string, so it turns into JSON as <code>\"van\"</code>. Inside the function <code>vehicle</code> is a member, and <code>vehicle.value</code> is the plain string. The OpenAPI document now lists <code>\"enum\": [\"bike\", \"scooter\", \"van\"]</code>, and <code>/docs</code> shows a drop-down instead of an empty box.</p>\n<h3>Which route answers</h3><p>FastAPI keeps routes in the order the decorators ran, top to bottom. For a request it tries each one in turn and calls <strong>the first whose method and path match</strong>. A path parameter matches <strong>any text</strong> in its place. Add a second route after the bookings one:</p>\n<pre><code>@app.get(\"/bookings/today\")\ndef today():\n    return {\"day\": 22, \"parcels\": 0}</code></pre>\n<pre><code>$ curl -i localhost:8000/bookings/today\nHTTP/1.1 422 Unprocessable Content\ncontent-type: application/json\n\n{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"path\",\"day\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"today\"}]}</code></pre>\n<p><code>/bookings/{day}</code> came first and its path matched <code>today</code>, so FastAPI chose it, tried to make <code>today</code> a number, and answered 422. The route written for <code>today</code> was never tried. Matching looks only at the path's shape; types and limits are checked after a route is chosen.</p>\n<h3>Your turn</h3><p>Four tasks over DakiyaGo's data. Task 1 looks up one pincode: keep it a string, answer 404 for one that is not there and 422 for one that is not six digits. Task 2 filters parcels with optional query parameters and a limit, and task 3 makes the zone a fixed choice. Task 4 is an interview question: be ready to say why <code>/parcels/{awb}</code> and <code>/parcels/summary</code> clash, and how you fix it.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pincodes.py: one pincode",
+          "interview": false,
+          "body": [
+            "Merchants want to look a pincode up before they book. Make an app with one route: GET /pincodes/{pincode} answers that pincode's entry exactly as /workspace/data/pincodes.json holds it (a pincode DakiyaGo does not serve now is still one it knows, so it answers too).",
+            "A six-digit pincode that is not in the file answers 404 with a detail that names it. A pincode that is not exactly six digits (30200, 3020011, 30200a) answers 422, refused before your function runs."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "parcels.py: find parcels",
+          "interview": false,
+          "body": [
+            "Merchants want only some of their parcels. Make an app with one route over /workspace/data/parcels.json: GET /parcels answers {\"count\": N, \"parcels\": [...]}, with three optional query parameters: status (keep parcels with this status), merchant_id (keep this merchant's parcels) and limit (at most this many, a whole number from 1 to 100, 50 when not given).",
+            "Every filter given must match. Keep the file's order, filter first, then cut to the limit; count is how many parcels you answer. A status no parcel has finds nothing (count 0), and a limit of 0, 101 or ten answers 422."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "zones.py: the five zones",
+          "interview": false,
+          "body": [
+            "DakiyaGo prices by zone: local, state, metro, national and special. Make an app with one route: GET /zones/{zone} answers the zone's entry from /workspace/data/rate_card.json plus one more key, pincodes: the active pincodes in that zone (from pincodes.json), as strings, smallest first.",
+            "Only the five zones are allowed: anything else (rural, Metro) answers 422, and the OpenAPI document lists the five values for the zone parameter, so /docs offers them as a choice."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: parcel_routes.py, two routes and one path",
+          "interview": true,
+          "body": [
+            "Make an app over /workspace/data/parcels.json with two routes: GET /parcels/summary answers {\"total\": N, \"by_status\": {...}}, how many parcels there are and how many of each status that appears in the file; GET /parcels/{awb} answers that parcel exactly as the file holds it, and 404 for an AWB that is not there.",
+            "The check asks both, and /parcels/summary must reach its own route. The interviewer will ask why /parcels/{awb} and /parcels/summary clash, and how you fix it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Path parameters: /hubs/{code}, one route for every hub.",
+        "Types: FastAPI converts \"12\" to 12, and answers 422 when it cannot.",
+        "Limits: Annotated with Path and Query (a range, a pattern).",
+        "Query parameters: ?hub=JPR-VK&limit=2, optional ones and defaults.",
+        "Enums for fixed choices, HTTPException for 404, and which route answers."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/your-first-api",
+          "text": "1. Your first API"
+        },
+        {
+          "href": "/learn/fastapi-python/request-bodies",
+          "text": "3. Request bodies"
+        }
+      ],
+      "metaDescription": "Learn to put values in a route's path and in its query string, give them types that FastAPI converts and checks, read the 422 a client gets for a wrong…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/path-and-query",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "request-bodies",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "Request bodies",
+      "eyebrow": "APIs with FastAPI · Chapter 3 of 26",
+      "lead": "By the end of this chapter you can take a JSON body in a POST, describe it with a Pydantic model, put rules on each field, nest one model inside another, write a rule across two fields, read what the client gets for bad input, and say why the server checks what the client's app already checked. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can take a JSON body in a POST, describe it with a Pydantic model, put rules on each field, nest one model inside another, write a rule across two fields, read what the client gets for bad input, and say why the server checks what the client's app already checked. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Merchants want to <strong>send</strong> DakiyaGo things now, not only ask: a parcel's weight and destination for a price, a whole booking with two addresses. A booking does not fit in a path or a query string; it is a JSON object with objects inside it. And <strong>Sunita</strong> knows what arrives today on WhatsApp: a phone number with nine digits, a pincode with five, \"COD 500\" on a parcel the customer already paid for, a weight of \"1.2kg approx\". Every one of those costs a rider a wasted trip. The API is the one place every booking passes through, so it is where they must be caught.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "quote.py: a price before the customer pays",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /quote takes a JSON body with from_pincode, to_pincode and weight_grams, and answers {\"zone\": ..., \"slabs\": ..., \"price\": ..., \"days\": ...}. The zone is the to_pincode's zone in pincodes.json; a slab is 500 g or any part of it (500 g is one slab, 501 g two); the price is the zone's first_slab plus each_extra_slab for every slab after the first; days is the zone's days in rate_card.json.",
+            "Refuse with 422: a pincode that is not six digits, a weight that is not a whole number from 1 to 30000, a missing field, and a to_pincode DakiyaGo does not serve now (not in the file, or not active)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "booking.py: a booking with two addresses",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /bookings takes merchant_id (M and two digits), pickup and drop (each an address: name 1 to 60 characters, phone exactly 10 digits, line1 1 to 120 characters, pincode exactly 6 digits), weight_grams (a whole number from 1 to 30000) and cod_amount (a whole number from 0 to 50000, 0 when not sent).",
+            "Answer the booking back as FastAPI read it, cod_amount filled in. Anything that breaks a rule answers 422, and the problem points at the exact field, such as body, drop, phone."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cod.py: cash on delivery, only where it works",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /bookings takes to_pincode (6 digits), weight_grams (1 to 30000), payment (prepaid or cod) and cod_amount (0 to 50000, 0 when not sent), and answers the booking back as FastAPI read it.",
+            "The rules across fields: a prepaid booking has cod_amount 0; a cod booking has cod_amount above 0 and a to_pincode that is in pincodes.json with cod true. A booking that breaks any rule answers 422 with FastAPI's usual list of problems ({\"detail\": [...]})."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pickup.py, only what we offer",
+          "interview": true,
+          "body": [
+            "Make an app with one route: POST /pickups takes merchant_id (M and two digits), parcels (a whole number from 1 to 50) and slot (morning or evening), and answers the pickup back as FastAPI read it.",
+            "A value out of range answers 422, and so does a body with any field the model does not have (such as price or priority): refused, with the problem pointing at that field. The interviewer will ask: the merchant's app already checks its form, so why validate on the server too?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "POST with a JSON body, and what is on the wire.",
+        "A Pydantic model that describes the body, and what your function gets.",
+        "Field rules (Field, Literal), and the 422 a client gets for each broken one.",
+        "Nested models, and validators across fields.",
+        "Extra fields, and why the server validates anyway."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/path-and-query",
+          "text": "2. Path and query parameters"
+        },
+        {
+          "href": "/learn/fastapi-python/response-models",
+          "text": "4. Response models"
+        }
+      ],
+      "metaDescription": "Learn to take a JSON body in a POST, describe it with a Pydantic model, put rules on each field, nest one model inside another, write a rule across two…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/request-bodies",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "response-models",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "Response models",
+      "eyebrow": "APIs with FastAPI · Chapter 4 of 26",
+      "lead": "By the end of this chapter you can say exactly what a route sends back with a response model, keep secrets and internal fields out of every answer, choose a status code on purpose (201 for something created), keep separate models for what comes in and what goes out, work fields out on the model, and leave empty fields out. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say exactly what a route sends back with a response model, keep secrets and internal fields out of every answer, choose a status code on purpose (201 for something created), keep separate models for what comes in and what goes out, work fields out on the model, and leave empty fields out. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Imran</strong> got a worried message from a merchant's developer: \"Your API sent me a rider's phone number. Should I have that?\" The route returned the record DakiyaGo keeps, and the record had everything in it. The data you <strong>keep</strong> and the data you <strong>show</strong> are not the same: a merchant's API key, a rider's phone, the cash a parcel carries are needed inside DakiyaGo and dangerous outside it. Chapter 3 checked what comes <strong>in</strong>. This chapter decides what goes <strong>out</strong>, once, in a place that cannot be forgotten when someone adds a field next month.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "merchants.py: merchants, without their keys",
+          "interview": false,
+          "body": [
+            "merchants.json holds each merchant's id, name, city, plan and api_key, the secret its software books with. Make an app with two routes: GET /merchants answers every merchant in the file's order, and GET /merchants/{merchant_id} answers one (404 for an id that is not there). Each merchant is answered with exactly id, name, city and plan.",
+            "The check also reads /openapi.json: each route's documented answer must be the merchant model (a list of them for GET /merchants), so give each route a response model."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "create_parcel.py: book a parcel",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /parcels takes merchant_id (M and two digits), to_pincode (6 digits), weight_grams (1 to 30000) and cod_amount (0 to 50000, 0 when not sent). It keeps the parcels of parcels.json in memory, adds the new one, and answers status 201 with exactly awb, merchant_id, to_pincode, weight_grams, cod_amount and status.",
+            "The server sets awb and status: the AWB is the next number after the highest in the file (DKG10041, then DKG10042), and the status is booked. An awb or a status in the body changes nothing. The OpenAPI document lists 201 for the route."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tracking.py: the public tracking page",
+          "interview": false,
+          "body": [
+            "Make an app with one route: GET /track/{awb} answers exactly awb, status, to_city (the city of the parcel's to_pincode in pincodes.json), delivered (true when the status is delivered) and events (the parcel's events from events.json, in order, each with status, at and hub). An event whose hub is null leaves the hub key out. An AWB that is not in parcels.json answers 404.",
+            "Nothing about the merchant, the weight or cash on delivery goes out. The check reads /openapi.json too: delivered must be worked out on the model from status, not filled in by the route."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: accounts.py, signing up a merchant",
+          "interview": true,
+          "body": [
+            "Make an app over merchants.json with two routes. POST /merchants takes name (1 to 60 characters) and city (1 to 40) and answers 201 with id, name, city, plan and api_key: the id comes after M05 (M06, then M07), the plan is starter, and the key is new and starts with dkg_test_. An id, a plan or an api_key in the body must not be used. GET /merchants/{merchant_id} answers id, name, city and plan, never the key (404 for an id not there).",
+            "The interviewer will ask what goes wrong with one model for input and output, and which field a client could set that it never should."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a route returns goes out, every field of it.",
+        "response_model: the model every answer passes through, and the docs it writes.",
+        "Separate input and output models, so a client cannot set what the server decides.",
+        "Status codes on purpose: status_code=201 for a created thing.",
+        "Computed fields, and response_model_exclude_none."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/request-bodies",
+          "text": "3. Request bodies"
+        },
+        {
+          "href": "/learn/fastapi-python/errors",
+          "text": "5. Errors"
+        }
+      ],
+      "metaDescription": "Learn to say exactly what a route sends back with a response model, keep secrets and internal fields out of every answer, choose a status code on purpose…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/response-models",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "errors",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "Errors",
+      "eyebrow": "APIs with FastAPI · Chapter 5 of 26",
+      "lead": "By the end of this chapter you can choose the right status for a failure (400, 404, 409, 422, 500), raise it on purpose, give the whole API one error shape with exception handlers, rewrite FastAPI's validation errors for people, and answer a crash without telling the world what is inside your server. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can choose the right status for a failure (400, 404, 409, 422, 500), raise it on purpose, give the whole API one error shape with exception handlers, rewrite FastAPI's validation errors for people, and answer a crash without telling the world what is inside your server. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every merchant's developer writes code that reads DakiyaGo's errors, and <strong>Imran</strong> hears what they find. Some errors say <code>{\"detail\": \"...\"}</code>, some say <code>{\"detail\": [...]}</code>, a crash is plain text, and a booking sent twice was simply booked twice: <strong>Sunita</strong> had two riders at one shop for one parcel. Then, one night when the database was down, a merchant's developer pasted a DakiyaGo error into a public forum, and it held the database's address. An error is part of the API like any answer: it needs the <strong>right status</strong>, <strong>one shape</strong>, and <strong>nothing secret</strong> in it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "parcels.py: not found, and already booked",
+          "interview": false,
+          "body": [
+            "Make an app over parcels.json with two routes. GET /parcels/{awb} answers the parcel as the file holds it, or 404 with a detail naming the AWB. POST /parcels takes merchant_id (M and two digits), order_id (the merchant's own order number, 1 to 40 characters), to_pincode (6 digits) and weight_grams (1 to 30000), and answers 201 with the body plus awb (the next number after the file's highest) and status booked, kept with the others.",
+            "The same merchant_id with the same order_id again answers 409, with a detail naming the AWB that order already has. Another merchant may use the same order_id, and a body that breaks a field's rule still answers 422."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "dakiya_error.py: one error shape for the whole API",
+          "interview": false,
+          "body": [
+            "Every error should answer {\"error\": {\"code\": ..., \"message\": ...}}. Make an app with a class DakiyaError (an Exception with a status, a code and a message) and an exception handler that answers it in that shape, and two routes: GET /pincodes/{pincode} (the entry from pincodes.json, or 404 with code pincode_not_found) and GET /parcels/{awb} (the parcel from parcels.json, or 404 with code parcel_not_found). Each message names what was not found.",
+            "FastAPI's own errors take the same shape: a path the API does not have answers 404 with code not_found, and a wrong method answers 405 with code method_not_allowed, still with its allow header."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "friendly_422.py: a 422 a developer can read",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /bookings takes merchant_id (M and two digits), drop (name 1 to 60 characters, phone exactly 10 digits, pincode exactly 6 digits) and weight_grams (1 to 30000), and answers the booking back.",
+            "Every validation error answers 422 as {\"error\": {\"code\": \"invalid_request\", \"message\": ..., \"fields\": [...]}}, with one entry in fields per problem: field is where it is in the body without the word body, the parts joined with dots (drop.phone, weight_grams), and problem is Pydantic's message for it."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: safe_errors.py, when the server breaks",
+          "interview": true,
+          "body": [
+            "Make an app with GET /health answering {\"status\": \"ok\"}, and a handler so that any crash, in any route, answers 500 with {\"error\": {\"code\": \"internal\", \"message\": ...}}: plain words of your own, never the exception's text, its type or a traceback. Log the crash at error level with the exception attached, so DakiyaGo can still find out what happened. HTTP errors, such as a 404 for an unknown path, stay what they are.",
+            "The check adds a route of its own to your app that crashes with a secret in its message. The interviewer will ask what a 500 tells an attacker, and what it should say instead."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Which status: 400, 404, 409, 422 and 500, and what each tells the client.",
+        "HTTPException for the failures you expect.",
+        "Exception handlers: one error shape, for your errors and FastAPI's own.",
+        "Validation errors rewritten for merchants' developers.",
+        "A safe 500: a plain message out, the details in your log."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/response-models",
+          "text": "4. Response models"
+        },
+        {
+          "href": "/learn/fastapi-python/crud-in-memory",
+          "text": "6. CRUD in memory"
+        }
+      ],
+      "metaDescription": "Learn to choose the right status for a failure (400, 404, 409, 422, 500), raise it on purpose, give the whole API one error shape with exception handlers…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/errors",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "crud-in-memory",
+      "partNumber": 1,
+      "partTitle": "First API",
+      "title": "CRUD in memory",
+      "eyebrow": "APIs with FastAPI · Chapter 6 of 26",
+      "lead": "By the end of this chapter you can build the four operations every API has (create, read, update, delete) over data kept in memory, choose between PUT and PATCH, answer 204 for a delete, say which methods are safe and which are idempotent, and refuse a change the thing's state does not allow. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build the four operations every API has (create, read, update, delete) over data kept in memory, choose between PUT and PATCH, answer 204 for a delete, say which methods are safe and which are idempotent, and refuse a change the thing's state does not allow. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: First API",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Devika</strong> wants the spreadsheet gone: every parcel should live in the API, and merchants should manage their own. That means more than booking and reading. A merchant weighs a parcel again and fixes the weight. A customer cancels, and the parcel must be cancelled, unless a rider already has it. A test parcel is deleted. And merchants' apps live on shop Wi-Fi: a request times out, the app <strong>sends it again</strong>, and the API must give an answer that makes sense the second time too. This chapter keeps the data in a dictionary, so you can see every rule clearly; chapter 9 moves it to Postgres.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "crud.py: create, read, replace",
+          "interview": false,
+          "body": [
+            "Keep the parcels of parcels.json in memory, in a dictionary by AWB, and make an app with four routes: GET /parcels (every parcel, in the file's order), POST /parcels (creates one, answers 201), GET /parcels/{awb} (one parcel, 404 if it is not there) and PUT /parcels/{awb} (replaces what a merchant may change and answers the parcel, 404 if it is not there). Every parcel is answered with exactly awb, merchant_id, to_pincode, weight_grams, cod_amount and status.",
+            "POST takes merchant_id (M and two digits), to_pincode (6 digits), weight_grams (1 to 30000) and cod_amount (0 to 50000, 0 when not sent); the new parcel gets the next AWB after the file's highest and status booked. PUT takes to_pincode, weight_grams and cod_amount, all three required, and keeps awb, merchant_id and status."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "patch.py: change only what was sent",
+          "interview": false,
+          "body": [
+            "Make an app over parcels.json (in memory, by AWB) with two routes: GET /parcels/{awb} answers the parcel, and PATCH /parcels/{awb} changes only the fields the body sends and answers the parcel (404 for either when the AWB is not there).",
+            "PATCH may send any of to_pincode (6 digits), weight_grams (1 to 30000) and cod_amount (0 to 50000), in any mix, or none at all; a value that breaks its rule answers 422. Sending cod_amount 0 sets it to 0."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cancel.py: cancel, but only before pickup",
+          "interview": false,
+          "body": [
+            "Make an app over parcels.json (in memory, by AWB) with two routes: GET /parcels/{awb} answers the parcel, and POST /parcels/{awb}/cancel cancels it. A booked parcel becomes cancelled and the route answers the parcel. A parcel already cancelled is answered as it is, with 200, so a retry is safe.",
+            "Any other status answers 409 with a detail that says the status, and changes nothing. An AWB that is not there answers 404."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: delete.py, delete twice",
+          "interview": true,
+          "body": [
+            "Make an app over parcels.json (in memory, by AWB) with two routes: GET /parcels/{awb} answers the parcel (404 if it is not there), and DELETE /parcels/{awb} removes it and answers 204 with no body (404 if it is not there). After a delete, GET answers 404, and a second DELETE of the same AWB answers 404 too. Other parcels stay as they are.",
+            "The interviewer will ask: is DELETE idempotent, and what should the second call answer?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "One resource, five methods: POST, GET, PUT, PATCH and DELETE on /riders.",
+        "PUT replaces, PATCH changes part, and exclude_unset.",
+        "204 No Content for a delete, and what a second delete answers.",
+        "Safe and idempotent methods, and why retries need them.",
+        "State rules: a change the current state does not allow is a 409."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/errors",
+          "text": "5. Errors"
+        },
+        {
+          "href": "/learn/fastapi-python/dependencies",
+          "text": "7. Dependencies"
+        }
+      ],
+      "metaDescription": "Learn to build the four operations every API has (create, read, update, delete) over data kept in memory, choose between PUT and PATCH, answer 204 for a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/crud-in-memory",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "dependencies",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Dependencies",
+      "eyebrow": "APIs with FastAPI · Chapter 7 of 26",
+      "lead": "By the end of this chapter you can write a dependency and give it to routes with Depends, read a header in one, stop a request from inside one, chain dependencies and know how often each runs, write a yield dependency with cleanup that always happens, and swap a dependency for another in a test. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a dependency and give it to routes with Depends, read a header in one, stop a request from inside one, chain dependencies and know how often each runs, write a yield dependency with cleanup that always happens, and swap a dependency for another in a test. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo's API has grown to a dozen routes, and <strong>Aman</strong> is reading them before the festive rush. The same lines keep turning up. Every list route reads <code>limit</code> and <code>offset</code> and checks them. Every merchant route reads the API key, looks it up, and answers 401 when it is wrong. <strong>Imran</strong> has found two routes where the copies have drifted: one allows 100 rows a page, the other 50, and one forgot to check the key at all.</p>\n<p>Copying the same parameters and checks into every route is how that happens. What you need is a way to write \"page this list\" or \"who is calling\" <strong>once</strong>, and have FastAPI run it before each route that asks for it. That is a <strong>dependency</strong>, and FastAPI is built around them: the database session in chapter 9, the logged-in user in chapter 13 and the permissions in chapter 14 are all dependencies.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "paging.py: one paging rule for every list",
+          "interview": false,
+          "body": [
+            "Sunita's dashboard and the merchants' software both page through long lists. Make an app with two routes, GET /parcels (the parcels in /workspace/data/parcels.json) and GET /pincodes (the pincodes in pincodes.json), that page the same way: query parameters limit (1 to 50, default 10) and offset (0 or more, default 0).",
+            "Each answers an object with exactly four keys: limit and offset as used, total (how many there are in the whole file), and items (the rows after skipping offset, at most limit of them, in the file's order). A limit of 0 or 51, an offset of -1, or a limit that is not a number answers 422.",
+            "Write the paging rule once, as a dependency both routes use: the check looks for one function given to both."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "merchant_key.py: who is calling?",
+          "interview": false,
+          "body": [
+            "Merchants' software identifies itself with an X-Api-Key header holding the key in /workspace/data/merchants.json. Write a dependency called current_merchant that reads that header and returns the merchant's dictionary from merchants.json, or answers 401 when the header is missing or no merchant has that key.",
+            "Two routes use it: GET /me answers the merchant's id, name and plan (never its api_key), and GET /my/parcels answers an object with merchant_id, count and parcels: every parcel of that merchant from parcels.json, in the file's order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "timing.py: time every request",
+          "interview": false,
+          "body": [
+            "Aman wants to know which requests are slow. Write a dependency that yields, given to the whole app so it runs for every route: it notes the time before the yield and, after it, appends an entry with exactly two keys to a list: path (the path that was asked, like /parcels/DKG10007) and ms (how long the request took, in milliseconds, a number).",
+            "Routes: GET /parcels/{awb} answers that parcel from parcels.json, or 404 for an AWB it does not have; GET /slow sleeps 0.2 seconds and answers {\"slept\": 0.2}; GET /timings answers the list, oldest first. The check asks a parcel, a missing parcel and /slow, then reads /timings: all three must be there, the 404 too. It ignores entries for /timings itself."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_override.py, a merchant without a key",
+          "interview": true,
+          "body": [
+            "Imran wants a test for GET /my/parcels that does not need a real merchant's key in the test file. In test_override.py, write a pytest test called test_sees_only_own_parcels. It imports app and current_merchant from merchant_key.py (task 2), makes current_merchant answer Hawa Mahal Books (the M04 dictionary from merchants.json) through app.dependency_overrides, calls GET /my/parcels with a TestClient and no X-Api-Key header, and asserts the answer is 200 and holds 8 parcels that all belong to M04. Remove the override when the test is done.",
+            "The check runs your test against an app of its own where no key works at all, then against two broken apps (one answers every merchant's parcels, one another merchant's): your test must pass on the first and fail on both broken ones. Run it yourself with pytest test_override.py. The interviewer will ask: what does an override replace, and why is that better than a test key?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Depends: a function FastAPI calls for you, with parameters filled from the request.",
+        "Stopping a request from a dependency, and reading a header.",
+        "Dependencies of dependencies, and why each runs once per request.",
+        "yield dependencies: work before the route and cleanup after it.",
+        "Overriding a dependency in a test."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/crud-in-memory",
+          "text": "6. CRUD in memory"
+        },
+        {
+          "href": "/learn/fastapi-python/routers-and-structure",
+          "text": "8. Routers and structure"
+        }
+      ],
+      "metaDescription": "Learn to write a dependency and give it to routes with Depends, read a header in one, stop a request from inside one, chain dependencies and know how often…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/dependencies",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "routers-and-structure",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Routers and structure",
+      "eyebrow": "APIs with FastAPI · Chapter 8 of 26",
+      "lead": "By the end of this chapter you can split an API into routers with their own prefixes and tags, lay a project out in files and packages, read settings from the environment with types, load data once when the app starts with a lifespan, and say why settings are read once and handed out as a dependency. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can split an API into routers with their own prefixes and tags, lay a project out in files and packages, read settings from the environment with types, load data once when the app starts with a lifespan, and say why settings are read once and handed out as a dependency. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo's API is one file of 600 lines now. <strong>Aman</strong>, <strong>Imran</strong> and a new engineer all edit it, and every pull request touches the same file. The rate card's path, the page size and the cash-on-delivery switch are written into the code, so the copy on Aman's laptop and the copy in production cannot differ without someone editing code before a deploy. And the data is read at the top of the file, so every test, every tool that imports the file, pays for reading it.</p>\n<p>None of this is a FastAPI feature you have missed; it is how the API is <strong>arranged</strong>. Real APIs keep routes in several files, take their settings from the environment they run in, and do their startup work in one known place, with a matching place for shutdown.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "main.py: two routers, one app",
+          "interview": false,
+          "body": [
+            "DakiyaGo's API is outgrowing one file. Split it into three files in this folder. parcels_routes.py has an APIRouter in a variable called router with GET /parcels (every parcel in /workspace/data/parcels.json, in the file's order) and GET /parcels/{awb} (that parcel, or 404). pincodes_routes.py has a router with GET /pincodes/{pincode} (that pincode's entry from pincodes.json, or 404).",
+            "main.py makes the app, includes both routers, and keeps one route of its own: GET /health answering {\"status\": \"ok\"}. In /openapi.json the parcels routes have the one tag parcels, and the pincode route the one tag pincodes. The routes are written in their router's file; main.py only includes them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "settings.py: settings from the environment",
+          "interview": false,
+          "body": [
+            "The same code will run on Aman's laptop, in staging and in production, with different settings. In settings.py, write a class Settings from pydantic-settings' BaseSettings that reads environment variables starting with DAKIYAGO_: app_name (text, default DakiyaGo API), max_page_size (a whole number, default 50) and cod_enabled (true or false, default true).",
+            "Make the settings once, at the top of the file. The app's title is app_name, and GET /config answers an object with exactly those three keys and their values, typed (with DAKIYAGO_MAX_PAGE_SIZE=20 it answers the number 20; with DAKIYAGO_COD_ENABLED=false, false). A wrong value, like DAKIYAGO_MAX_PAGE_SIZE=fifty, stops the app when the file is imported."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "lifespan.py: load the data when the app starts",
+          "interview": false,
+          "body": [
+            "Make an app with a lifespan: when the app starts, it reads /workspace/data/rate_card.json and pincodes.json once and keeps them (on app.state, or anywhere the routes can see). Importing the file reads nothing.",
+            "GET /delivery/{pincode} answers an object with exactly pincode, city and zone (from pincodes.json) and days (that zone's days from the rate card, as the card has it), or 404 for a pincode the file does not have. The check imports your file with data reads switched off, starts the app, and switches them off again for the requests."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cached_settings.py, read the settings once",
+          "interview": true,
+          "body": [
+            "Write a Settings class (pydantic-settings, prefix DAKIYAGO_) with one field, max_page_size (a whole number, default 50), and a function get_settings that returns the settings, made once and then kept. GET /parcels?limit= (default 10) takes its settings from get_settings as a dependency: a limit above max_page_size answers 422; otherwise it answers {\"max_page_size\": ..., \"items\": [...]}, the first limit parcels from parcels.json.",
+            "The check sets DAKIYAGO_MAX_PAGE_SIZE, then changes it while the app runs (the app must keep its first value), then overrides get_settings with Settings(max_page_size=5), as a test would. The interviewer will ask: why not read the environment inside every route?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "APIRouter: routes in their own file, with a prefix and tags.",
+        "A project laid out in files, and how the lab's folder holds one.",
+        "Settings from the environment with pydantic-settings: typed, checked at startup.",
+        "Lifespan: work at startup, cleanup at shutdown.",
+        "Settings once, as a dependency a test can replace."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/dependencies",
+          "text": "7. Dependencies"
+        },
+        {
+          "href": "/learn/fastapi-python/databases",
+          "text": "9. Databases"
+        }
+      ],
+      "metaDescription": "Learn to split an API into routers with their own prefixes and tags, lay a project out in files and packages, read settings from the environment with types…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/routers-and-structure",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "databases",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Databases",
+      "eyebrow": "APIs with FastAPI · Chapter 9 of 26",
+      "lead": "By the end of this chapter you can describe a table as a SQLAlchemy model, create it in Postgres, save and read rows through a session, give every request its own session with a yield dependency, say what a commit does and what happens without one, and explain what the engine's connection pool is for. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can describe a table as a SQLAlchemy model, create it in Postgres, save and read rows through a session, give every request its own session with a yield dependency, say what a commit does and what happens without one, and explain what the engine's connection pool is for. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Until now DakiyaGo's parcels have lived in a Python dictionary. <strong>Sunita</strong> found out what that means on Monday: Aman restarted the API to change a setting, and every parcel booked since the morning was gone. It gets worse in production, where the API runs as four processes, each with its own dictionary, so a parcel booked through one is unknown to the other three. And Sunita's own scripts, which mark parcels picked up from the hubs, cannot see the dictionary at all.</p>\n<p>Parcels need to live <strong>outside the API</strong>, in one place every process and every script shares, that survives restarts and never half-saves a row. That is a database. DakiyaGo uses <strong>Postgres</strong>, and talks to it from Python with <strong>SQLAlchemy</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "db.py: the parcels table",
+          "interview": false,
+          "body": [
+            "Parcels must survive a restart. In db.py, make a SQLAlchemy engine from the environment variable DATABASE_URL, a session maker bound to it, a declarative Base, and a model Parcel for the table parcels with seven columns, all required (NOT NULL): awb (a string of up to 12, the primary key), merchant_id (a string of up to 3), to_pincode (a string of 6), weight_grams and cod_amount (whole numbers), status (a string of up to 20) and booked_at (a date and time with its time zone).",
+            "status and booked_at have defaults the database itself fills in, booked and the time of the insert, so a row any program inserts without them gets them. And a function get_session that yields a new session and closes it afterwards, even when the route fails. The check creates the table from your Base, inspects it in Postgres, inserts a row without status and booked_at, and runs get_session the way FastAPI does."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "book.py: save a booking",
+          "interview": false,
+          "body": [
+            "Make an app that creates the tables when it starts (from db.py's Base) and saves bookings. POST /parcels takes a JSON body with awb (DKG and five digits), merchant_id, to_pincode (six digits), weight_grams (more than 0) and cod_amount (0 or more, 0 when left out), anything else answering 422. It saves the parcel through a session from get_session, commits, and answers 201 with the saved parcel: its seven columns, with status and booked_at as the database filled them.",
+            "The check starts your app on a database of its own, books parcels, and looks for them in Postgres from another connection."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "track.py: read a parcel",
+          "interview": false,
+          "body": [
+            "Make an app that creates the tables when it starts and answers GET /parcels/{awb} with that parcel from the database: an object with its seven columns (booked_at with its time zone). An AWB the database does not have answers 404.",
+            "The check fills the table with the 40 parcels from /workspace/data/parcels.json from its own connection, reads some through your API, changes one in the database, and reads it again."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: status.py, a session per request",
+          "interview": true,
+          "body": [
+            "Sunita's scripts change statuses straight in the database, and her dashboard changes them through the API. Make an app (tables created at startup) with GET /parcels/{awb}/status answering {\"awb\": ..., \"status\": ...}, and PUT /parcels/{awb}/status taking {\"status\": ...} (one of booked, picked_up, in_transit, out_for_delivery, delivered, returned; anything else 422), saving it and answering the same shape. Both answer 404 for an AWB the database does not have.",
+            "The check reads a status, changes it from its own connection and reads it again, changes one through PUT and looks in Postgres, and asks Postgres whether any of your app's connections is left inside a transaction between requests. The interviewer will ask: why one session per request, and not one for the whole app?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The engine and a model: how SQLAlchemy reaches Postgres, and a table written as a Python class.",
+        "Defaults the database fills in, and why they belong there.",
+        "The session: plan changes, then commit them.",
+        "A session per request, as a yield dependency.",
+        "The connection pool, and what one shared session does to it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/routers-and-structure",
+          "text": "8. Routers and structure"
+        },
+        {
+          "href": "/learn/fastapi-python/queries-and-relationships",
+          "text": "10. Queries and relationships"
+        }
+      ],
+      "metaDescription": "Learn to describe a table as a SQLAlchemy model, create it in Postgres, save and read rows through a session, give every request its own session with a yield…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/databases",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "queries-and-relationships",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Queries and relationships",
+      "eyebrow": "APIs with FastAPI · Chapter 10 of 26",
+      "lead": "By the end of this chapter you can connect two tables with a foreign key and a relationship, build a query with filters, ordering, a count and paging, spot the N+1 problem and fix it with selectinload, and explain why offset paging skips or repeats rows and how a cursor does not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can connect two tables with a foreign key and a relationship, build a query with filters, ordering, a count and paging, spot the N+1 problem and fix it with selectinload, and explain why offset paging skips or repeats rows and how a cursor does not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo's parcels are in Postgres now, and the merchants use them. <strong>Imran</strong> has three complaints from their developers in one week. Gulabi Block Prints wants only its own parcels that are out for delivery, not all of them. Imran's dashboard of merchants and their parcels has become slow, and Aman's database log shows why: one query for the merchants and then one more for every merchant. And Thar Silver Works pulls every parcel page by page each night into its own system, and some nights the same parcel arrives twice.</p>\n<p>Reading one row by its key (chapter 9) is not enough. An API asks the database <strong>questions</strong>: which rows, in what order, how many, which page, and with what connected to them. Asking them well decides whether the API answers in 5 milliseconds or 5 seconds, and whether it answers correctly.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "models.py: merchants and their parcels",
+          "interview": false,
+          "body": [
+            "In models.py, as in chapter 9's db.py: an engine from DATABASE_URL, SessionLocal, Base and get_session. Two models: Merchant (table merchants: id, a string of up to 3 and the primary key; name, city and plan, strings) and Parcel (table parcels: the seven columns of chapter 9, with merchant_id now a foreign key to merchants.id). Merchant.parcels is the list of a merchant's parcels and Parcel.merchant is a parcel's merchant, two sides of one relationship.",
+            "And a function seed(session) that adds the 5 merchants from /workspace/data/merchants.json (without their keys) and the 40 parcels from parcels.json (booked_at as the file has it) and commits. The check creates the tables, tries a parcel for a merchant who does not exist, runs seed, and follows both relationships."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "listing.py: filter, order, count, page",
+          "interview": false,
+          "body": [
+            "Make an app (tables created at startup, from models.py) with GET /parcels and optional query parameters status and merchant_id (each an exact match; both together means both), limit (1 to 50, default 10) and offset (0 or more, default 0). It answers {\"total\": ..., \"items\": [...]}: total is how many parcels match the filters, and items is one page of them, newest booking first (two parcels booked at the same moment: the higher AWB first), each with its seven columns.",
+            "Do the work in SQL: the check watches the SQL your app sends, and looks for a WHERE when there are filters, a count, and a LIMIT. It fills the database from its own connection."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "merchant_parcels.py: no N+1",
+          "interview": false,
+          "body": [
+            "Imran's merchant dashboard shows every merchant with its parcels. Make an app (tables created at startup) with GET /merchants answering a list of all merchants by id, each an object with exactly id, name, city, plan and parcels: its parcels by AWB, each with exactly awb, to_pincode and status.",
+            "The check counts the SQL queries one request sends: at most two, however many merchants there are."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cursor.py, paging that survives new parcels",
+          "interview": true,
+          "body": [
+            "Merchants' software pulls every parcel page by page while new bookings keep arriving. Make an app (tables created at startup) with GET /parcels?limit= (1 to 50, default 10) and after= (optional), newest booking first (ties: higher AWB first), answering {\"items\": [...], \"next\": ...}: one page of parcels with their seven columns, and next, a cursor (text) for the page after, or null on the last page. Following next from the first page must give every parcel exactly once, in order, even when new parcels are booked between pages and when several share a booking time. An after this API never gave out answers 400.",
+            "The interviewer will ask: why does offset paging skip or repeat rows, and what does a cursor remember instead?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Foreign keys and relationships: rows that point at other rows.",
+        "Queries: select with where, order_by, limit, offset, and a count, built step by step.",
+        "The N+1 problem, and loading what you need in one more query.",
+        "Offset paging and keyset paging: why the first breaks when rows arrive and the second does not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/databases",
+          "text": "9. Databases"
+        },
+        {
+          "href": "/learn/fastapi-python/transactions-and-concurrency",
+          "text": "11. Transactions and concurrency"
+        }
+      ],
+      "metaDescription": "Learn to connect two tables with a foreign key and a relationship, build a query with filters, ordering, a count and paging, spot the N+1 problem and fix it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/queries-and-relationships",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "transactions-and-concurrency",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Transactions and concurrency",
+      "eyebrow": "APIs with FastAPI · Chapter 11 of 26",
+      "lead": "By the end of this chapter you can make several changes save together or not at all, turn a unique constraint into a 409, find the gap between a check and an act that two requests can both pass, close it with a row lock or a conditional update, and make a retried request safe with an idempotency key. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make several changes save together or not at all, turn a unique constraint into a 409, find the gap between a check and an act that two requests can both pass, close it with a row lock or a conditional update, and make a retried request safe with an idempotency key. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>The festive rush has started, and <strong>Sunita</strong> has a list. On Tuesday two riders arrived at Neelkanth Blue Pottery for the same pickup: two dispatchers had assigned the parcel within the same second, and both were told \"done\". On Wednesday a parcel showed as picked up with no pickup in its history, because the API crashed between saving the one and the other. And <strong>Imran</strong> has a merchant whose app retries any request that takes more than a second; on a slow evening it booked two pickups for one batch of parcels, and two riders went.</p>\n<p>Everything you have written so far is correct <strong>for one request at a time</strong>. In production, requests arrive together, on several servers, and sometimes twice. Nothing in Python stops two requests from reading the same row at the same moment. The database can, if you ask it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pickup_scan.py: all or nothing",
+          "interview": false,
+          "body": [
+            "db.py is written for you: read it first. When a rider scans a parcel at pickup, two things change together: the parcel and its history. Make an app (tables created at startup) with POST /parcels/{awb}/pickup taking {\"rider_id\": ..., \"hub\": ...}. For a booked parcel it sets the status to picked_up and the rider_id, adds an event (that awb, status picked_up, that hub), and answers 200 with {\"awb\": ..., \"status\": \"picked_up\", \"rider_id\": ...}. A parcel that is not booked answers 409; one the database does not have, 404.",
+            "The check then makes the database refuse one parcel's event: that request must fail (any 4xx or 5xx), and the parcel must be left exactly as it was. The next request must work."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "book.py: 409 for a taken AWB",
+          "interview": false,
+          "body": [
+            "Make an app (tables created at startup) with POST /parcels taking chapter 9's booking (awb DKG and five digits, merchant_id, to_pincode six digits, weight_grams more than 0, cod_amount 0 or more, default 0), saving it and answering 201 with the booking and status booked. An AWB that is already in the database answers 409 with a detail, and the next booking still works.",
+            "The check also runs your file on two uvicorn servers at once, as production runs several, and sends the same new AWB to both at the same moment: one must answer 201 and the other 409, never a 500."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "assign.py: one parcel, one rider",
+          "interview": false,
+          "body": [
+            "Sunita's dispatchers assign riders to pickups, and twice this week two riders went for the same parcel. Make an app (tables created at startup) with POST /parcels/{awb}/assign taking {\"rider_id\": ...}: if the parcel has no rider yet, save this one and answer 200 with {\"awb\": ..., \"rider_id\": ...}; if it already has one, answer 409 and change nothing; an AWB the database does not have answers 404.",
+            "The check runs your file on two servers and sends two assignments of one parcel, to two different riders, at the same moment, with the database made to let both read before either writes: exactly one must win."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pickups.py, a retried request",
+          "interview": true,
+          "body": [
+            "A merchant's app asks for a pickup, its request times out, and it sends the same request again. Make an app (tables created at startup) with POST /pickups taking {\"merchant_id\": ..., \"slot\": \"morning\" or \"evening\", \"parcel_count\": 1 to 50} and an optional Idempotency-Key header, saving a Pickup and answering 201 with {\"id\": ..., \"merchant_id\": ..., \"slot\": ..., \"parcel_count\": ...}. Without a key, each request makes a pickup. With a key, the first request makes one, and any later request with the same key and the same body makes nothing and gets exactly the first answer again; the same key with a different body answers 422.",
+            "The check also sends a request and its retry to two servers at the same moment: one pickup, and both answers 201 with the same id. The interviewer will ask: a merchant's app retries after a timeout; how many pickups exist now, and how does the key change that?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Transactions: all of a change saved, or none of it.",
+        "Unique constraints turned into a 409.",
+        "The race: a check and an act with a gap, and two ways to close it.",
+        "Idempotency keys: a retried request that changes nothing twice."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/queries-and-relationships",
+          "text": "10. Queries and relationships"
+        },
+        {
+          "href": "/learn/fastapi-python/migrations",
+          "text": "12. Migrations with Alembic"
+        }
+      ],
+      "metaDescription": "Learn to make several changes save together or not at all, turn a unique constraint into a 409, find the gap between a check and an act that two requests can…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/transactions-and-concurrency",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "migrations",
+      "partNumber": 2,
+      "partTitle": "Structure and data",
+      "title": "Migrations with Alembic",
+      "eyebrow": "APIs with FastAPI · Chapter 12 of 26",
+      "lead": "By the end of this chapter you can change a database that is already full of data without losing any of it: write Alembic migrations that create tables, add columns, and change data, run them forward and back, keep them in order with a team, and rename a column while the old app is still serving requests. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can change a database that is already full of data without losing any of it: write Alembic migrations that create tables, add columns, and change data, run them forward and back, keep them in order with a team, and rename a column while the old app is still serving requests. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Structure and data",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo's parcels table has been live for a month. <strong>Sunita</strong> wants two new facts on every parcel: when it was delivered, and how many times a rider tried. That is two new fields on the model. Up to now the app made its tables with <code>create_all</code> when it started, so the obvious move is to add the fields and restart.</p>\n<p>That does not work, and it is not a small gap. The production database has every parcel DakiyaGo has ever booked in it. Nobody may drop it and start again, and every change to its shape has to happen <strong>in order</strong>, the same way on your laptop, on a teammate's, in the tests and in production. <strong>Aman</strong> keeps those changes as files in the repository: migrations, run by <strong>Alembic</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "create_parcels.py: the first migration",
+          "interview": false,
+          "body": [
+            "From today DakiyaGo's schema changes only through migrations. Write migration 0001 (revision \"0001\", down_revision None) whose upgrade() creates two tables. parcels: awb string(12) as the primary key, merchant_id string(3), from_pincode string(6), to_pincode string(6), weight_grams integer, cod_amount integer with the server default 0, status string(20) with the server default booked, booked_at a timestamp with time zone; every column required. events: id an integer primary key, awb string(12) required and a foreign key to parcels.awb, status string(20) required, at a timestamp with time zone required, hub string(8) that may be NULL.",
+            "downgrade() drops both tables. The check runs alembic upgrade head on an empty database, loads DakiyaGo's parcels and events into your tables, saves a parcel without status or cod_amount, then runs alembic downgrade base and expects no tables left."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "add_delivery_columns.py: new columns on a full table",
+          "interview": false,
+          "body": [
+            "Sunita wants every parcel's delivery time and how many times a rider tried. Write migration 0002 (revision \"0002\", down_revision \"0001\") whose upgrade() adds two columns to parcels: delivered_at, a timestamp with time zone that may be NULL, and delivery_attempts, a required integer that is 0 for every parcel already in the table and for every new one saved without it.",
+            "downgrade() drops both columns and keeps every parcel. The check applies its own 0001, saves 41 parcels, runs your upgrade, saves one more parcel without the new columns, then downgrades to 0001."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "backfill_delivered_at.py: a data migration",
+          "interview": false,
+          "body": [
+            "delivered_at is empty for every parcel delivered before migration 0002. The times are already in the database: each delivered parcel has an event in events whose status is delivered. Write migration 0003 (revision \"0003\", down_revision \"0002\") whose upgrade() sets each delivered parcel's delivered_at to the at of its delivered event; parcels that are not delivered keep NULL.",
+            "downgrade() empties delivered_at again (it does not drop the column, which belongs to 0002). Write the change in SQL inside the migration: the check loads a parcel that is not in the data files, so times copied from the JSON files are wrong."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: rename_pincode.py, a rename that breaks nothing",
+          "interview": true,
+          "body": [
+            "Imran wants to_pincode called delivery_pincode, but the app in production keeps running, reading and writing to_pincode, until the new code is deployed. Write migration 0004 (revision \"0004\", down_revision \"0003\"), the first step of the rename: upgrade() adds delivery_pincode (string(6)) to parcels and copies every parcel's to_pincode into it, leaving to_pincode in place; downgrade() drops delivery_pincode.",
+            "After your upgrade the check runs the old app's queries: one reads to_pincode, one books a parcel without knowing delivery_pincode exists. Both must work. The interviewer will ask how you rename a column without breaking the running app, and when to_pincode goes."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why create_all is not enough once a table holds data.",
+        "Alembic: a folder of migrations, each with upgrade() and downgrade().",
+        "Adding a column to a table full of rows, and the default it needs.",
+        "Data migrations: changing values, in SQL, inside a migration.",
+        "Teams and running apps: two heads and a merge, and a rename the old code survives."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/transactions-and-concurrency",
+          "text": "11. Transactions and concurrency"
+        },
+        {
+          "href": "/learn/fastapi-python/passwords-and-tokens",
+          "text": "13. Passwords and tokens"
+        }
+      ],
+      "metaDescription": "Learn to change a database that is already full of data without losing any of it: write Alembic migrations that create tables, add columns, and change data…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/migrations",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "passwords-and-tokens",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Passwords and tokens",
+      "eyebrow": "APIs with FastAPI · Chapter 13 of 26",
+      "lead": "By the end of this chapter you can store a password so that nobody, not even DakiyaGo, can read it back; let a person log in once with the OAuth2 password flow; hand them a signed JWT that proves who they are on every later request; and say exactly what that token protects and what it does not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store a password so that nobody, not even DakiyaGo, can read it back; let a person log in once with the OAuth2 password flow; hand them a signed JWT that proves who they are on every later request; and say exactly what that token protects and what it does not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Merchants' software already calls DakiyaGo with an API key. Now <strong>Imran</strong> is building a dashboard for the merchants' <strong>people</strong>: Neha at Neelkanth Blue Pottery wants to log in, see her parcels and download labels. People do not paste API keys; they type an email and a password.</p>\n<p>That brings two problems you have not met yet. A table of passwords is the most dangerous thing a company can leak, so DakiyaGo must keep something it can <strong>check</strong> a password against but can never <strong>read</strong>. And Neha must not send her password on every click: she logs in once, gets a <strong>token</strong>, and shows the token instead, until it expires.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "signup.py: sign up without keeping the password",
+          "interview": false,
+          "body": [
+            "Merchants' staff need dashboard accounts, and DakiyaGo must never be able to read their passwords. Make an app with USERS = {} at the top of the file (email to account) and POST /signup taking the JSON body {\"email\", \"name\", \"password\"}, the password at least 10 characters (422 otherwise). Save USERS[email] = {\"name\": ..., \"password_hash\": ...} with the hash from pwdlib's recommended hasher (Argon2), and answer 201 with only the email and the name. An email that already has an account answers 409 and changes nothing.",
+            "The check signs people up, reads USERS, verifies the saved hash against the password, and looks for the password and the hash in everything you saved and answered."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "login.py: log in and get a token",
+          "interview": false,
+          "body": [
+            "Make an app with POST /token for the OAuth2 password flow: a form (not JSON) with username (the email) and password. The right password answers 200 with {\"access_token\": &lt;JWT&gt;, \"token_type\": \"bearer\"}; the JWT is signed with SECRET and HS256, its sub is the email, and its exp is 30 minutes from now. A wrong password and an unknown email both answer 401, word for word the same, with the header WWW-Authenticate: Bearer.",
+            "USERS in the starter holds two test accounts: neha@neelkanth.in (password blue-pottery-2026) and farhan@gulabi.in (password block-print-2026). The check logs in as both, decodes your tokens with SECRET, and tries a wrong password and an email with no account."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "me.py: who is asking?",
+          "interview": false,
+          "body": [
+            "Make an app with GET /me: take the token with OAuth2PasswordBearer (tokenUrl \"token\"), decode it with SECRET and HS256, and answer {\"email\": &lt;the token's sub&gt;, \"name\": ..., \"merchant_id\": ...} from USERS in the starter.",
+            "Answer 401 with WWW-Authenticate: Bearer for no token, an expired token, a token signed with another secret, a token that is not a JWT, an unsigned token (alg none), and a token for an email that is not in USERS. None of them may be a 500. The check makes the tokens itself with PyJWT."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: claims.py, what a token protects",
+          "interview": true,
+          "body": [
+            "Imran found a merchant's developer reading our tokens on a JWT website, without the secret. Make an app with POST /token as in task 2 (same form, same 401), but the token's claims are sub (the email), merchant_id, plan and exp (30 minutes), and nothing else: never the API key or the password hash. Add GET /plan, which takes the token as in task 3 and answers {\"merchant_id\": ..., \"plan\": ...} from the token's claims alone, with 401 for a bad token.",
+            "The check reads your token without the secret, then edits its plan to enterprise (keeping the old signature) and sends it to GET /plan. The interviewer will ask what a JWT protects, and what it does not."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Hashing passwords with Argon2 (pwdlib), and why a fast hash is wrong.",
+        "The OAuth2 password flow: a form to POST /token, a token back.",
+        "JWTs: what is inside, how the signature works, and expiry.",
+        "OAuth2PasswordBearer: reading Authorization: Bearer ... in a route.",
+        "What a token protects (who it is) and what it does not (secrecy)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/migrations",
+          "text": "12. Migrations with Alembic"
+        },
+        {
+          "href": "/learn/fastapi-python/permissions",
+          "text": "14. Permissions"
+        }
+      ],
+      "metaDescription": "Learn to store a password so that nobody, not even DakiyaGo, can read it back; let a person log in once with the OAuth2 password flow; hand them a signed JWT…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/passwords-and-tokens",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "permissions",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Permissions",
+      "eyebrow": "APIs with FastAPI · Chapter 14 of 26",
+      "lead": "By the end of this chapter you can tell \"who are you?\" from \"may you do this?\" in every route: answer 401 and 403 for the right reasons, write a role check once and reuse it, make sure a merchant only ever touches its own parcels, let staff see everything, and accept API keys from machines and tokens from people on the same route. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell \"who are you?\" from \"may you do this?\" in every route: answer 401 and 403 for the right reasons, write a role check once and reuse it, make sure a merchant only ever touches its own parcels, let staff see everything, and accept API keys from machines and tokens from people on the same route. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Since chapter 13 every person who uses DakiyaGo has a token, and every token has a <strong>role</strong> in it: <code>merchant</code>, <code>rider</code> or <code>staff</code>. <strong>Sunita</strong> read the code and found the problem at once: any valid token works on every route. Pooja, a rider, can read the daily report. Neelkanth Blue Pottery can read Gulabi Block Prints' parcels, with their customers' addresses and cash amounts, just by changing the AWB in the URL.</p>\n<p>A token answers <strong>who</strong> is asking. It says nothing about <strong>what</strong> they may do. That second question has to be asked in every route, the same way every time, and the answer must not leak what the caller is not allowed to know.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "roles.py: who may do what",
+          "interview": false,
+          "body": [
+            "Every token now carries a role: merchant, rider or staff. Make an app with three routes: GET /hubs for any signed-in role (the hubs from /workspace/data/hubs.json), GET /hubs/{code}/riders for riders and staff (that hub's riders from riders.json, in the file's order), and GET /riders for staff only (every rider).",
+            "No token or a bad token answers 401 (current_user in the starter does that). A signed-in user whose role is not allowed, including a role nobody expected, answers 403. Write the role check once, as a dependency each route asks for with the roles it allows."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "keys.py: keys for machines, tokens for people",
+          "interview": false,
+          "body": [
+            "Shop software sends its merchant's API key in the header X-Api-Key (merchants.json has every merchant's test key); people send Authorization: Bearer &lt;token&gt;, where the token's role is merchant and its sub is the merchant id. Make an app with GET /parcels that answers the asking merchant's parcels from /workspace/data/parcels.json, smallest AWB first, for either.",
+            "No key and no token answers 401, a key nobody has answers 401, a bad token answers 401, and a good token whose role is not merchant answers 403. Write one dependency that answers the merchant id from whichever came; decode tokens with SECRET (in the starter) and HS256."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ownership.py: your parcels, and only yours",
+          "interview": false,
+          "body": [
+            "Make an app over /workspace/data/parcels.json with GET /parcels/{awb} and GET /parcels. A merchant gets its own parcel; someone else's parcel answers 404, character for character the same as a parcel that does not exist. Staff get any parcel. GET /parcels answers a merchant's own parcels, or for staff all of them (or one merchant's with ?merchant_id=M05); a merchant asking for another merchant_id answers 403. Lists are smallest AWB first.",
+            "Riders answer 403 on both routes, and no token answers 401. The check signs in as M01, M02, a rider and staff."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cancel.py, cancel but not someone else's",
+          "interview": true,
+          "body": [
+            "A developer at Marwar Spices (M03) is trying AWBs one after another on the cancel route. Make an app over /workspace/data/parcels.json, kept in memory, with POST /parcels/{awb}/cancel. A merchant's own booked parcel becomes cancelled and the answer is {\"awb\": ..., \"status\": \"cancelled\"}; its own parcel that is not booked answers 409. Someone else's parcel, whatever its status, answers 404, identical to a parcel that does not exist, and does not change. Staff may cancel any booked parcel; riders answer 403 and no token 401.",
+            "The check has M03 try M05's booked DKG10020, then M05 cancel it, and M01 try M02's picked-up DKG10027. The interviewer will ask why someone else's parcel answers 404 and not 403."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Authentication versus authorisation, and 401 versus 403.",
+        "A role check as a dependency, written once and given the roles.",
+        "Ownership: a merchant sees only its own rows, and why someone else's row answers 404.",
+        "Staff overrides: the same route, more rows for a wider role.",
+        "API keys for machines, tokens for people, on one route."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/passwords-and-tokens",
+          "text": "13. Passwords and tokens"
+        },
+        {
+          "href": "/learn/fastapi-python/async-and-external-calls",
+          "text": "15. Async and external calls"
+        }
+      ],
+      "metaDescription": "Learn to tell \"who are you?\" from \"may you do this?\" in every route: answer 401 and 403 for the right reasons, write a role check once and reuse it, make…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/permissions",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "async-and-external-calls",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Async and external calls",
+      "eyebrow": "APIs with FastAPI · Chapter 15 of 26",
+      "lead": "By the end of this chapter you can call another company's API from your own without letting it slow you down or take you with it when it fails: say what async def and def mean to FastAPI, spot the call that freezes every request, use httpx.AsyncClient with a timeout, retry what is worth retrying, make two calls at once, and test all of it without the partner. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can call another company's API from your own without letting it slow you down or take you with it when it fails: say what async def and def mean to FastAPI, spot the call that freezes every request, use httpx.AsyncClient with a timeout, retry what is worth retrying, make two calls at once, and test all of it without the partner. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo knows its own 35 pincodes. India has about 19,000. <strong>Imran</strong> signed up <strong>Pinmitra</strong>, a partner whose API knows every one: its post office, district, state, and whether couriers deliver there. Merchants' checkouts will ask DakiyaGo, and DakiyaGo will ask Pinmitra.</p>\n<p>Until now every route answered from memory or from DakiyaGo's own database, in a few milliseconds. A call to a partner goes over the internet to someone else's server, and takes as long as they take. On a bad day that is thirty seconds, or forever. <strong>Aman</strong> has seen one slow partner freeze an entire API, health check and all, during a festival sale. This chapter is how that happens, and how to make sure it cannot.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "lookup.py: ask the partner",
+          "interview": false,
+          "body": [
+            "Pinmitra, a partner, knows every pincode in India. Make an app that reads PARTNER_URL from the environment when the file is imported (default http://127.0.0.1:9000), with an async def route GET /pincodes/{pincode}/check that asks the partner GET {PARTNER_URL}/pincodes/{pincode} with httpx.AsyncClient and answers {\"pincode\", \"district\", \"state\", \"deliverable\"} from the partner's answer, without its office. The partner's 404 answers 404.",
+            "Try it with partner.py, the lab's stand-in for Pinmitra: uvicorn partner:app --port 9000 &amp;, then uvicorn lookup:app &amp;, then curl -i localhost:8000/pincodes/400076/check. The check stands in for the partner itself, with pincodes that are not in DakiyaGo's files."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "timeout.py: when the partner is slow, or down",
+          "interview": false,
+          "body": [
+            "Make the same app and route as task 1, GET /pincodes/{pincode}/check, with three rules for the partner call. A timeout of 2 seconds: no answer by then answers 504 {\"detail\": \"The pincode partner did not answer in time\"}, and a timeout is not retried. A connection error or a 5xx answer is tried once more, and failing again answers 502 {\"detail\": \"The pincode partner failed\"}. A 404 is still a 404, and a good answer is as in task 1.",
+            "partner.py takes 5 seconds for 744101 (Port Blair), to try the timeout by hand. The check's partner times out, refuses connections and answers 503, and counts how many times you asked."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "together.py: two partner calls at once",
+          "interview": false,
+          "body": [
+            "A checkout asks whether DakiyaGo can carry a parcel from one pincode to another: two questions to the partner, each about half a second. Make an app (PARTNER_URL as in task 1, a 2-second timeout as in task 2) with GET /routes/check?from_pincode=...&amp;to_pincode=... that asks the partner about both pincodes at the same time and answers {\"from\": ..., \"to\": ..., \"deliverable\": ...}, where from and to are each pincode's answer as in task 1, and deliverable is true only if both are. A pincode the partner does not know answers 404.",
+            "The check's partner takes 0.6 seconds per answer and counts how many of your calls are running at the same moment."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: frozen.py, the label that froze the API",
+          "interview": true,
+          "body": [
+            "print_label in the starter is the label vendor's SDK: it blocks for a second while it renders, and you cannot change it. Make an app with GET /health answering {\"status\": \"ok\"} and GET /labels/{awb} answering {\"awb\": ..., \"label\": &lt;what print_label(awb) returns&gt;}.",
+            "The check runs your app for real with uvicorn (one process), asks for two labels at once, and asks GET /health while they print: health must answer at once, and the two labels must take about one second together, not two. The interviewer will ask why one time.sleep froze every request, and two ways to fix it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "async def and def in FastAPI: the event loop and the thread pool.",
+        "What blocks the event loop, and why one blocking call stops everyone.",
+        "httpx.AsyncClient: calling a partner and awaiting the answer.",
+        "Timeouts and retries: 504 and 502, and which failures to try again.",
+        "Two calls at once with asyncio.gather, and testing with respx."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/permissions",
+          "text": "14. Permissions"
+        },
+        {
+          "href": "/learn/fastapi-python/background-tasks-and-webhooks",
+          "text": "16. Background tasks and webhooks"
+        }
+      ],
+      "metaDescription": "Learn to call another company's API from your own without letting it slow you down or take you with it when it fails: say what async def and def mean to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/async-and-external-calls",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "background-tasks-and-webhooks",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Background tasks and webhooks",
+      "eyebrow": "APIs with FastAPI · Chapter 16 of 26",
+      "lead": "By the end of this chapter you can do slow work after the response has gone, tell merchants about changes by webhook instead of making them ask, sign every webhook so they can trust it, verify the webhooks partners send you, refuse replayed ones, and handle the same webhook arriving twice without counting it twice. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can do slow work after the response has gone, tell merchants about changes by webhook instead of making them ask, sign every webhook so they can trust it, verify the webhooks partners send you, refuse replayed ones, and handle the same webhook arriving twice without counting it twice. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Gulabi Block Prints' shop software asks DakiyaGo about every open parcel every minute: \"is DKG10027 still picked up? still? still?\" Thousands of requests a day, nearly all with the same answer. <strong>Imran</strong> knows what their developer wants instead: \"Call <strong>us</strong> when something changes. Here is our URL.\" That call is a <strong>webhook</strong>: DakiyaGo's server makes an HTTP request to the merchant's server.</p>\n<p>It turns the API inside out. Now DakiyaGo is the client, waiting on a server it does not run, which may be slow or down. And it works in the other direction too: Rahgir, the line-haul partner, and the payments partner both send webhooks <strong>to</strong> DakiyaGo. Anyone on the internet can POST to those URLs, and partners deliver the same event more than once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "notify.py: tell the merchant, after answering",
+          "interview": false,
+          "body": [
+            "Make an app over /workspace/data/parcels.json (kept in memory) that reads WEBHOOK_URL from the environment (default http://127.0.0.1:9100/hooks), with PATCH /parcels/{awb}/status taking {\"status\": ...}, one of picked_up, in_transit, out_for_delivery, delivered or returned (422 otherwise; 404 for an unknown AWB). It changes the parcel's status, answers {\"awb\": ..., \"status\": ...} at once, and after the response POSTs {\"event\": \"parcel.status_changed\", \"awb\": ..., \"merchant_id\": ..., \"status\": ...} to WEBHOOK_URL. A request that failed sends no webhook.",
+            "The check runs your app with uvicorn and points WEBHOOK_URL at a merchant server of its own that takes 1.5 seconds to answer: your PATCH must answer in under a second, and the webhook must still arrive."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "signing.py: sign what you send",
+          "interview": false,
+          "body": [
+            "Make the same app and route as task 1, and add to every webhook the header X-DakiyaGo-Signature: t=&lt;timestamp&gt;,v1=&lt;signature&gt;. The timestamp is whole seconds since 1970 when it is sent; the signature is HMAC-SHA256, keyed with WEBHOOK_SECRET from the starter, of the timestamp, a dot, then the body's bytes, written as hex.",
+            "The check catches your webhook and recomputes the signature from the bytes that arrived."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "incoming.py: check who is knocking",
+          "interview": false,
+          "body": [
+            "Rahgir, the line-haul partner, sends status updates such as {\"id\": \"evt_3K9\", \"awb\": \"DKG10004\", \"status\": \"delivered\"} with the header X-Rahgir-Signature: t=&lt;timestamp&gt;,v1=&lt;hex HMAC-SHA256 of the timestamp, a dot and the raw body&gt;, keyed with RAHGIR_SECRET from the starter. Make an app over /workspace/data/parcels.json (in memory) with POST /webhooks/rahgir, which verifies the signature and only then sets the parcel's status and answers {\"received\": true}, and GET /parcels/{awb}, which answers the parcel.",
+            "Answer 401 and change nothing for no header, a header that is not t=...,v1=..., a wrong signature, a body changed after signing, and a timestamp more than 5 minutes from now. The check sends a genuine webhook pretty-printed, with spaces and new lines."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: once.py, the same webhook twice",
+          "interview": true,
+          "body": [
+            "The payments partner sends POST /webhooks/cod with {\"id\": \"evt_...\", \"awb\": ..., \"amount\": &lt;rupees&gt;} when cash on delivery is collected, and retries until it gets a 2xx. Make an app where that adds amount to the balance of the parcel's merchant (parcels.json says whose it is) and answers 200; an event id already handled answers 2xx and changes nothing; an unknown AWB answers 404. GET /merchants/{merchant_id}/balance answers {\"merchant_id\": ..., \"balance\": ...}, starting at 0 for every merchant in merchants.json. Leave the signature out here.",
+            "The check delivers one event three times, then new ones, including a new event with the same AWB and amount. The interviewer will ask what goes wrong when the same webhook arrives twice, and what the second delivery should get back."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "BackgroundTasks: work that runs after the response is sent.",
+        "Outgoing webhooks, and why they never hold up a response.",
+        "Signing a webhook with HMAC-SHA256, over the exact bytes sent.",
+        "Verifying an incoming webhook, and replay protection.",
+        "Idempotent handlers: the same event twice, counted once."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/async-and-external-calls",
+          "text": "15. Async and external calls"
+        },
+        {
+          "href": "/learn/fastapi-python/files-and-forms",
+          "text": "17. Files and forms"
+        }
+      ],
+      "metaDescription": "Learn to do slow work after the response has gone, tell merchants about changes by webhook instead of making them ask, sign every webhook so they can trust…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/background-tasks-and-webhooks",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "files-and-forms",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Files and forms",
+      "eyebrow": "APIs with FastAPI · Chapter 17 of 26",
+      "lead": "By the end of this chapter you can take form fields and uploaded files in a FastAPI route, say what a multipart request looks like on the wire, limit what an upload may be, read a large upload a piece at a time, go through an uploaded CSV row by row, and send a file back for the client to download. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can take form fields and uploaded files in a FastAPI route, say what a multipart request looks like on the wire, limit what an upload may be, read a large upload a piece at a time, go through an uploaded CSV row by row, and send a file back for the client to download. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every route so far has taken JSON. The real world sends other things. <strong>Sunita</strong>'s riders photograph each parcel at the customer's door, and when a merchant says \"it never came\", that photo settles it; the rider's app must upload it. <strong>Imran</strong>'s merchants export the day's orders from their shop software as a spreadsheet and ask, fairly, why they should book 80 parcels one by one. And the merchant dashboard's \"Download label\" button should save a file to print, not show a page of JSON.</p>\n<p>A photo is not JSON, a 40 MB CSV should not be one either, and a label is a file. This chapter is about the three: forms and files coming in, and files going out.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "proof.py: proof of delivery",
+          "interview": false,
+          "body": [
+            "Riders photograph every parcel at the door. Make an app with one route: POST /parcels/{awb}/proof takes a multipart form with a field rider_id and a file photo. For an AWB in /workspace/data/parcels.json, save the photo in the folder named by the environment variable PROOF_DIR (default proofs, made if missing) as &lt;awb&gt;.jpg for image/jpeg or &lt;awb&gt;.png for image/png, and answer 201 with awb, rider_id, content_type and bytes (the photo's size).",
+            "An unknown AWB answers 404, any other content type 415, a photo over 2 MB (2097152 bytes) 413 with nothing left saved, and a missing rider_id 422. The check sends photos of 300 KB, exactly 2 MB and one byte more, and a PDF."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bulk.py: a day's bookings from a CSV",
+          "interview": false,
+          "body": [
+            "Make an app with one route: POST /parcels/bulk takes a CSV as the file field file, with the header to_pincode,weight_grams,cod_amount. Go through the rows in order (row 1 is the first after the header). A good row is booked with the next AWB, DKG20001, DKG20002 and on, carrying on across uploads. A bad row gets its first problem, checked in this order: unknown pincode (not in pincodes.json), not served (active is false), bad weight (not a whole number from 1 to 30000), bad cod amount (not a whole number, 0 or more), no cash on delivery (cod_amount above 0 where cod is false).",
+            "Answer 200 with booked, failed, and rows: one entry per row, in order, either {\"row\": n, \"awb\": ...} or {\"row\": n, \"error\": ...}. A different header, or a file that is not UTF-8 text, answers 400."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "label.py: a label to print",
+          "interview": false,
+          "body": [
+            "Make an app with one route: GET /parcels/{awb}/label answers, for an AWB in parcels.json, a plain text file (content type text/plain) that a browser downloads as &lt;awb&gt;.txt. It has five lines: DakiyaGo; AWB and the AWB; To, the pincode, its city, a comma and its state (from pincodes.json); Weight and the grams followed by g; and COD Rs and the amount, or Prepaid when cod_amount is 0. For example: DakiyaGo / AWB DKG10005 / To 400076 Mumbai, Maharashtra / Weight 1200 g / COD Rs 799.",
+            "An unknown AWB answers 404. The check reads the content type, the Content-Disposition header and every line."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: manifest.py, a 200 MB upload",
+          "interview": true,
+          "body": [
+            "Make an app with one route: POST /manifests takes the file field file and answers 200 with filename (as the client named it), bytes (its size) and sha256 (the hex SHA-256 of every byte). Read the upload a piece at a time, at most 1 MB (1048576 bytes) per read: the check uploads 5 MB and watches every read.",
+            "The interviewer will ask why not await file.read() for a 200 MB upload, and where the file is before your route runs."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Form fields with Form(), and how a form travels.",
+        "Uploads with UploadFile: multipart requests, where the file waits, and what the client can lie about.",
+        "Limits: 413 for too large, 415 for the wrong kind.",
+        "Reading in pieces, for a file of any size, and a CSV row by row.",
+        "Sending a file back: a media type and Content-Disposition."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/background-tasks-and-webhooks",
+          "text": "16. Background tasks and webhooks"
+        },
+        {
+          "href": "/learn/fastapi-python/streaming-and-websockets",
+          "text": "18. Streaming and WebSockets"
+        }
+      ],
+      "metaDescription": "Learn to take form fields and uploaded files in a FastAPI route, say what a multipart request looks like on the wire, limit what an upload may be, read a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/files-and-forms",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "streaming-and-websockets",
+      "partNumber": 3,
+      "partTitle": "Security and real-world behaviour",
+      "title": "Streaming and WebSockets",
+      "eyebrow": "APIs with FastAPI · Chapter 18 of 26",
+      "lead": "By the end of this chapter you can send a response a piece at a time, say why its status must be settled before the first piece, stream server-sent events a browser updates itself from, keep a WebSocket open for messages both ways, and choose between the two. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send a response a piece at a time, say why its status must be settled before the first piece, stream server-sent events a browser updates itself from, keep a WebSocket open for messages both ways, and choose between the two. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Security and real-world behaviour",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every response so far was built whole, then sent. Three requests this week do not fit that. <strong>Imran</strong>'s biggest merchant wants every parcel it has ever booked, for its accounts: thousands of rows, growing daily. The tracking page a customer opens should <strong>change on its own</strong> when the parcel moves, not when they press refresh. And <strong>Sunita</strong> wants to watch riders move on a map, which means the rider's phone talking to DakiyaGo every few seconds and DakiyaGo passing it on to whoever is watching.</p>\n<p>A request and one finished response cannot do any of this well. HTTP can send a response <strong>in pieces</strong>, keep it <strong>open</strong> for events, or <strong>upgrade</strong> the connection to a two-way channel. FastAPI does all three.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "export.py: export a merchant's parcels",
+          "interview": false,
+          "body": [
+            "Make an app with one route: GET /merchants/{merchant_id}/parcels/export streams that merchant's parcels from /workspace/data/parcels.json, in the file's order, as JSON Lines (one whole parcel object per line, content type application/jsonl), made with a generator. An optional status query parameter keeps only parcels with that status.",
+            "A merchant_id not in /workspace/data/merchants.json answers 404. The check tries three merchants, with and without status, and M09."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tracking.py: live tracking",
+          "interview": false,
+          "body": [
+            "Make an app with one route: GET /parcels/{awb}/events answers a text/event-stream with one server-sent event per tracking event of that parcel in /workspace/data/events.json, in order. Each event has an id (the parcel's events counted from 1), the event name status, and data: JSON with the event's status, at and hub. Then the stream ends.",
+            "An AWB with no events answers 404 before the stream starts. The check reads every event of three parcels."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "live.py: where is my rider?",
+          "interview": false,
+          "body": [
+            "Make an app with two WebSocket routes. On /ws/riders/{rider_id} the rider's phone sends messages like {\"lat\": 26.9124, \"lng\": 75.7873}. Everyone connected to /ws/watch/{rider_id} for that rider receives each good location as {\"rider_id\": ..., \"lat\": ..., \"lng\": ...}; watchers of other riders receive nothing.",
+            "A rider_id not in /workspace/data/riders.json is refused on both routes (closed with code 1008 without accepting). A message that is not a JSON object with numbers lat from -90 to 90 and lng from -180 to 180 gets {\"error\": \"bad location\"} back on the rider's connection, goes to no watcher, and the connection stays open. When a watcher leaves, the rider and the other watchers carry on. The check runs your file with uvicorn and connects for real."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: resume.py, a stream that survives a tunnel",
+          "interview": true,
+          "body": [
+            "Make the tracking route of task 2 again (GET /parcels/{awb}/events, the same events, ids and 404), and let a dropped stream carry on: with a Last-Event-ID request header that is a number, send only the events after that id (none if it was the last); with no header, or one that is not a number, start from the beginning. The first event sent carries retry 3000, telling the browser to wait 3 seconds before reconnecting.",
+            "The interviewer will ask: for parcel tracking, server-sent events or a WebSocket, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Streaming responses: a generator as the body, and JSON Lines.",
+        "Status first: why a 404 inside a stream comes too late.",
+        "Server-sent events: the format, ids, and how a browser reconnects.",
+        "WebSockets: the upgrade, a receive loop, disconnects, and many watchers.",
+        "Which one to use, and why."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/files-and-forms",
+          "text": "17. Files and forms"
+        },
+        {
+          "href": "/learn/fastapi-python/middleware-and-logging",
+          "text": "19. Middleware and logging"
+        }
+      ],
+      "metaDescription": "Learn to send a response a piece at a time, say why its status must be settled before the first piece, stream server-sent events a browser updates itself…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/streaming-and-websockets",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "middleware-and-logging",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Middleware and logging",
+      "eyebrow": "APIs with FastAPI · Chapter 19 of 26",
+      "lead": "By the end of this chapter you can write a middleware that runs around every request, say in which order middleware runs and why, give every request an id, log every request as one line of JSON, and set up CORS for a web page while saying exactly what CORS does not protect. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a middleware that runs around every request, say in which order middleware runs and why, give every request an id, log every request as one line of JSON, and set up CORS for a web page while saying exactly what CORS does not protect. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>The festive rush is coming, and DakiyaGo's API now has real traffic. A merchant writes to <strong>Imran</strong>: \"your API gave us an error at 3:12 this afternoon.\" Which of the day's forty thousand requests was it? <strong>Aman</strong> wants to know which routes are slow before merchants notice. And the new merchant dashboard, a web page at its own address, calls the API from JavaScript and gets nothing but a red error in the browser console.</p>\n<p>None of these belongs in a route. Every route would need the same lines, and the next route someone writes would forget them. They belong in one place that <strong>every request passes through</strong>: middleware.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "request_id.py: a request id on every response",
+          "interview": false,
+          "body": [
+            "Make an app with a middleware that puts an X-Request-ID header on every response. If the request sent an X-Request-ID of 8 to 64 letters, digits and hyphens, use it as it is; otherwise make a new one with uuid.uuid4().hex. One route: GET /parcels/{awb} answers {\"awb\": ..., \"status\": ..., \"request_id\": ...} for an AWB in /workspace/data/parcels.json, with the same id as the header, and 404 for an unknown AWB.",
+            "The check sends good and bad ids, and asks for an unknown AWB and a path no route has: every response needs the header."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "access_log.py: a JSON access log",
+          "interview": false,
+          "body": [
+            "The starter's routes are done. Add a middleware that logs one line per request to the logger named dakiyago.access at level INFO, whose message is a JSON object with method, path (without the query string), status (what the client got) and duration_ms (milliseconds, a number). A request whose route crashes (GET /boom) is logged with status 500 and still answers 500. The API key, sent in an X-Api-Key header or the query string, never appears in a line.",
+            "Set the logger's level to INFO and give it a handler that prints the message. The check makes five requests, including GET /slow (0.2 seconds) and GET /boom, and reads every line."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cors.py: CORS for the merchant dashboard",
+          "interview": false,
+          "body": [
+            "The starter's routes are done. Add CORS so that only https://dashboard.dakiyago.in may call the API from a browser, with only the methods GET and POST and only the headers X-Api-Key and Content-Type, and the browser may keep a preflight's answer for 3600 seconds.",
+            "The check sends preflights from the dashboard and from https://evil.example, for POST and DELETE, and ordinary requests with an Origin header."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cors_auth.py, is CORS a security feature?",
+          "interview": true,
+          "body": [
+            "Make an app with CORS as in task 3 and one route: POST /pickups needs an X-Api-Key header holding a merchant's api_key from /workspace/data/merchants.json, answering 201 {\"pickup\": \"booked\", \"merchant_id\": ...} with one and 401 without a good one, from any caller: curl with no Origin, the dashboard, or another origin. The browser's preflight, which never carries the key, still passes, and a 401 to the dashboard still carries Access-Control-Allow-Origin so the dashboard's code can read it.",
+            "The interviewer will ask: is CORS a security feature? Whom does it protect, and from what?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Middleware: code around every request, and the order it runs in.",
+        "Request ids: one id per request, on the response and in the logs.",
+        "Structured logs: one JSON line per request, with its timing.",
+        "CORS: what a browser asks before a page reads your API, and what it does not protect."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/streaming-and-websockets",
+          "text": "18. Streaming and WebSockets"
+        },
+        {
+          "href": "/learn/fastapi-python/limits-and-caching",
+          "text": "20. Limits and caching"
+        }
+      ],
+      "metaDescription": "Learn to write a middleware that runs around every request, say in which order middleware runs and why, give every request an id, log every request as one…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/middleware-and-logging",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "limits-and-caching",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Limits and caching",
+      "eyebrow": "APIs with FastAPI · Chapter 20 of 26",
+      "lead": "By the end of this chapter you can limit how fast each client may call your API and tell it when to come back, explain a token bucket, let a client skip a download it already has with an ETag and a 304, keep a slow partner's answers for a while, and say where a limit must live when the API runs on more than one server. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can limit how fast each client may call your API and tell it when to come back, explain a token bucket, let a client skip a download it already has with an ETag and a 304, keep a slow partner's answers for a while, and say where a limit must live when the API runs on more than one server. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last night one merchant's shop software had a bug: a loop that asked DakiyaGo for the same pincode <strong>90,000 times in an hour</strong>. Nobody else's requests were refused, but every one was slow, and <strong>Imran</strong> spent the morning apologising to merchants who had done nothing wrong. The same week, <strong>Aman</strong> found that merchants' checkouts download the whole rate card on every page load, thousands of times a day, for a card that changes once a month; and every pincode lookup waits half a second for a partner's service that gives the same answer every time.</p>\n<p>So two problems, one theme: <strong>doing less work</strong>. Refuse what is too much, and do not redo what is already done.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "ratelimit.py: a rate limit per API key",
+          "interview": false,
+          "body": [
+            "Make an app with GET /pincodes/{pincode} (the pincode's entry from /workspace/data/pincodes.json, 404 if unknown) behind a rate limit dependency. X-Api-Key must be a merchant's api_key from /workspace/data/merchants.json, or 401. Each key has a bucket of up to 5 tokens, full at its first request; a request takes 1; the bucket gains 1 token every 2 seconds, never above 5. A request that finds less than 1 token answers 429, takes nothing, and has Retry-After: the whole seconds until a token is back, rounded up. An allowed request has X-RateLimit-Remaining: the whole tokens left.",
+            "Read the time with clock(), where clock = time.monotonic at the top of the file: the check replaces clock and moves time by hand."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "etag.py: the rate card, only when it changed",
+          "interview": false,
+          "body": [
+            "Make an app with GET /rates answering the rate card from /workspace/data/rate_card.json with an ETag header (a fingerprint of the card, in double quotes, the same every time for the same card) and Cache-Control: public, max-age=300.",
+            "When the request's If-None-Match matches (the ETag itself, the ETag with W/ in front, a comma-separated list holding either, or *), answer 304 with no body and the same two headers. Anything else gets the whole card with 200."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cached_lookup.py: a cached pincode lookup",
+          "interview": false,
+          "body": [
+            "The starter has lookup_partner (a slow partner call) and clock. Add GET /pincodes/{pincode}: answer what lookup_partner(pincode) gives, keeping it for 600 seconds and answering from your cache within that time; after 600 seconds ask again. Every answer has X-Cache: HIT (from the cache) or MISS (asked the partner). When the partner gives None, answer 404 and keep nothing.",
+            "Call lookup_partner by that name and read the time with clock(): the check replaces both, counts the partner's calls, and moves time by hand."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: shared_limit.py, a rate limit for four servers",
+          "interview": true,
+          "body": [
+            "Make an app with GET /pincodes/{pincode} (as in task 1) behind a limit of 3 requests per API key per minute, kept in Postgres: X-Api-Key must be a merchant's api_key, or 401; a minute starts at a multiple of 60 seconds of clock(); the 4th request and later in a minute answer 429 with Retry-After, the whole seconds until the next minute, rounded up. Keep the counts in a table in the database named by the environment variable DATABASE_URL, made when the app starts if it is missing. Use clock = time.time.",
+            "The check runs two copies of your app on one fresh database, and sends eight requests at once. The interviewer will ask: where does a rate limit live when there are four servers, and what goes wrong if two requests count at the same moment?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Rate limits: 429 Too Many Requests and Retry-After.",
+        "The token bucket: bursts allowed, a steady rate enforced.",
+        "HTTP caching: Cache-Control, ETag, If-None-Match and 304.",
+        "Caching in the server: keeping a slow answer, and for how long.",
+        "Where state lives when there are several servers."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/middleware-and-logging",
+          "text": "19. Middleware and logging"
+        },
+        {
+          "href": "/learn/fastapi-python/testing-apis",
+          "text": "21. Testing APIs"
+        }
+      ],
+      "metaDescription": "Learn to limit how fast each client may call your API and tell it when to come back, explain a token bucket, let a client skip a download it already has with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/limits-and-caching",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "testing-apis",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Testing APIs",
+      "eyebrow": "APIs with FastAPI · Chapter 21 of 26",
+      "lead": "By the end of this chapter you can write pytest tests that call an API with TestClient, share setup through fixtures in conftest.py, give every test a fresh app, replace a dependency in a test, build test data with a factory, give tests their own database, and judge a test by the bugs it would catch. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write pytest tests that call an API with TestClient, share setup through fixtures in conftest.py, give every test a fresh app, replace a dependency in a test, build test data with a factory, give tests their own database, and judge a test by the bugs it would catch. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last Tuesday a small change went out: <strong>Imran</strong> tidied the quote code. On Wednesday <strong>Sunita</strong> noticed that every 1 kg parcel was being charged for three slabs instead of two. Nobody had tested a weight that is an exact multiple of 500 g, so nothing failed, and three days of merchants were overcharged. <strong>Devika</strong>'s question was short: \"how do we know the next change is safe?\"</p>\n<p>So far your Checks have tested your code. This chapter turns it round: you write the tests, for an API someone else wrote, and the test of your tests is whether they <strong>catch real bugs</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "conftest.py: fixtures every test can use",
+          "interview": false,
+          "body": [
+            "dakiya.py (do not change it) is DakiyaGo's booking API, with create_app() making a new app with its own empty store. In conftest.py write four fixtures: app, a new app from create_app() for each test; client, a TestClient for that same app; as_merchant, a function where as_merchant(\"M03\") makes the app treat every request as that merchant with no key, by overriding the current_merchant dependency; and book, a factory where book() books a parcel through the client with M01's real X-Api-Key, to 302012, 500 g, cod_amount 0, fails the test unless it gets 201, and returns the parcel's JSON, and book(merchant=\"M04\", weight_grams=1200) changes any of those.",
+            "The check runs tests of its own that use your fixtures: two tests that each book first must both get DKG50001, and an override must not outlive its test."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_quote.py: test the quote",
+          "interview": false,
+          "body": [
+            "Write pytest tests for POST /quote that pass on dakiya.py as it is. The check runs them again on copies of dakiya.py with three bugs planted one at a time, in the slab maths, the cash on delivery fee, and which pincodes get a quote; each copy must make at least one of your tests fail.",
+            "The quote: the zone's first_slab for the first 500 g, each_extra_slab for every further 500 g or part of it, and for cash on delivery 2 percent of the amount with a minimum of Rs 30. An unknown pincode, one not served now, or COD where it is not allowed answers 422."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_access.py: test who may do what",
+          "interview": false,
+          "body": [
+            "Write pytest tests for who may do what in dakiya.py: no key, or a key no merchant has, answers 401; POST /parcels with a good key answers 201 and the parcel with that merchant's id; GET /parcels lists only your own parcels; GET /parcels/{awb} answers your own parcel and 404 for anyone else's.",
+            "The tests must pass on dakiya.py and fail on each of four copies with a bug planted in keys, ownership or status codes. The keys are in /workspace/data/merchants.json."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_listing.py, passes alone, fails in the suite",
+          "interview": true,
+          "body": [
+            "Imran's test in test_listing.py passes when it runs alone and fails when another test file books parcels first. Fix it so it passes alone and in any suite, without making it less strict: it must still fail if the listing loses a parcel or shows them in the wrong order.",
+            "The check runs it alone, after another test file that books parcels on dakiya.app, and on copies of dakiya.py with the listing broken. The interviewer will ask: what makes a test pass alone and fail in the suite, and how do you design tests so it cannot happen?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "API tests with TestClient and pytest.",
+        "Fixtures in conftest.py, and why each test needs a fresh app.",
+        "Dependency overrides and factories for test data.",
+        "A database per test run, rolled back after every test.",
+        "What makes a test good: boundaries, exact codes, expected values worked out by hand."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/limits-and-caching",
+          "text": "20. Limits and caching"
+        },
+        {
+          "href": "/learn/fastapi-python/openapi-and-versioning",
+          "text": "22. OpenAPI and versioning"
+        }
+      ],
+      "metaDescription": "Learn to write pytest tests that call an API with TestClient, share setup through fixtures in conftest.py, give every test a fresh app, replace a dependency…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/testing-apis",
+      "index": 20,
+      "number": 21
+    },
+    {
+      "slug": "openapi-and-versioning",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "OpenAPI and versioning",
+      "eyebrow": "APIs with FastAPI · Chapter 22 of 26",
+      "lead": "By the end of this chapter you can treat your OpenAPI document as a contract: describe every field with examples a developer can copy, name operations so a generated client reads well, run two versions of the API side by side, deprecate a field or a route without breaking anyone, and tell a breaking change from a safe one before you ship it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can treat your OpenAPI document as a contract: describe every field with examples a developer can copy, name operations so a generated client reads well, run two versions of the API side by side, deprecate a field or a route without breaking anyone, and tell a breaking change from a safe one before you ship it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Imran</strong> now has eleven merchants on the API, and their developers live in <code>/docs</code>. Two complaints came in this week. One developer generated a Python client from <code>/openapi.json</code> and got a method called <code>request_pickup_pickups_post()</code>. Another copied the example booking from the docs, sent it, and got a 422: the docs showed no example, so he guessed, and guessed weights in kilos.</p>\n<p>Then <strong>Devika</strong> wants the next version: money in paise instead of rupees (floats and rupees do not mix), and a destination with its city. <strong>Aman</strong>: \"Fine, but Gulabi Block Prints' software reads <code>cod_amount</code> today, and their developer is on leave until Diwali. Whatever we change, their integration must keep working.\" Your API is no longer just code you can change. Other people's code depends on its shape.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "examples.py: a booking body developers can copy",
+          "interview": false,
+          "body": [
+            "A merchant's developer copied a guess from /docs and got 422. Make an app with POST /parcels taking a Booking body: to_pincode (exactly six digits, a string), weight_grams (more than 0, at most 30000) and cod_amount (0 or more, default 0). Every field has a description in the OpenAPI document, and the model carries an example of a whole booking that the API accepts.",
+            "The route answers 201 with the booking, a new awb starting DKG and status booked (keep parcels in a dictionary), and its operationId is book_parcel. The check reads /openapi.json, posts every documented example, and tries a short pincode and a weight of 0."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "versions.py: /v2 beside /v1",
+          "interview": false,
+          "body": [
+            "Make an app that serves a parcel from /workspace/data/parcels.json in two versions, from two routers with the prefixes /v1 and /v2 and the tags v1 and v2. GET /v1/parcels/{awb} answers exactly awb, status, to_pincode, weight_grams and cod_amount, as the file has them. GET /v2/parcels/{awb} answers awb, status, destination ({\"pincode\": ..., \"city\": ...}, the city from pincodes.json), weight_grams and cod_paise (the rupees times 100).",
+            "An unknown AWB answers 404 in both versions, and no route is left without a version."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "deprecated.py: deprecate without breaking",
+          "interview": false,
+          "body": [
+            "Make an app with GET /v1/parcels/{awb} answering v1's five keys (as in task 2) plus cod_paise; its response model marks cod_amount as deprecated in the OpenAPI document, and it still carries the same rupees.",
+            "Keep the old GET /v1/track/{awb} answering {\"awb\": ..., \"status\": ...}, marked deprecated in the document, with the headers Deprecation: true and Sunset: Sun, 31 Jan 2027 00:00:00 GMT on every answer. Unknown AWBs answer 404 on both routes."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: breaking.py, a change that looks harmless",
+          "interview": true,
+          "body": [
+            "Merchants call POST /v1/quote with {\"to_pincode\": ..., \"weight_grams\": ...} (some add their own keys, such as merchant_ref) and read back {\"zone\": ..., \"price\": ..., \"days\": ...}: the zone from pincodes.json, price in whole rupees (the zone's first slab, plus each further 500 g or part of it at its extra rate) and days from the rate card. An unknown pincode is 404.",
+            "Add express delivery: an optional service, standard or express (anything else 422), answered back as service; express costs 60 rupees more. Every old request must answer exactly as before. The interviewer will ask: which harmless-looking changes would have broken every merchant at once?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The OpenAPI document as a contract: descriptions, examples, status codes.",
+        "Generated clients, and why operation ids matter.",
+        "Versions side by side: /v1 and /v2 from routers.",
+        "Deprecating a field or a route: say so in the document and in headers.",
+        "Breaking changes that look harmless, and the rule that avoids them."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/testing-apis",
+          "text": "21. Testing APIs"
+        },
+        {
+          "href": "/learn/fastapi-python/deploying",
+          "text": "23. Deploying"
+        }
+      ],
+      "metaDescription": "Learn to treat your OpenAPI document as a contract: describe every field with examples a developer can copy, name operations so a generated client reads…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/openapi-and-versioning",
+      "index": 21,
+      "number": 22
+    },
+    {
+      "slug": "deploying",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Deploying",
+      "eyebrow": "APIs with FastAPI · Chapter 23 of 26",
+      "lead": "By the end of this chapter you can say what happens when your API runs on a server for real: how uvicorn's workers share (nothing), what a health check and a readiness check each promise, how a server stops without dropping requests, how one image runs in every environment with settings from outside, and how to write the container it runs in. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what happens when your API runs on a server for real: how uvicorn's workers share (nothing), what a health check and a readiness check each promise, how a server stops without dropping requests, how one image runs in every environment with settings from outside, and how to write the container it runs in. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>The festive rush starts in three weeks. <strong>Devika</strong> has signed the two biggest merchants, and one of them asked a question no test answers: \"What happens to my bookings when you deploy?\" Until now the API has run as one <code>uvicorn</code> process in the lab's terminal. In production it runs as several processes on several machines, behind a load balancer that sends each request to one of them, and a platform that starts, checks, stops and replaces them on its own.</p>\n<p><strong>Aman</strong> lists what that changes. \"A dictionary in memory is now one of eight dictionaries. The platform asks <code>/health</code> every ten seconds and restarts anything that does not answer. Deploys stop processes in the middle of requests. And the same code must run on your laptop, in staging and in production, with different databases and secrets, without editing a line.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "probes.py: health and readiness",
+          "interview": false,
+          "body": [
+            "The platform that runs DakiyaGo asks every instance two questions. Make an app reading its database from the environment variable DATABASE_URL (a SQLAlchemy URL), with GET /health answering {\"status\": \"ok\"} without touching the database, and GET /ready answering 200 {\"status\": \"ready\"} when a query on the database works right now, or 503 {\"status\": \"not ready\"} when it does not (no error text in the answer).",
+            "The check makes a database, asks both, drops the database and asks again (within 5 seconds), then starts your app with a database that does not exist: it must still start, and say so on /ready."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "settings.py: one image, every environment",
+          "interview": false,
+          "body": [
+            "Make a Settings class with pydantic-settings, read once at startup: app_env (development, staging or production; default development, from APP_ENV), database_url (required, from DATABASE_URL) and log_level (debug, info or warning; default info, from LOG_LEVEL). A wrong or missing setting stops the app at startup.",
+            "In production /docs, /redoc and /openapi.json answer 404; elsewhere they are on. GET /config answers {\"env\": ..., \"log_level\": ..., \"docs\": true or false}, and never the database URL."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Dockerfile: a container for the API",
+          "interview": false,
+          "body": [
+            "Write the Dockerfile for DakiyaGo's API, an app in main.py with its packages listed in requirements.txt. It builds FROM the slim Python 3.13 image, works in its own folder, copies requirements.txt and installs it (pip with --no-cache-dir) before copying the rest of the code, switches to a user that is not root after installing, exposes port 8000, and starts the API with a CMD in the JSON list form: fastapi run, or uvicorn listening on 0.0.0.0 port 8000, never reloading.",
+            "The lab has no Docker, so the check reads your Dockerfile as text, instruction by instruction."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: workers.py, a rate limit for four workers",
+          "interview": true,
+          "body": [
+            "Chapter 20's rate limiter counted in memory. In production, with four workers, merchants got four times the limit. Make an app with GET /rates answering the rate card (/workspace/data/rate_card.json) to a request with an X-Api-Key header (any key; without one, 401), at most 5 requests per key in any 60 seconds; the next answers 429 with a Retry-After header in seconds.",
+            "Keep the counts in the Postgres database at DATABASE_URL (make your table when the app starts if it is not there). The check runs two servers of your app at once and spreads one key's requests over both. The interviewer will ask: why does the in-memory rate limiter break with four workers?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Workers: what --workers 4 starts, and what they share.",
+        "Health and readiness: two questions, two endpoints.",
+        "Graceful shutdown: finishing what was started before stopping.",
+        "Configuration per environment with pydantic-settings.",
+        "A container for the API, and what fastapi run does."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/openapi-and-versioning",
+          "text": "22. OpenAPI and versioning"
+        },
+        {
+          "href": "/learn/fastapi-python/serving-ai",
+          "text": "24. Serving AI"
+        }
+      ],
+      "metaDescription": "Learn to say what happens when your API runs on a server for real: how uvicorn's workers share (nothing), what a health check and a readiness check each…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/deploying",
+      "index": 22,
+      "number": 23
+    },
+    {
+      "slug": "serving-ai",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Serving AI",
+      "eyebrow": "APIs with FastAPI · Chapter 24 of 26",
+      "lead": "By the end of this chapter you can put a language model behind a FastAPI route: ask it for structured output and validate what comes back, keep the API answering when the model fails or is slow, stream its answer to the client as it is written, and say what each request cost. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put a language model behind a FastAPI route: ask it for structured output and validate what comes back, keep the API answering when the model fails or is slow, stream its answer to the client as it is written, and say what each request cost. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Sunita</strong> has a pile of parcels that came back. Not lost, not damaged: undeliverable, because the address was typed into a WhatsApp chat by a customer in a hurry. \"flat 12 gulmohar resi nr birla mandir mlv ngr jpr, ph 94140 55667\". The rider reached Malviya Nagar and phoned around for an hour. <strong>Imran</strong> hears the same from merchants: their checkout has one big address box, and customers paste whatever they have.</p>\n<p>DakiyaGo wants a route that takes that text and answers an address in parts (name, phone, house, landmark, area, city, state, pincode), so the booking can be checked before a rider leaves. No regular expression reads \"mlv ngr\" as Malviya Nagar; a language model does. But a model is a <strong>partner API</strong> like the ones in chapter 15, only stranger: it answers in words unless told otherwise, it is sometimes wrong, sometimes down, sometimes slow, and every call costs money. <strong>Aman</strong>: \"The model is the easy part. The API around it is the work.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "parse.py: an address from a WhatsApp message",
+          "interview": false,
+          "body": [
+            "Customers type addresses into WhatsApp in a hurry. Make an app with one route: POST /addresses/parse takes a JSON body with one field, text (1 to 500 characters; anything else answers 422 without asking the model), and sends it to lab-chat as the user's message, with your instructions as the system message, asking for structured output: an Address with name, phone, line1, landmark, area, city, state and pincode, each a string or null.",
+            "It answers {\"address\": {...those eight parts, exactly as the model gave them...}, \"serviceable\": ..., \"tokens\": ...}: serviceable is true only when the pincode is in /workspace/data/pincodes.json with active true, and tokens is the total tokens the model counted for the call. The check sends a served pincode, one DakiyaGo does not serve now, and an address with no pincode."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fallback.py: when the model fails",
+          "interview": false,
+          "body": [
+            "The same route as task 1, but the model's name comes from the environment variable DAKIYAGO_MODEL (default lab-chat), read once when the app starts, and the answer has a fourth key, source: \"model\" when the model answered.",
+            "When the model fails (lab-chat-down answers 503) or answers something that is not a valid address (lab-chat-sloppy fences its JSON), answer 200 anyway with source \"fallback\", tokens 0, and an address from a rule: pincode is the first run of exactly six digits in the text (or null), city and state are that pincode's from pincodes.json (or null), every other part null; serviceable as in task 1. Ask the model at most twice per address."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ask.py: stream the answer",
+          "interview": false,
+          "body": [
+            "Imran wants an assistant on the merchant dashboard that answers price questions as it types. Make an app with POST /ask taking {\"question\": ...} (1 to 300 characters, else 422 without asking the model). It asks lab-chat with stream=True: a system message holding DakiyaGo's rate card from /workspace/data/rate_card.json written as plain sentences (every zone with its first-slab price, its extra-slab price and its days, and the cash on delivery fee), and the question as the user's message.",
+            "It answers text/event-stream: one event per piece the model streams, data: {\"text\": \"&lt;the piece&gt;\"}, then a last event, data: [DONE]. The check compares your pieces with what the model streamed, asks how many days the state zone takes, and times the events over real HTTP: they must arrive as the model writes them."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: slow.py, when the model is slow",
+          "interview": true,
+          "body": [
+            "Last night the model took 40 seconds per answer, and every merchant's request hung, health checks too. Make an app with GET /health answering {\"status\": \"ok\"} and POST /addresses/parse as in task 1 (same body, same answer), with the model's name from DAKIYAGO_MODEL (default lab-chat).",
+            "When the model has not answered within about 2 seconds, answer 504 with a JSON detail telling the merchant to try again and a Retry-After header in seconds, after one request to the model. While a request waits for the model, GET /health must answer at once. The check runs your app with uvicorn and lab-chat-slow, which takes 4 seconds. The interviewer will ask: what does the API do when the model is slow, for this request and for everyone else's?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Calling a model with the openai package, and what comes back.",
+        "Structured output: a JSON schema from a Pydantic class, and why you validate anyway.",
+        "When the model fails: errors, retries and a fallback.",
+        "When the model is slow: timeouts, and keeping the event loop free.",
+        "Streaming tokens over server-sent events, and cost per request."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/deploying",
+          "text": "23. Deploying"
+        },
+        {
+          "href": "/learn/fastapi-python/capstone",
+          "text": "25. Capstone"
+        }
+      ],
+      "metaDescription": "Learn to put a language model behind a FastAPI route: ask it for structured output and validate what comes back, keep the API answering when the model fails…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/serving-ai",
+      "index": 23,
+      "number": 24
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Capstone",
+      "eyebrow": "APIs with FastAPI · Chapter 25 of 26",
+      "lead": "By the end of this chapter you have built DakiyaGo's merchant API end to end: bookings priced from the rate card, validated, idempotent and saved in Postgres; tracking that shows each merchant only its own parcels; status changes that only staff can make, sent to merchants as signed webhooks; and tests that catch the bugs that would hurt most. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built DakiyaGo's merchant API end to end: bookings priced from the rate card, validated, idempotent and saved in Postgres; tracking that shows each merchant only its own parcels; status changes that only staff can make, sent to merchants as signed webhooks; and tests that catch the bugs that would hurt most. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Devika</strong> has a date: the festive rush opens on the first of November, and the two biggest merchants switch from WhatsApp to the API that morning. <strong>Sunita</strong> has a condition: \"Only my hub staff move a parcel. If a merchant can mark their own parcel delivered, I will hear about it from the customer.\" <strong>Imran</strong> has his: \"Their developers retry everything. A timeout must never mean two pickups.\" And <strong>Aman</strong> has the last word: \"It ships with tests, or it does not ship.\"</p>\n<p>Every piece exists already: validation (chapter 3), status codes and errors (4 and 5), dependencies (7), the database and transactions (9 to 11), API keys and permissions (14), background tasks and webhooks (16), tests (21). A product needs them <strong>together</strong>, in an order that makes sense, with the joins done properly. That is this chapter.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "dakiyago.py: booking with a quote",
+          "interview": false,
+          "body": [
+            "Build DakiyaGo's merchant API in dakiyago.py, keeping everything in Postgres at DATABASE_URL (make your tables when the app starts) and reading STAFF_KEY and WEBHOOK_SECRET from the environment. POST /v1/parcels books a parcel for the merchant whose X-Api-Key is in /workspace/data/merchants.json (no key or an unknown key: 401). The body is to_pincode (six digits), weight_grams (more than 0, at most 30000) and cod_amount (0 or more, default 0); a pincode that is unknown or not active, or cash on delivery where its cod is false, is 422.",
+            "It answers 201 with exactly awb (DKG and a number, never repeated), merchant_id, to_pincode, weight_grams, cod_amount, price and status (booked). price is the zone's first slab, plus each further 500 g or part of it at the zone's extra rate, plus for cash on delivery the fee: 2% of the amount rounded up to whole rupees, at least 30. The check restarts your app on the same database and finds the parcels."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "dakiyago.py: idempotent bookings",
+          "interview": false,
+          "body": [
+            "A booking may carry an Idempotency-Key header. The same merchant sending the same booking with the same key again gets the first booking back (201, the same body) and no new parcel; the same key with a different booking is 409; another merchant's identical key is a separate booking; bookings without a key are always new.",
+            "The check also runs your app with uvicorn and sends four copies of one booking with one key at the same moment: they must all answer the one parcel."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "dakiyago.py: tracking and permissions",
+          "interview": false,
+          "body": [
+            "GET /v1/parcels/{awb} answers the booking's keys plus events, a list of {\"status\": ..., \"at\": ...} oldest first (a new parcel has one, booked, at its booking time). A merchant sees only its own parcels: another merchant's, or an unknown AWB, is 404. Staff (X-Api-Key equal to STAFF_KEY) see every parcel.",
+            "POST /v1/parcels/{awb}/events with {\"status\": ...} is for staff only (a merchant: 403, no key: 401). A parcel moves one step at a time: booked, picked_up, in_transit, out_for_delivery, then delivered or returned; any other move is 409, an unknown status 422, an unknown AWB 404. It answers 200 with the parcel as GET shows it."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "dakiyago.py: signed webhooks",
+          "interview": false,
+          "body": [
+            "PUT /v1/webhook with {\"url\": ...} (http or https only, else 422; merchants only, staff 403) saves the merchant's webhook URL and answers {\"url\": ...}. After every status change, POST to that merchant's URL the JSON {\"awb\": ..., \"status\": ..., \"at\": ...} (the new event, at as tracking shows it) with the header X-DakiyaGo-Signature: sha256= and the hex HMAC-SHA256 of the exact body bytes, keyed with WEBHOOK_SECRET.",
+            "Send it after the response, so a slow merchant's server never delays the staff member, and never let a failed delivery fail the request. The check runs your app with uvicorn and a merchant's server that takes 2 seconds, then one that is down."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "test_dakiyago.py: tests that catch bugs",
+          "interview": false,
+          "body": [
+            "Write pytest tests for the API, importing app from dakiyago and calling it with a TestClient; read STAFF_KEY from the environment. The check runs them with DATABASE_URL, STAFF_KEY and WEBHOOK_SECRET set, against a new database each time: on your API and on another correct DakiyaGo API (both must pass), then on six copies with one careless change each, each of which must make a test fail.",
+            "The careless changes: a booking without an API key is accepted; the price leaves out the cash on delivery fee; a pincode DakiyaGo does not serve now is booked; a retry with the same Idempotency-Key books a second parcel; a merchant can track another merchant's parcel; a delivered parcel can go back in transit."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "The order of checks in a request, and why each comes where it does.",
+        "One caller dependency that every permission builds on.",
+        "Idempotency in the database, so that racing retries make one parcel.",
+        "Webhooks a merchant can trust: signed, sent after the answer, never fatal.",
+        "Tests that catch bugs, not tests that pass."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/serving-ai",
+          "text": "24. Serving AI"
+        },
+        {
+          "href": "/learn/fastapi-python/interview-round",
+          "text": "26. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built DakiyaGo's merchant API end to end: bookings priced from the rate card, validated, idempotent and saved in…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/capstone",
+      "index": 24,
+      "number": 25
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Interview round",
+      "eyebrow": "APIs with FastAPI · Chapter 26 of 26",
+      "lead": "By the end of this chapter you have answered five timed questions from across the lab, each a small DakiyaGo API that a teammate got wrong: a route FastAPI never reaches, a response that leaks a secret, an update that loses data, a token check that checks nothing, and a server that freezes while it waits. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions from across the lab, each a small DakiyaGo API that a teammate got wrong: a route FastAPI never reaches, a response that leaks a secret, an update that loses data, a token check that checks nothing, and a server that freezes while it waits. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "FastAPI",
+        "In the all labs plan"
+      ],
+      "why": "<p>DakiyaGo is hiring a second backend engineer before the festive rush, and <strong>Aman</strong> runs the interview. \"I do not ask people to recite FastAPI's API. I give them a small app that is broken in a way I have seen in production, ten minutes, and a terminal. I listen for two things: do they know what happens on the wire, and do they measure before they guess.\" <strong>Devika</strong> liked it enough to make it the last chapter: every engineer who finishes this lab can sit Aman's round.</p>\n<p>Each question uses one idea from an earlier chapter, with no hand-holding: the file tells you the incident and shows the teammate's code, the check tries the edges. The ideas are below, as a refresher and as what an interviewer listens for. The fixes are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: route_order.py, the route nobody reaches",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Make an app over /workspace/data/parcels.json with GET /parcels/summary answering {\"count\": ..., \"by_status\": {...}} (how many parcels, and how many have each status that appears) and GET /parcels/{awb} answering the parcel as the file has it, or 404. The teammate's version, in the file, answers 404 \"No parcel summary\" for the summary.",
+            "The interviewer will ask: why did the summary answer 404, and how does FastAPI choose between two routes that both match?"
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: leaky.py, a response that leaks",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. GET /merchants/{merchant_id} answers a merchant from /workspace/data/merchants.json with exactly id, name, city and plan, or 404; never its api_key. The teammate returned the dictionary from the file. Removing the key by hand is not enough: the route must declare what it sends, so /openapi.json documents exactly those four fields.",
+            "The interviewer will ask: what else might be in that dictionary next year, and what stops it going out?"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: patch.py, the update that loses data",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. PATCH /parcels/{awb} on the parcels from /workspace/data/parcels.json (kept in memory) takes weight_grams (more than 0, at most 30000) and cod_amount (0 or more), both optional, changes only the fields the client sent, and answers the whole parcel; an unknown AWB is 404. The teammate's version kept only the values that were truthy, so a COD amount of 0 never arrives; the version before it wiped every field not sent.",
+            "The check sends a weight alone, then cod_amount 0, then an empty body. The interviewer will ask: how does the server tell \"not sent\" from \"sent as nothing\"?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: forged.py, a token check that checks nothing",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. GET /me reads a bearer token (Authorization: Bearer ...) and answers {\"merchant_id\": &lt;the token's sub&gt;}. Tokens are HS256 JWTs signed with the secret in the environment variable JWT_SECRET, and must carry exp. The teammate decoded tokens without verifying them.",
+            "A token signed with another secret, an expired one, one with alg none, one whose payload was edited, one with no exp, a token that is not a JWT, and no token at all must each answer 401. The interviewer will ask: what does a JWT protect, and what does it not?"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: frozen.py, the server that froze",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. GET /labels/{awb} waits 2 seconds (it stands for the label printer service, keep the wait) and answers {\"awb\": ..., \"label\": \"https://labels.dakiyago.test/&lt;awb&gt;.pdf\"}; GET /health answers {\"status\": \"ok\"}. The teammate's version froze the whole server while a label rendered.",
+            "The check runs it with uvicorn, asks for three labels at once and times GET /health in the middle: health must answer within half a second, and the three labels within about 2 seconds together. The interviewer will ask: what did time.sleep do to every other request?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: reproduce, explain, fix, prove.",
+        "Five ideas again, at interview depth: route order (chapter 2), response models (4), partial updates (6), tokens (13) and the event loop (15)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/fastapi-python/capstone",
+          "text": "25. Capstone"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions from across the lab, each a small DakiyaGo API that a teammate got wrong: a route FastAPI…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/fastapi-python/interview-round",
+      "index": 25,
+      "number": 26
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:42:18.207Z"
+}

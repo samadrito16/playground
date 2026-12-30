@@ -1,0 +1,2114 @@
+{
+  "title": "LangChain and LangGraph",
+  "description": "LangChain and LangGraph from your first model call to agents with memory and human approval.",
+  "story": "RoomRaja, a Pune co-living company, answers tenants on WhatsApp by hand. You build its assistant.",
+  "summary": "25 chapters and 102 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "LangChain and LangGraph from your first model call to agents with memory and human approval. 25 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build chains, RAG and tools with LangChain",
+    "Build agents and workflows with LangGraph",
+    "Add memory, human approval, persistence and tests"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "LangChain basics",
+      "chapters": [
+        "your-first-chat-model",
+        "prompt-templates",
+        "chains",
+        "structured-output",
+        "streaming-and-batching",
+        "tools"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "RAG with LangChain",
+      "chapters": [
+        "documents-and-splitters",
+        "embeddings-and-vector-stores",
+        "retrievers-and-rag-chains",
+        "pgvector",
+        "better-retrieval"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "LangGraph",
+      "chapters": [
+        "your-first-graph",
+        "branches-and-loops",
+        "an-agent-by-hand",
+        "create-agent",
+        "memory-and-threads",
+        "human-in-the-loop",
+        "streaming-graphs"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Production",
+      "chapters": [
+        "state-and-parallel-steps",
+        "multi-agent",
+        "persistence-in-postgres",
+        "errors-retries-and-limits",
+        "testing",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "langchain-python",
+  "source": "https://labs.chaicode.com/learn/langchain-python",
+  "chapterCount": 25,
+  "taskCount": 102,
+  "chapters": [
+    {
+      "slug": "your-first-chat-model",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Your first chat model",
+      "eyebrow": "LangChain and LangGraph · Chapter 1 of 25",
+      "lead": "By the end of this chapter you can say what a chat model is and what LangChain adds on top of it, call a model from Python with LangChain, send it a system message and a tenant's message, read the reply and what it cost, switch to another model by changing one name, and explain why a model answers questions about RoomRaja confidently and wrongly. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a chat model is and what LangChain adds on top of it, call a model from Python with LangChain, send it a system message and a tenant's message, read the reply and what it cost, switch to another model by changing one name, and explain why a model answers questions about RoomRaja confidently and wrongly. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>RoomRaja runs co-living homes (PGs) in Pune: six properties, about 120 tenants. Every day the tenants write on WhatsApp: \"rent kitna hai is month ka?\", \"geyser band hai\", \"can my parents stay over on Saturday?\", \"when do I get my deposit back?\". <strong>Mrunal</strong>, who manages the Kothrud property, answers them one by one, late into the night. <strong>Tanvi</strong>, the founder, wants an assistant that answers tenants in minutes, any hour, and later does the work too: raises the repair ticket, checks the rent, starts a move-out.</p>\n<p><strong>Sid</strong>, RoomRaja's AI engineer, will build it with <strong>LangChain</strong> and <strong>LangGraph</strong>, the most used Python libraries for building with language models, and you build it with him. You do not need to have used a model before. This chapter starts at the very beginning: what a chat model is, how to ask it something from Python, and what it can and cannot know.</p>",
+      "lesson": "<h3>A chat model writes text</h3><p>A <strong>language model</strong> is a program trained on a huge amount of text to do one thing: given some text, write what most likely comes next. A <strong>chat model</strong> is a language model trained to continue a conversation: you send it messages, it writes the next one. It runs on a server; your program sends it a request over the network and waits for the reply.</p>\n<p>Two things follow, and this whole lab builds on them:</p>\n<ul><li>The model <strong>only writes text</strong>. It cannot look anything up or change anything. If it says \"your ticket is raised\", nothing was raised.</li><li>It knows only what was in its training text, plus what you send it in the request. RoomRaja's policy was never in its training. Ask it about RoomRaja and it writes what such answers <em>usually</em> say.</li></ul>\n<p>This lab has its own model, <strong>lab-chat</strong>, running inside your lab with the same API as OpenAI's models. It behaves like a real model for everything the lab teaches; point your code at a real provider later and the same code talks to a real model.</p>\n<h3>Calling a model, with and without LangChain</h3><p>Here is a question sent with the <code>openai</code> package, the provider's own library:</p>\n<pre><code>from openai import OpenAI\n\nclient = OpenAI()\nr = client.chat.completions.create(\n    model=\"lab-chat\",\n    messages=[{\"role\": \"user\", \"content\": \"Is lunch included?\"}],\n)\nprint(r.choices[0].message.content)</code></pre>\n<pre><code>All three meals, breakfast, lunch and dinner, are included in the rent.</code></pre>\n<p>And here is the same question with LangChain:</p>\n<pre><code>from langchain_openai import ChatOpenAI\n\nllm = ChatOpenAI(model=\"lab-chat\")\nresponse = llm.invoke(\"Is lunch included?\")\nprint(type(response).__name__)\nprint(response.content)</code></pre>\n<pre><code>AIMessage\nAll three meals, breakfast, lunch and dinner, are included in the rent.</code></pre>\n<p>For one question the two look alike. What LangChain adds shows up as the program grows:</p>\n<ul><li><strong>One interface for every provider.</strong> OpenAI, Anthropic, Google and local models each have their own library and their own shapes. LangChain wraps each in a chat model class with the same methods (<code>invoke</code>, <code>stream</code>, <code>batch</code>), so switching providers is a one-line change, not a rewrite.</li><li><strong>Building blocks that fit together.</strong> Prompt templates, output parsers, tools, document loaders, vector stores and retrievers all speak the same interface, so they connect with almost no glue code. You meet them one chapter at a time.</li><li><strong>LangGraph</strong> for programs with many steps: workflows that branch, loop, remember and wait for a human. That is the second half of this lab.</li></ul>\n<p><code>ChatOpenAI</code> finds the lab model the way the <code>openai</code> package does: the environment variables <code>OPENAI_BASE_URL</code> (where the server is) and <code>OPENAI_API_KEY</code> (the key) are set in your lab. Nothing in your code changes when they point at OpenAI instead.</p>\n<h3>What invoke gives back</h3><p><code>invoke</code> sends one request and waits for the whole reply. What comes back is not a string but an <strong>AIMessage</strong>: the model's message, with everything the provider said about it. Typed alone in the REPL it shows all of that:</p>\n<pre><code>&gt;&gt;&gt; llm.invoke(\"Is lunch included?\")\nAIMessage(content='All three meals, breakfast, lunch and dinner, are included in the rent.', additional_kwargs={'refusal': None}, response_metadata={'token_usage': {'completion_tokens': 16, 'prompt_tokens': 10, ...}, 'model_name': 'lab-chat', 'finish_reason': 'stop', ...}, id='lc_run--01a16425-...', tool_calls=[], invalid_tool_calls=[], usage_metadata={'input_tokens': 10, 'output_tokens': 16, 'total_tokens': 26, ...})</code></pre>\n<p>(trimmed). The parts you will use most:</p>\n<ul><li><code>.content</code>: the <strong>text</strong> of the reply. This is what a tenant reads.</li><li><code>.usage_metadata</code>: the <strong>tokens</strong> the request used (below).</li><li><code>.tool_calls</code>: empty here; chapter 6 is about them.</li></ul>\n<h3>Messages and roles</h3><p>A conversation is a list of <strong>messages</strong>, each with a <strong>role</strong>:</p>\n<ul><li><strong>system</strong>: instructions from you, the developer: who the model is, how to answer. The tenant never sees it.</li><li><strong>human</strong> (sent to the API as <code>user</code>): what the tenant wrote.</li><li><strong>ai</strong> (sent as <code>assistant</code>): what the model said before, when you send a conversation back.</li></ul>\n<p>LangChain has a class for each, and <code>invoke</code> takes a list of them:</p>\n<pre><code>from langchain_core.messages import HumanMessage, SystemMessage\n\nresponse = llm.invoke([\n    SystemMessage(\"You are RoomRaja's tenant assistant. Be brief.\"),\n    HumanMessage(\"What is the notice period?\"),\n])\nprint(response.content)</code></pre>\n<pre><code>The notice period is 15 days, and you can give it to the warden on WhatsApp.</code></pre>\n<p>A shorter way writes each message as a pair, <code>(\"system\", \"...\")</code> and <code>(\"human\", \"...\")</code>; LangChain turns the pairs into the same messages. Order matters: the model reads the list top to bottom, so the system message goes first.</p>\n<p>LangChain is not magic: in the end it sends the same request you would send by hand. <code>lab requests 1</code> in the terminal shows exactly what the lab model received for the code above (trimmed):</p>\n<pre><code>{\n  \"request\": {\n    \"model\": \"lab-chat\",\n    \"messages\": [\n      {\"content\": \"You are RoomRaja's tenant assistant. Be brief.\", \"role\": \"system\"},\n      {\"content\": \"What is the notice period?\", \"role\": \"user\"}\n    ]\n  },\n  \"response\": {\n    \"choices\": [{\"message\": {\"role\": \"assistant\", \"content\": \"The notice period is 15 days, ...\"}}],\n    \"usage\": {\"prompt_tokens\": 27, \"completion_tokens\": 21, \"total_tokens\": 48}\n  }\n}</code></pre>\n<p>Your Check reads this same log to see what your code really sent.</p>\n<h3>Tokens: what a request costs</h3><p>Models read and write <strong>tokens</strong>: pieces of words, about four characters of English each. Providers charge per token, for what you send (input) and what the model writes (output), and every model has a limit on how many tokens one request can hold. The reply tells you the counts:</p>\n<pre><code>print(response.usage_metadata)</code></pre>\n<pre><code>{'input_tokens': 10, 'output_tokens': 16, 'total_tokens': 26, 'input_token_details': {'cache_read': 0}, 'output_token_details': {'reasoning': 0}}</code></pre>\n<p><code>usage_metadata</code> is a plain dictionary, written the same way for every provider. A system message is input too: the longer your instructions, the more every request costs. Faisal, who looks after RoomRaja's money, will ask you about this.</p>\n<h3>Switching models</h3><p><code>init_chat_model</code> makes a chat model from two names, the model's and the provider's:</p>\n<pre><code>from langchain.chat_models import init_chat_model\n\nmodel = init_chat_model(\"lab-chat-large\", model_provider=\"openai\")\nprint(type(model).__name__, model.model_name)\nprint(model.invoke(\"Hi!\").content)</code></pre>\n<pre><code>ChatOpenAI lab-chat-large\nHi! This is RoomRaja. How can we help with your stay today?</code></pre>\n<p>It made a <code>ChatOpenAI</code>, the same class as before. With <code>model_provider=\"anthropic\"</code> (and Anthropic's LangChain package installed) it would make Anthropic's chat model instead, and the rest of your program would not change. The lab has several models (<code>lab models</code> lists them): <code>lab-chat-mini</code> is the small, cheap one, <code>lab-chat</code> the everyday one, <code>lab-chat-large</code> the big one.</p>\n<h3>Confident, and wrong</h3><p>Look again at the first answer: \"All three meals, breakfast, lunch and dinner, are included in the rent.\" RoomRaja's policy (section 5.1 of <code>/workspace/data/policy.md</code>) says breakfast and dinner are included and <strong>lunch is not</strong>. The notice period answer was wrong too: it is 30 days, given in the app, not 15 days on WhatsApp.</p>\n<p>The model is not lying and it is not broken. It never saw RoomRaja's policy, so it wrote what PG policies usually say, in the confident tone it was trained to use. Every model does this when asked about things it was not given. A tenant reading that answer would skip paying for lunch, or give notice the wrong way and lose money from their deposit.</p>\n<p>So the assistant must <strong>give the model RoomRaja's facts</strong> before it answers. Pasting the whole policy into every request is one way; finding just the right part of it (RAG, class 2) and letting the model look things up with tools (chapter 6) are the ways this lab builds.</p>\n<h3>Your turn</h3><p>Four tasks. Task 1 is your first call: print the reply's text, not the whole message. Task 2 adds a system message and the token counts. Task 3 asks two models through <code>init_chat_model</code>. Task 4 is an interview question: put the model's answer about deposits next to rule 2.2 of the policy, and be ready to say why the model sounds so sure, and what fixes it.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first_call.py: your first call to a chat model",
+          "interview": false,
+          "body": [
+            "Sid wants to see what a chat model says to a tenant's message before building anything. Make a ChatOpenAI for the model lab-chat, send it the tenant's question exactly:",
+            "Can I pay rent in cash?",
+            "and print only the text of the reply, on one line. The lab model answers at $OPENAI_BASE_URL with OpenAI's API, so ChatOpenAI finds it with no key to set."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "with_roles.py: who the model is, and what it cost",
+          "interview": false,
+          "body": [
+            "Send lab-chat two messages in this order: a system message, You are RoomRaja's tenant assistant. Answer in one or two sentences., then the tenant's (human) message, My friend wants to stay over this weekend, is that okay?",
+            "Print the reply's text, then a second line with the request's tokens from the reply's usage_metadata, written as: Tokens: N in, N out (input tokens, then output tokens)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_models.py: one interface, two models",
+          "interview": false,
+          "body": [
+            "Send the same two messages to lab-chat-mini, then to lab-chat: a system message, You are RoomRaja's tenant assistant., and the human message, Is cooking allowed in my room?",
+            "Make each model with init_chat_model from langchain.chat_models, naming the model and the provider openai. Print one line per model, in that order: the model's name, a colon and a space, then its reply."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: confident.py, confident and wrong",
+          "interview": true,
+          "body": [
+            "Ask lab-chat, with no system message, exactly: When will I get my deposit back after I move out?",
+            "Then read RoomRaja's real rule from /workspace/data/policy.md: the line that starts with 2.2. Print two lines: Model: and the model's reply, then Policy: and the text of rule 2.2 without its number. Read the rule from the file; do not type it in.",
+            "The interviewer will ask why the model answers so confidently, and what in this lab will fix it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a chat model is, and what LangChain adds on top of it.",
+        "ChatOpenAI and invoke: one question in, one message back.",
+        "Messages and roles: the system message and the human's message.",
+        "Tokens: what a request costs, from usage_metadata.",
+        "init_chat_model: switching models by changing a name."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/prompt-templates",
+          "text": "2. Prompt templates"
+        }
+      ],
+      "metaDescription": "Learn to say what a chat model is and what LangChain adds on top of it, call a model from Python with LangChain, send it a system message and a tenant's…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/langchain-python/your-first-chat-model",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "prompt-templates",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Prompt templates",
+      "eyebrow": "LangChain and LangGraph · Chapter 2 of 25",
+      "lead": "By the end of this chapter you can write a prompt once and fill it for any tenant with a ChatPromptTemplate, say what filling it gives back, leave a slot for a whole conversation with MessagesPlaceholder, teach a model a format with few-shot examples, and explain why a tenant's message with curly braces breaks an f-string but not a template. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a prompt once and fill it for any tenant with a ChatPromptTemplate, say what filling it gives back, leave a slot for a whole conversation with MessagesPlaceholder, teach a model a format with few-shot examples, and explain why a tenant's message with curly braces breaks an f-string but not a template. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1 you typed every message by hand. RoomRaja's assistant will send thousands of requests, and most of each one is the same: the same instructions, the same tone, the same rules. Only a few parts change: the tenant's name, their property, their question, what was said before.</p>\n<p><strong>Mrunal</strong> wants every reply to greet the tenant by name. <strong>Faisal</strong> wants every message sorted (rent, deposit, repairs) before anyone reads it. Both need one prompt written once and filled in many times, safely. That is a <strong>prompt template</strong>.</p>",
+      "lesson": "<h3>The f-string way, and where it hurts</h3><p>The first idea is an f-string:</p>\n<pre><code>name, prop = \"Kavya\", \"RoomRaja Baner\"\nmessages = [\n    (\"system\", f\"You are RoomRaja's tenant assistant. You are talking to {name}, who stays at {prop}.\"),\n    (\"human\", \"Is lunch included?\"),\n]\nprint(llm.invoke(messages).content)</code></pre>\n<pre><code>All three meals, breakfast, lunch and dinner, are included in the rent.</code></pre>\n<p>It works for one tenant. It hurts as the assistant grows: the prompt is rebuilt in every function that needs it, a forgotten value is not noticed until a tenant reads \"Hi None\", and anything the tenant types goes straight into your instructions. A template fixes all three, and it is also a building block that plugs into the rest of LangChain (chapter 3).</p>\n<h3>ChatPromptTemplate</h3><p>A <strong>ChatPromptTemplate</strong> is a list of messages, each a role and a text, where <code>{curly braces}</code> mark the <strong>variables</strong>:</p>\n<pre><code>from langchain_core.prompts import ChatPromptTemplate\n\nprompt = ChatPromptTemplate.from_messages([\n    (\"system\", \"You are RoomRaja's tenant assistant. You are talking to {name}, who stays at {property}.\"),\n    (\"human\", \"{question}\"),\n])\nprint(prompt.input_variables)</code></pre>\n<pre><code>['name', 'property', 'question']</code></pre>\n<p>Making it sends nothing and fills nothing: LangChain only reads the texts and records which variables they need. <strong>Filling</strong> it is <code>invoke</code> with a dictionary that gives each variable a value:</p>\n<pre><code>value = prompt.invoke({\"name\": \"Kavya\", \"property\": \"RoomRaja Baner\", \"question\": \"Is lunch included?\"})\nprint(value.to_messages())</code></pre>\n<pre><code>[SystemMessage(content=\"You are RoomRaja's tenant assistant. You are talking to Kavya, who stays at RoomRaja Baner.\", additional_kwargs={}, response_metadata={}), HumanMessage(content='Is lunch included?', additional_kwargs={}, response_metadata={})]</code></pre>\n<p>What comes back is a <strong>ChatPromptValue</strong>: the finished messages, the same <code>SystemMessage</code> and <code>HumanMessage</code> you wrote by hand in chapter 1. A chat model's <code>invoke</code> takes it directly: <code>llm.invoke(value)</code>. The template, the value and the model all have an <code>invoke</code> method; that is no accident, and chapter 3 builds on it.</p>\n<p><code>lab requests 1</code> shows that the model never sees a template, only the filled messages (trimmed):</p>\n<pre><code>\"messages\": [\n  {\"content\": \"You are RoomRaja's tenant assistant. You are talking to Kavya, who stays at RoomRaja Baner.\", \"role\": \"system\"},\n  {\"content\": \"Is lunch included?\", \"role\": \"user\"}\n]</code></pre>\n<h3>A missing value is an error</h3><p>Forget a variable and the template stops you before anything is sent:</p>\n<pre><code>KeyError: \"Input to ChatPromptTemplate is missing variables {'property'}.  Expected: ['name', 'property', 'question'] Received: ['name', 'question']\\nNote: if you intended {property} to be part of the string and not a variable, please escape it with double curly braces like: '{{property}}'. ...\"</code></pre>\n<p>(trimmed). That is better than an f-string with a <code>None</code> in it: the mistake shows up on your screen, not on a tenant's phone.</p>\n<h3>A slot for the conversation: MessagesPlaceholder</h3><p>A model remembers nothing between requests. To continue a conversation you send the earlier messages again, every time. <strong>MessagesPlaceholder</strong> leaves a slot in the template for a whole list of messages:</p>\n<pre><code>from langchain_core.prompts import MessagesPlaceholder\n\nchat = ChatPromptTemplate.from_messages([\n    (\"system\", \"You are RoomRaja's tenant assistant.\"),\n    MessagesPlaceholder(\"history\"),\n    (\"human\", \"{question}\"),\n])\nhistory = [(\"human\", \"Hi, I am Kavya from BAN-203.\"), (\"ai\", \"Hi Kavya! How can I help?\")]\nprint(llm.invoke(chat.invoke({\"history\": history, \"question\": \"What is my name?\"})).content)\nprint(llm.invoke(chat.invoke({\"history\": [], \"question\": \"What is my name?\"})).content)</code></pre>\n<pre><code>Your name is Kavya.\nI don't know your name: you have not told me in this conversation.</code></pre>\n<p><code>history</code> is a variable like any other (<code>chat.input_variables</code> is <code>['history', 'question']</code>), but its value is a <strong>list of messages</strong>, and each one becomes its own message in the request, with its own role. The second call sent an empty history, so the model had nothing to go on.</p>\n<h3>Few-shot examples</h3><p>Describing what you want is one way. <strong>Showing</strong> it is often better: a few example questions, each followed by the answer you want, placed before the real question. That is <strong>few-shot prompting</strong>, and <code>FewShotChatMessagePromptTemplate</code> builds it from a list of examples and a small template for one example:</p>\n<pre><code>from langchain_core.prompts import FewShotChatMessagePromptTemplate\n\nexamples = [\n    {\"message\": \"Breakfast kab tak milta hai?\", \"label\": \"food\"},\n    {\"message\": \"I want to leave at the end of next month\", \"label\": \"notice\"},\n]\nexample_prompt = ChatPromptTemplate.from_messages([(\"human\", \"{message}\"), (\"ai\", \"{label}\")])\nfew_shot = FewShotChatMessagePromptTemplate(examples=examples, example_prompt=example_prompt)\nprompt = ChatPromptTemplate.from_messages([\n    (\"system\", \"Classify the tenant's message. Reply with the label only.\"),\n    few_shot,\n    (\"human\", \"{message}\"),\n])</code></pre>\n<p>The few-shot template fills the example prompt once per example and puts the messages where it sits. The model sees a conversation in which it already \"answered\" twice, briefly, with one word:</p>\n<pre><code>{\"content\": \"Classify the tenant's message. Reply with the label only.\", \"role\": \"system\"},\n{\"content\": \"Breakfast kab tak milta hai?\", \"role\": \"user\"},\n{\"content\": \"food\", \"role\": \"assistant\"},\n{\"content\": \"I want to leave at the end of next month\", \"role\": \"user\"},\n{\"content\": \"notice\", \"role\": \"assistant\"},\n{\"content\": \"The tap is leaking\", \"role\": \"user\"}</code></pre>\n<pre><code>Is dinner veg only? -&gt; food\nThe tap is leaking -&gt; notice</code></pre>\n<p>The examples taught the format (one word) and the labels. They taught the <strong>only</strong> labels, too: with no example of a repair, a leaking tap became \"notice\". Give one example for every label you want back.</p>\n<h3>Braces in the tenant's words</h3><p>Tenants paste all sorts of things. Here is what happens when a message with braces is pasted into a template's text with an f-string:</p>\n<pre><code>text = \"Why does my receipt say {month} instead of October?\"\nprompt = ChatPromptTemplate.from_messages([\n    (\"system\", \"You are RoomRaja's tenant assistant.\"),\n    (\"human\", f\"Tenant's message: {text}\"),\n])\nprompt.invoke({})</code></pre>\n<pre><code>KeyError: \"Input to ChatPromptTemplate is missing variables {'month'}.  Expected: ['month'] Received: [] ...\"</code></pre>\n<p>The f-string ran first and put the tenant's <code>{month}</code> into the template's <strong>text</strong>, where the template read it as a variable. The rule: a template's text is yours and is read for variables; a variable's <strong>value</strong> is just text and is never read again. So the tenant's words belong in a value, never in the template's text.</p>\n<h3>Your turn</h3><p>Four tasks. Task 1 fills one template for three tenants: build it once. Task 2 sends a conversation through a placeholder. Task 3 is a few-shot classifier. Task 4 is an interview question: a tenant's message with braces, and why an f-string breaks on it while a template does not.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "reply_template.py: one template, three tenants",
+          "interview": false,
+          "body": [
+            "Mrunal wants every reply to greet the tenant by name. Make one ChatPromptTemplate with two messages: the system message, You are RoomRaja's tenant assistant. You are talking to {name}, who stays at {property}. and the human message, the variable {question}.",
+            "Use it for three tenants, T1012, T1047 and T1093, in that order, each asking: What time is breakfast?",
+            "Get each tenant's name and property from roomraja.get_tenant(tenant_id) (import roomraja). Send each filled template to lab-chat and print one line per tenant: the tenant's name, a colon and a space, then the reply."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "conversation.py: a slot for the conversation",
+          "interview": false,
+          "body": [
+            "A tenant is in the middle of a WhatsApp conversation. Make a ChatPromptTemplate with the system message You are RoomRaja's tenant assistant., then a MessagesPlaceholder named history, then the human message {question}.",
+            "Fill it with this history, in order: human: Hi, my name is Rohan Mehta, room WAK-108. ai: Hi Rohan! How can I help you today? human: The fan in my room is making noise all night. ai: Sorry about that. Please raise a ticket in the app.",
+            "and the question: Do you remember my name?",
+            "Send it to lab-chat and print only the reply."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "few_shot.py: teaching by example",
+          "interview": false,
+          "body": [
+            "Faisal wants messages sorted before anyone reads them. Build a few-shot classifier prompt: the system message Classify the tenant's message. Reply with the label only., then these four examples, each a human message followed by an ai message with its label:",
+            "The lift is stuck again: maintenance",
+            "Can I get a receipt for my rent?: rent",
+            "My sister wants to visit on Sunday: guest",
+            "Is the deposit refundable?: deposit",
+            "then the human message {message}. Use FewShotChatMessagePromptTemplate with an example prompt of two messages.",
+            "Classify these three messages with lab-chat, in order, and print one line each: the message, a space, an arrow -&gt;, a space, then the label the model replied with.",
+            "fan making noise all night",
+            "Is the deposit two months or one month?",
+            "Can my brother stay over this Saturday?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: braces.py, the message that breaks an f-string",
+          "interview": true,
+          "body": [
+            "A tenant writes, exactly: My receipt says {late_fee} where the amount should be. What do I owe?",
+            "Send it to lab-chat through a ChatPromptTemplate with the system message You are RoomRaja's tenant assistant. and the tenant's words as the human message. The model must receive the tenant's message exactly, braces included. Print only the reply.",
+            "The interviewer will ask why pasting the message into the template's text with an f-string breaks, and how a template keeps the tenant's words safe."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "ChatPromptTemplate: messages with variables, filled with invoke.",
+        "What filling gives back: a ChatPromptValue, ready for the model.",
+        "MessagesPlaceholder: a slot for a list of messages, such as a conversation.",
+        "Few-shot examples: showing the model what you want instead of describing it.",
+        "Braces in values: why the tenant's words are safe in a variable."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/your-first-chat-model",
+          "text": "1. Your first chat model"
+        },
+        {
+          "href": "/learn/langchain-python/chains",
+          "text": "3. Chains"
+        }
+      ],
+      "metaDescription": "Learn to write a prompt once and fill it for any tenant with a ChatPromptTemplate, say what filling it gives back, leave a slot for a whole conversation with…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/langchain-python/prompt-templates",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "chains",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Chains",
+      "eyebrow": "LangChain and LangGraph · Chapter 3 of 25",
+      "lead": "By the end of this chapter you can join a prompt, a model and an output parser into one chain with the | pipe, say what every piece has in common (they are all Runnables), add your own Python function as a step with RunnableLambda, run two chains on the same input with a dictionary, and explain what | really builds. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can join a prompt, a model and an output parser into one chain with the | pipe, say what every piece has in common (they are all Runnables), add your own Python function as a step with RunnableLambda, run two chains on the same input with a dictionary, and explain what | really builds. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every reply so far took three steps by hand: fill the template, invoke the model, take <code>.content</code> from the message. RoomRaja's assistant will do this in many places (replies, classification, summaries), each with its own template, and sometimes with more steps: clean the WhatsApp text first, shorten the reply after.</p>\n<p><strong>Sid</strong> wants each of these to be <strong>one object</strong> you can invoke, pass around and reuse. In LangChain that object is a <strong>chain</strong>, and the way to build one is the pipe operator <code>|</code>, called LCEL (the LangChain Expression Language).</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "reply_chain.py: prompt, model and parser in one chain",
+          "interview": false,
+          "body": [
+            "Build one chain with the pipe operator: a ChatPromptTemplate (the system message You are RoomRaja's tenant assistant. Answer in one or two sentences. and the human message {message}), then a ChatOpenAI for lab-chat, then a StrOutputParser.",
+            "Invoke the chain once with the message: Can I get a rent receipt for my HRA claim?",
+            "and print what the chain returns: the reply's text."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "clean_chain.py: your own step in a chain",
+          "interview": false,
+          "body": [
+            "Mrunal copies messages out of WhatsApp, and each line starts with the time and the sender: [23/10/26, 9:14 pm] Rohan Mehta: geyser band hai, garam paani nahi aa raha",
+            "Write a function clean(line) that keeps only the tenant's words (everything after the first colon followed by a space, stripped) and returns them in a dictionary under the key message. Put it at the front of a chain with RunnableLambda, followed by a prompt (the system message You are RoomRaja's tenant assistant. and the human message {message}), lab-chat and a StrOutputParser.",
+            "Invoke the chain on each of these two lines, in order, and print each reply on its own line:",
+            "[23/10/26, 9:14 pm] Rohan Mehta: geyser band hai, garam paani nahi aa raha",
+            "[23/10/26, 9:20 pm] Neha Verma: Is the deposit two months or one month?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_chains.py: one chain feeding another",
+          "interview": false,
+          "body": [
+            "Build two chains. The classify chain: the system message Classify the tenant's message as one of: rent, deposit, notice, maintenance, guest, food, room_change, complaint, praise. Reply with the label only. and the human message {message}, lab-chat and a StrOutputParser. The reply prompt: the system message You are RoomRaja's tenant assistant. The tenant's message is about {intent}. and the human message {message}.",
+            "Join them into one chain, so that one invoke with the message runs the classify chain first and fills {intent} with its label, then asks lab-chat with the reply prompt and parses the text. Invoke it once with: Can I pay October rent in two parts?",
+            "and print only the final reply."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pipe.py, what the pipe builds",
+          "interview": true,
+          "body": [
+            "Build the chain of task 1 again (the same prompt, lab-chat and a StrOutputParser), then print three lines: the class name of the chain, then the class names of its steps in order, joined by a space, a pipe and a space, then the chain's reply to: Is there a washing machine?",
+            "Read the names from the chain object; do not type them in.",
+            "The interviewer will ask what the pipe operator really builds, and what happens, step by step, when you call invoke on it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The pipe |: prompt, model and parser joined into one chain.",
+        "Runnables: the one interface every piece shares (invoke, batch, stream).",
+        "StrOutputParser: the model's message in, plain text out.",
+        "RunnableLambda: your own function as a step.",
+        "A dictionary in a chain: several steps on the same input."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/prompt-templates",
+          "text": "2. Prompt templates"
+        },
+        {
+          "href": "/learn/langchain-python/structured-output",
+          "text": "4. Structured output"
+        }
+      ],
+      "metaDescription": "Learn to join a prompt, a model and an output parser into one chain with the | pipe, say what every piece has in common (they are all Runnables), add your…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/chains",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "structured-output",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Structured output",
+      "eyebrow": "LangChain and LangGraph · Chapter 4 of 25",
+      "lead": "By the end of this chapter you can describe the data you want as a Pydantic class, get it back from a model as an object with with_structured_output, use Literal for a fixed set of choices and Optional for what a message may not say, read the schema LangChain sends, and say what happens when a model's answer does not fit. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can describe the data you want as a Pydantic class, get it back from a model as an object with with_structured_output, use Literal for a fixed set of choices and Optional for what a message may not say, read the schema LangChain sends, and say what happens when a model's answer does not fit. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far the model has answered in sentences, which is right for a tenant and useless for a program. <strong>Mrunal</strong> wants a repair message to become a ticket: the room, the kind of issue, the description, each in its own field, so RoomRaja's system can file it. <strong>Faisal</strong> wants every message labelled so he can count them.</p>\n<p>A program needs <strong>data</strong>, not prose: a room id it can look up, an issue that is exactly one of five words. This chapter gets that data out of the model reliably.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "ticket.py: a tenant's message as an object",
+          "interview": false,
+          "body": [
+            "Mrunal wants repair messages turned into tickets. Write a Pydantic model Ticket with three fields: room_id (a string), issue (one of wifi, plumbing, electrical, furniture, housekeeping, written with Literal) and description (a string).",
+            "Give lab-chat the schema with with_structured_output, invoke it with the tenant's message: The shower in KHR-202 is leaking since yesterday",
+            "and print three lines from the Ticket you get back: Room: and its room_id, Issue: and its issue, Description: and its description."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "optional.py: what the message does not say",
+          "interview": false,
+          "body": [
+            "Not every message has every detail. Write a Pydantic model Lookup with four fields, each Optional (it may be None): tenant_id (a string), room_id (a string), ticket_id (a string) and issue (one of wifi, plumbing, electrical, furniture, housekeeping).",
+            "Extract it with lab-chat from each of these three messages, in order, and print each result's model_dump(), one per line:",
+            "My Wi-Fi is down, I'm T1047 in HIN-101",
+            "geyser band hai since morning",
+            "Any update on TK5012?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "classify_all.py: 31 messages, scored",
+          "interview": false,
+          "body": [
+            "Faisal asks how often the assistant gets the topic right. Write a Pydantic model Intent with one field, intent: one of rent, deposit, notice, maintenance, guest, food, room_change, complaint, praise.",
+            "Classify every message in /workspace/data/messages.jsonl (one JSON object per line, with id, text and label) with lab-chat and with_structured_output, in the file's order. For each message the model gets wrong, print its id, a colon and a space, then expected, the true label, a comma and a space, got and the model's intent, for example: M099: expected rent, got food",
+            "Then print the score last: Correct: N of 31"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: schema_vs_prompt.py, why a schema beats asking for JSON",
+          "interview": true,
+          "body": [
+            "Ask lab-chat for the same thing twice, for the message: Hi, the tap in HIN-205 keeps leaking",
+            "First with only a prompt: the system message Extract the room and the problem from the tenant's message as JSON. and the message as the human message. Parse the reply's text with json.loads.",
+            "Then with a schema: a Pydantic model Ticket with room_id (a string) and issue (one of wifi, plumbing, electrical, furniture, housekeeping), through with_structured_output, with the message alone.",
+            "Print two lines: Prompt only: and the list of keys of the parsed JSON, then Schema: and the list of the Ticket's field names as they came back (the keys of its model_dump()).",
+            "The interviewer will ask why a schema beats \"reply in JSON\"."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Asking for JSON in the prompt, and why it is fragile.",
+        "A Pydantic schema and with_structured_output: an object back, not text.",
+        "What LangChain sends: the schema in the request's response_format.",
+        "Literal and Optional: fixed choices, and fields that may be missing.",
+        "When the answer does not fit: the validation error."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/chains",
+          "text": "3. Chains"
+        },
+        {
+          "href": "/learn/langchain-python/streaming-and-batching",
+          "text": "5. Streaming and batching"
+        }
+      ],
+      "metaDescription": "Learn to describe the data you want as a Pydantic class, get it back from a model as an object with with_structured_output, use Literal for a fixed set of…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/structured-output",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "streaming-and-batching",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Streaming and batching",
+      "eyebrow": "LangChain and LangGraph · Chapter 5 of 25",
+      "lead": "By the end of this chapter you can show a reply while the model is still writing it with stream, send many requests at once with batch and limit how many are in flight with max_concurrency, run requests side by side with ainvoke and asyncio.gather, and time each way to choose between them. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can show a reply while the model is still writing it with stream, send many requests at once with batch and limit how many are in flight with max_concurrency, run requests side by side with ainvoke and asyncio.gather, and time each way to choose between them. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>invoke</code> waits for the whole reply. For one tenant that is fine. Two things at RoomRaja make it hurt:</p>\n<ul><li><strong>Tanvi</strong> tested the assistant on her phone and watched three seconds of nothing before a long answer appeared at once. Tenants think it is broken and type again.</li><li>At 9 am on the 5th, when rent is due, <strong>Faisal</strong> expects hundreds of messages within minutes. Asked one after another, each waits for the one before it.</li></ul>\n<p>Every Runnable you have met has two more ways to run, made for exactly these: <code>stream</code> and <code>batch</code>, plus async twins of all three.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stream_reply.py: a reply as it is written",
+          "interview": false,
+          "body": [
+            "Tanvi wants tenants to see the reply start at once, not after a pause. Stream lab-chat's reply to: Can my brother stay over on Saturday night?",
+            "Print each chunk's text as it arrives, on one line with nothing between the pieces, and end that line when the reply is done. Then print a second line: Chunks: and how many chunks carried text (skip the empty ones)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "batch_limited.py: 31 messages, three at a time",
+          "interview": false,
+          "body": [
+            "Faisal wants all 31 messages in /workspace/data/messages.jsonl labelled at once. Build a chain: a prompt (the system message Classify the tenant's message as one of: rent, deposit, notice, maintenance, guest, food, room_change, complaint, praise. Reply with the label only. and the human message {message}), a ChatOpenAI for lab-chat-limited, and a StrOutputParser.",
+            "lab-chat-limited answers at most 3 requests at a time and refuses a fourth with a 429 error. Run the chain on all 31 messages with one call to batch, never more than 3 at a time, and print one line per message, in the file's order: its id, a space, then the label."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "async_answers.py: five slow answers at the same time",
+          "interview": false,
+          "body": [
+            "lab-chat-slow takes about 4 seconds per answer. Ask it these five questions, in this order, at the same time with ainvoke and asyncio.gather, and print the five replies' texts, one per line, in the questions' order:",
+            "Is lunch included?",
+            "What is the notice period?",
+            "Can I pay rent in cash?",
+            "Can my sister stay over?",
+            "Is smoking allowed?",
+            "Asked one after another they take 20 seconds; together, about 4."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: timing.py, batch, async or one by one",
+          "interview": true,
+          "body": [
+            "Build a reply chain: a prompt (the system message You are RoomRaja's tenant assistant. and the human message {message}), lab-chat and a StrOutputParser. Take the texts of the first 10 messages in /workspace/data/messages.jsonl.",
+            "Run the chain on the 10 three ways, timing each with time.perf_counter: one by one with invoke in a loop, then with batch, then with ainvoke and asyncio.gather. Print three lines, the seconds with two decimals: One by one: 2.95s, Batch: 0.41s, Async: 0.38s (your numbers).",
+            "The interviewer will ask: RoomRaja must answer 500 tenants at 9 am when rent is due. Batch, async or threads, and what limit would you set?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "stream: the reply in pieces (chunks) as the model writes it.",
+        "batch: many inputs at once, outputs in order, with max_concurrency.",
+        "ainvoke and asyncio.gather: requests that wait together.",
+        "Timing: time.perf_counter around each way."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/structured-output",
+          "text": "4. Structured output"
+        },
+        {
+          "href": "/learn/langchain-python/tools",
+          "text": "6. Tools"
+        }
+      ],
+      "metaDescription": "Learn to show a reply while the model is still writing it with stream, send many requests at once with batch and limit how many are in flight with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/streaming-and-batching",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "tools",
+      "partNumber": 1,
+      "partTitle": "LangChain basics",
+      "title": "Tools",
+      "eyebrow": "LangChain and LangGraph · Chapter 6 of 25",
+      "lead": "By the end of this chapter you can turn a Python function into a tool with @tool, say what the model is really sent about it, offer tools to a model with bind_tools, read the tool_calls it answers with, run a tool yourself and send its result back as a ToolMessage, and explain why the model never runs anything. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a Python function into a tool with @tool, say what the model is really sent about it, offer tools to a model with bind_tools, read the tool_calls it answers with, run a tool yourself and send its result back as a ToolMessage, and explain why the model never runs anything. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangChain basics",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Since chapter 1 the model has answered RoomRaja's questions from what PG policies <em>usually</em> say. \"How much rent do I owe?\" has one right answer, in RoomRaja's rent ledger, and it is different for each of 124 tenants. No prompt can hold that. <strong>Faisal</strong> wants the real number, late fee and all. <strong>Mrunal</strong> wants a leaking tap to become a real ticket in RoomRaja's system, not a promise.</p>\n<p>RoomRaja's systems already know these things: <code>import roomraja</code> gives plain Python functions such as <code>roomraja.rent_due(\"T1042\")</code> and <code>roomraja.raise_ticket(...)</code>. This chapter lets the model <strong>ask</strong> for them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "two_tools.py: two RoomRaja tools",
+          "interview": false,
+          "body": [
+            "Turn two of RoomRaja's systems into tools with the @tool decorator. rent_due(tenant_id: str) returns roomraja.rent_due(tenant_id); raise_ticket(room_id: str, issue: str, description: str) returns roomraja.raise_ticket(room_id, issue, description). Give each a docstring that says what it does (the model reads it), and import roomraja.",
+            "Then print one line per tool, rent_due first: its name, its arguments' names in brackets separated by a comma and a space, a colon and a space, then its description. For example: get_room(room_id): Get a room's details.",
+            "Read every part from the tool objects; do not type them in."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "choose.py: the model chooses a tool",
+          "interview": false,
+          "body": [
+            "Bind your two tools, rent_due and raise_ticket, to lab-chat with bind_tools. Send each of these three messages on its own, in order:",
+            "kitna rent baaki hai? Main T1047 hoon",
+            "The tap in WAK-201 is leaking",
+            "What time is breakfast?",
+            "For each reply: if it has tool calls, print one line per call, the tool's name, a space, then its args dictionary as Python prints it; if it has none, print text: and a space, then the reply's text."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "round_trip.py: one round trip by hand",
+          "interview": false,
+          "body": [
+            "Answer a tenant's question with a tool, doing every step yourself. Bind rent_due and raise_ticket to lab-chat. Send a system message, You are RoomRaja's tenant assistant., and the human message: How much rent do I owe? I am T1004",
+            "Run the tool call the model asks for, send the conversation back with the model's message and the tool's result as a ToolMessage, and print only the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: never_runs.py, the model never runs anything",
+          "interview": true,
+          "body": [
+            "Bind only raise_ticket to lab-chat and send: The Wi-Fi in BAN-102 is not working",
+            "Print four lines. Text: and the reply's content with repr. Tool call: and the first tool call's name, a space, then its args. Before: and the error message roomraja.ticket_status raises for TK5061 (the next ticket's id) at this point. Then run the tool call yourself, and print After: and the status roomraja.ticket_status('TK5061') now gives.",
+            "The interviewer will ask: the model \"raised a ticket\". Did it? Who runs a tool, and why is that a good thing?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A tool: a function plus a description the model can read, made with @tool.",
+        "bind_tools: offering tools with every request.",
+        "tool_calls: the model's request to run a tool, with arguments.",
+        "ToolMessage: sending the result back, so the model can answer.",
+        "Who runs the tool: your code, never the model."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/streaming-and-batching",
+          "text": "5. Streaming and batching"
+        },
+        {
+          "href": "/learn/langchain-python/documents-and-splitters",
+          "text": "7. Documents and splitters"
+        }
+      ],
+      "metaDescription": "Learn to turn a Python function into a tool with @tool, say what the model is really sent about it, offer tools to a model with bind_tools, read the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/tools",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "documents-and-splitters",
+      "partNumber": 2,
+      "partTitle": "RAG with LangChain",
+      "title": "Documents and splitters",
+      "eyebrow": "LangChain and LangGraph · Chapter 7 of 25",
+      "lead": "By the end of this chapter you can say what RAG is and why it starts with cutting documents into pieces, turn RoomRaja's policy and FAQ into LangChain Documents with metadata, split them by their headings with MarkdownHeaderTextSplitter and by size with RecursiveCharacterTextSplitter, choose a chunk size by measuring it, and explain why a rule cut in half makes the model answer wrongly. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what RAG is and why it starts with cutting documents into pieces, turn RoomRaja's policy and FAQ into LangChain Documents with metadata, split them by their headings with MarkdownHeaderTextSplitter and by size with RecursiveCharacterTextSplitter, choose a chunk size by measuring it, and explain why a rule cut in half makes the model answer wrongly. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: RAG with LangChain",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 1 the model told a tenant that all three meals are included and that notice is 15 days on WhatsApp. Both wrong: it had never seen RoomRaja's policy. The fix was to <strong>give the model RoomRaja's facts</strong> in the request.</p>\n<p>The simplest way is to paste the whole policy into the system message. That works today: <code>policy.md</code> is 2,188 characters, and a question with the whole policy pasted in cost <strong>629 input tokens</strong> in the lab. But Tanvi's plans do not stop at one policy page. There is the FAQ, the house notes of six properties, the rent rules of every year, the maintenance manual. Pasted into every one of 120 tenants' messages, that is slow and expensive, and soon it does not fit in the model's window at all.</p>\n<p>So the assistant should send the model <strong>only the part that answers the question</strong>. That is <strong>RAG</strong>, retrieval-augmented generation: first <em>retrieve</em> the few pieces of your documents that fit the question, then let the model <em>generate</em> its answer from them. This class builds it in five chapters. This one is the first step: turning RoomRaja's files into pieces worth finding.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "load_docs.py: RoomRaja's files as Documents",
+          "interview": false,
+          "body": [
+            "Sid wants RoomRaja's two documents in LangChain's own shape before anything is searched. Read /workspace/data/policy.md and then /workspace/data/faq.md, and make one Document for each: the file's whole text as its page_content, and metadata with two keys, source (the file's name, like policy.md) and title (the file's first line without the \"# \" in front).",
+            "Then go through your list of Documents and print one line per Document, from its metadata and its text, written as: policy.md: RoomRaja tenant policy, N characters (N is the length of its page_content)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "by_headers.py: one chunk per section",
+          "interview": false,
+          "body": [
+            "Split /workspace/data/policy.md by its headings with MarkdownHeaderTextSplitter, splitting on # (stored as title) and ## (stored as section).",
+            "Print the number of chunks as N chunks, then one line per chunk, in order: the chunk's section from its metadata (or (none) when it has no section), a colon and a space, and how many rules the chunk holds, as 3 rules. A rule is a line of the chunk that starts with a digit."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "chunk_size.py: choose a chunk size by measuring",
+          "interview": false,
+          "body": [
+            "Faisal wants a number, not a guess. The policy's rules are the lines of /workspace/data/policy.md that start with a digit. For each chunk size 60, 100, 140 and 300, in that order, split the policy with RecursiveCharacterTextSplitter (chunk_overlap 0) and count the rules that are whole in some chunk (the rule's line appears in it, unchanged).",
+            "Print one line per size: 60: N chunks, W of R rules whole (R is the number of rules). Then a last line: Smallest size with every rule whole: and that size, worked out from your measurements."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cut_rule.py, half a rule",
+          "interview": true,
+          "body": [
+            "Split /workspace/data/policy.md with RecursiveCharacterTextSplitter, chunk_size 60 and chunk_overlap 0, and take the chunk that starts with 4.2 (the first half of rule 4.2). Take the whole rule too: the line of the file that starts with 4.2.",
+            "Ask lab-chat the same question twice, exactly: Do I need approval for an overnight guest? Each time send a system message, Answer only from the policy below., a blank line, a line Policy:, and then the text (first the half, then the whole rule), followed by the question as the human message.",
+            "Print two lines: Half: and the first reply, then Whole: and the second reply.",
+            "The interviewer will ask why the half rule answers wrongly, and what that says about choosing a chunk size."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Document: LangChain's piece of text with metadata.",
+        "Loading files by hand into Documents.",
+        "MarkdownHeaderTextSplitter: one piece per heading.",
+        "RecursiveCharacterTextSplitter: pieces of a chosen size, with overlap.",
+        "Measuring a chunk size instead of guessing it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/tools",
+          "text": "6. Tools"
+        },
+        {
+          "href": "/learn/langchain-python/embeddings-and-vector-stores",
+          "text": "8. Embeddings and vector stores"
+        }
+      ],
+      "metaDescription": "Learn to say what RAG is and why it starts with cutting documents into pieces, turn RoomRaja's policy and FAQ into LangChain Documents with metadata, split…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/documents-and-splitters",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "embeddings-and-vector-stores",
+      "partNumber": 2,
+      "partTitle": "RAG with LangChain",
+      "title": "Embeddings and vector stores",
+      "eyebrow": "LangChain and LangGraph · Chapter 8 of 25",
+      "lead": "By the end of this chapter you can say what an embedding is and why texts with the same meaning get nearby numbers, make embeddings with LangChain's OpenAIEmbeddings (and avoid the trap that breaks it on any server that is not OpenAI's), compare two texts with cosine similarity, put RoomRaja's rules in an InMemoryVectorStore, search it with scores, and search only part of it with a metadata filter. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what an embedding is and why texts with the same meaning get nearby numbers, make embeddings with LangChain's OpenAIEmbeddings (and avoid the trap that breaks it on any server that is not OpenAI's), compare two texts with cosine similarity, put RoomRaja's rules in an InMemoryVectorStore, search it with scores, and search only part of it with a metadata filter. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: RAG with LangChain",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 7 cut RoomRaja's documents into pieces. Now the assistant must find <strong>the piece that answers a tenant's question</strong>. The first idea is to search for the question's words. Mrunal tries it with a real message:</p>\n<blockquote><p>Can I have a cigarette upstairs?</p></blockquote>\n<p>The rule that answers it is 8.2: \"Smoking and alcohol are not allowed anywhere in the property.\" Not one word is shared: no \"cigarette\", no \"upstairs\", no \"have\". A word search finds nothing, or finds the wrong rule because of \"can\" and \"I\". Tenants write in their own words, in English and Hinglish; the policy is written in Faisal's. The search has to compare <strong>meanings</strong>, not spellings. That is what embeddings do.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "embed_compare.py: two rules, one question",
+          "interview": false,
+          "body": [
+            "Make an OpenAIEmbeddings for the model lab-embed that works against the lab model (it must send text, not token ids). Embed the tenant's question, Are guests allowed at night?, with embed_query, and the two lines of /workspace/data/policy.md that start with 4.2 and 5.1 (whole lines, numbers included) with one call to embed_documents.",
+            "Print three lines: Dimensions: and the length of the question's vector, then 4.2: and the cosine similarity between the question and rule 4.2, then 5.1: and the same for rule 5.1. Write each similarity with two decimals, like 0.57."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "policy_store.py: the policy in a vector store",
+          "interview": false,
+          "body": [
+            "Make one Document per rule of /workspace/data/policy.md: every line that starts with a digit, whole, as its page_content, and metadata with rule (the rule's number, like 2.2) and section (the text of the ## heading above it after the number and the dot, like Security deposit). Add them all to an InMemoryVectorStore that uses lab-embed (as in task 1).",
+            "Search it with similarity_search_with_score for the tenant's question, Can my parents stay the night?, with k=3, and print one line per result, best first: the rule's number, a space, and its score with two decimals."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "filtered.py: search one section only",
+          "interview": false,
+          "body": [
+            "Build the same store as in task 2 (one Document per rule, with rule and section in the metadata). Faisal only cares about money: search for Is there a fee? with k=2 twice, first in the whole store, then only in the section Rent, using the store's filter.",
+            "Print two lines: All: and the two rules' numbers, joined with a comma and a space, then Rent: and the two rules' numbers from the filtered search, the same way."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: money_back.py, no words in common",
+          "interview": true,
+          "body": [
+            "Build the store of task 2 and search it for the tenant's question Will I get my money back? with k=1.",
+            "Print three lines: the closest rule's text (its whole page_content), then Score: and its score with two decimals, then Words in common: and the words the question and the rule's text share, in alphabetical order joined with a comma and a space, or none when they share none. A word is a run of letters, lowercased.",
+            "The interviewer will ask why a question that shares no words with a rule still finds it, and when that can go wrong."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Embeddings: a text as a list of numbers that stands for its meaning.",
+        "OpenAIEmbeddings against the lab model, and check_embedding_ctx_length.",
+        "Cosine similarity: how close two meanings are, as one number.",
+        "InMemoryVectorStore: Documents with their embeddings, searched by meaning.",
+        "Scores and filters: how close each result is, and searching part of the store."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/documents-and-splitters",
+          "text": "7. Documents and splitters"
+        },
+        {
+          "href": "/learn/langchain-python/retrievers-and-rag-chains",
+          "text": "9. Retrievers and RAG chains"
+        }
+      ],
+      "metaDescription": "Learn to say what an embedding is and why texts with the same meaning get nearby numbers, make embeddings with LangChain's OpenAIEmbeddings (and avoid the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/embeddings-and-vector-stores",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "retrievers-and-rag-chains",
+      "partNumber": 2,
+      "partTitle": "RAG with LangChain",
+      "title": "Retrievers and RAG chains",
+      "eyebrow": "LangChain and LangGraph · Chapter 9 of 25",
+      "lead": "By the end of this chapter you can turn a vector store into a retriever, build a RAG chain with the | pipe (retrieve, format, prompt, model, parser), make the model answer only from what was retrieved and say \"I don't know\" otherwise, return the sources with the answer, and explain why the deposit question from chapter 1 is now answered right. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a vector store into a retriever, build a RAG chain with the | pipe (retrieve, format, prompt, model, parser), make the model answer only from what was retrieved and say \"I don't know\" otherwise, return the sources with the answer, and explain why the deposit question from chapter 1 is now answered right. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: RAG with LangChain",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1 asked the model \"When will I get my deposit back after I move out?\" and it said 7 days, in full. The policy says 15 working days, minus dues. Chapter 7 cut the policy into rules; chapter 8 put them in a vector store that finds the rules closest to a question. Two pieces are still missing: <strong>putting what the store finds into the model's request</strong>, and <strong>telling the model to use only that</strong>. Together, that is a RAG chain: the piece of the assistant Tanvi has been waiting for.</p>\n<p>You already have the tools to build it: a prompt template (chapter 2), the <code>|</code> pipe that joins Runnables into a chain, and <code>StrOutputParser</code> (chapter 3). This chapter adds three small pieces: the <strong>retriever</strong>, <strong>RunnablePassthrough</strong>, and <strong>a dictionary inside a chain</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "retriever.py: a search you can pipe",
+          "interview": false,
+          "body": [
+            "Build the store of chapter 8: one Document per rule of /workspace/data/policy.md (the whole line as page_content; rule and section in the metadata) in an InMemoryVectorStore that uses lab-embed with check_embedding_ctx_length=False.",
+            "Turn it into a retriever that returns 2 Documents, invoke it with the tenant's question Can I smoke on the terrace?, and print the page_content of each Document it returns, one per line, in the order it returns them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rag_chain.py: the RAG chain",
+          "interview": false,
+          "body": [
+            "Build the store of task 1 and a retriever with k=3. Make one chain with the pipe: a dictionary whose context is the retriever piped into a function that joins the Documents' page_content with newlines, and whose question is the question itself; then a ChatPromptTemplate; then ChatOpenAI with lab-chat; then StrOutputParser.",
+            "The template has two messages: the system message, exactly You are RoomRaja's tenant assistant. Answer only from the context below. If the context does not say, say you don't know. then a blank line, a line Context:, and the context; and the human message, the question.",
+            "Invoke the chain with Is breakfast included? and then with Is there a swimming pool?, and print each answer on its own line."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "with_sources.py: answers with sources",
+          "interview": false,
+          "body": [
+            "Build the store and a retriever with k=3, and the prompt, model and parser of task 2 (the same system message). Make a chain that returns a dictionary with three keys: docs (the Documents the retriever found), question, and answer (the model's answer, made from those same Documents).",
+            "Invoke it with How long does a plumbing repair take? and print two lines: the answer, then Sources: and the rule numbers of the retrieved Documents, in the order they were retrieved, joined with a comma and a space."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: deposit_right.py, the deposit question, now right",
+          "interview": true,
+          "body": [
+            "Chapter 1's question, exactly: When will I get my deposit back after I move out?",
+            "Ask it twice: first to ChatOpenAI with lab-chat alone (the question only, no system message), then through the RAG chain of task 2 (k=3, the same system message).",
+            "Print two lines: Without RAG: and the model's answer, then With RAG: and the chain's answer.",
+            "The interviewer will ask what changed between the two answers, and what could still make the RAG answer wrong."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Retrievers: a vector store as a Runnable, with as_retriever and k.",
+        "The RAG chain: retrieve, format, prompt, model, parser.",
+        "Grounding: answer only from the context, and \"I don't know\".",
+        "Sources: the answer and the Documents it came from, together."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/embeddings-and-vector-stores",
+          "text": "8. Embeddings and vector stores"
+        },
+        {
+          "href": "/learn/langchain-python/pgvector",
+          "text": "10. PGVector: a vector store in Postgres"
+        }
+      ],
+      "metaDescription": "Learn to turn a vector store into a retriever, build a RAG chain with the | pipe (retrieve, format, prompt, model, parser), make the model answer only from…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/retrievers-and-rag-chains",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "pgvector",
+      "partNumber": 2,
+      "partTitle": "RAG with LangChain",
+      "title": "PGVector: a vector store in Postgres",
+      "eyebrow": "LangChain and LangGraph · Chapter 10 of 25",
+      "lead": "By the end of this chapter you can keep RoomRaja's documents and their embeddings in Postgres with LangChain's PGVector, so they survive a restart; give each Document an id and use it to update and delete; search only one property's documents with a metadata filter; and say when an in-memory store is enough and when you need a database. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep RoomRaja's documents and their embeddings in Postgres with LangChain's PGVector, so they survive a restart; give each Document an id and use it to update and delete; search only one property's documents with a metadata filter; and say when an in-memory store is enough and when you need a database. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: RAG with LangChain",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The RAG chain of chapter 9 starts by building its store: it reads the policy, embeds all 22 rules, and keeps them in a Python dictionary. When the program ends, the dictionary is gone. Every restart embeds everything again.</p>\n<p>For 22 rules that is a fraction of a second. For RoomRaja next year (six properties' house notes, every version of the policy, the maintenance manual, thousands of past answers) it is minutes and money on every deploy, and each copy of the assistant keeps its own store in its own memory. Faisal also brings real news: <strong>policy version 5</strong> is coming, with a new late fee. With an in-memory store, the only way to change one rule is to rebuild everything.</p>\n<p>RoomRaja already runs Postgres. With the <strong>pgvector</strong> extension, Postgres stores vectors and finds the nearest ones, next to the rest of the data. LangChain's <code>PGVector</code> is a vector store that lives there.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pg_store.py: a store that survives a restart",
+          "interview": false,
+          "body": [
+            "Make a PGVector store with lab-embed (check_embedding_ctx_length=False), the collection name policy, and the connection string postgresql+psycopg:// (it finds the lab's database from the PG environment variables).",
+            "The program does one of two jobs, by its first command-line argument. With load: make one Document per rule of /workspace/data/policy.md (the whole line as page_content; rule and section in the metadata, as in chapter 8), add them all with the ids policy-1.1, policy-1.2 and so on (policy- and the rule's number), and print Stored N rules. With anything else: that argument is a question; print the page_content of the closest rule (k=1), and load nothing.",
+            "The Check runs load twice (the store must still hold each rule once), then asks a question in a separate run."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "update_policy.py: version 4 to version 5",
+          "interview": false,
+          "body": [
+            "Use the same store as task 1 (collection policy). First load version 4: the rules of /workspace/data/policy.md as in task 1, with the ids policy-1.1 and so on, and metadata rule, section and version (the number 4).",
+            "Then apply Faisal's version 5, by id: rule 1.2 becomes exactly 1.2 From the 6th, a late fee of ₹150 per day is added, up to ₹2,000 in a month. (metadata rule 1.2, section Rent, version 5), and rule 3.3 is removed.",
+            "Finally print the page_content of the closest rule to What is the late fee? (k=1)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "per_property.py: one property's documents",
+          "interview": false,
+          "body": [
+            "Make a PGVector store (lab-embed, the connection string of task 1) with the collection name house. Add, with ids:",
+            "one house note per property of /workspace/data/properties.json, in the file's order: the text Name is in Area. Its property manager is Manager. (for example RoomRaja Baner is in Baner. Its property manager is Aditya Kale.), metadata property_id (the property's id, like BAN), id house- and the property's id;",
+            "then one Document per rule line of /workspace/data/policy.md (the whole line), metadata property_id ALL, id house- and the rule's number.",
+            "A tenant at Kharadi (KHR) asks Who is the manager here? Search with k=1 twice and print two lines: All: and the closest Document's text with no filter, then KHR: and the closest Document's text among those whose property_id is KHR or ALL."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: restart.py, in memory or Postgres",
+          "interview": true,
+          "body": [
+            "Make the policy's rule Documents (as in task 1) with the ids restart-1.1, restart-1.2 and so on, and two stores with lab-embed: an InMemoryVectorStore, and a PGVector with the collection name restart (the connection string of task 1).",
+            "For each store, In memory first, then Postgres: count how many of the ids it already holds (get_by_ids), print In memory: N rules at start (or Postgres: N rules at start), and add the Documents with their ids only when it does not hold them all.",
+            "The Check runs the program twice. The interviewer will ask which store RoomRaja's assistant needs, and when an in-memory store is the right choice."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "PGVector: a LangChain vector store in Postgres, and the tables it makes.",
+        "Persistence: load once, search from any later run.",
+        "Ids: updating and deleting one Document, and the trap with collections.",
+        "Filters on metadata: a dictionary instead of a function.",
+        "In memory or Postgres, and when."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/retrievers-and-rag-chains",
+          "text": "9. Retrievers and RAG chains"
+        },
+        {
+          "href": "/learn/langchain-python/better-retrieval",
+          "text": "11. Better retrieval"
+        }
+      ],
+      "metaDescription": "Learn to keep RoomRaja's documents and their embeddings in Postgres with LangChain's PGVector, so they survive a restart; give each Document an id and use it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/pgvector",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "better-retrieval",
+      "partNumber": 2,
+      "partTitle": "RAG with LangChain",
+      "title": "Better retrieval",
+      "eyebrow": "LangChain and LangGraph · Chapter 11 of 25",
+      "lead": "By the end of this chapter you can tell why a RAG answer went wrong when the search did, get more varied results with MMR, let the model turn a tenant's question into a better search (a metadata filter), split a message with several questions into several searches, and notice when the search found nothing worth sending to the model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell why a RAG answer went wrong when the search did, get more varied results with MMR, let the model turn a tenant's question into a better search (a metadata filter), split a message with several questions into several searches, and notice when the search found nothing worth sending to the model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: RAG with LangChain",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 9's chain answered most questions right, and its sources showed when it did not: for \"What is the late fee for rent?\" the retriever brought rules 1.1, 1.3 and 3.3, and the model correctly said it did not know. <strong>A RAG chain is only as good as what it retrieves.</strong> The model cannot use a rule it was never given, and it will happily use a wrong one.</p>\n<p>Mrunal now brings the messages that really arrive. They are not tidy one-line questions:</p>\n<ul><li><strong>Hinglish</strong>: \"deposit kab tak wapas milega?\". lab-embed was trained mostly on English; Hindi words written in English letters land in odd places.</li><li><strong>Several questions in one message</strong>: rent, guests and food in three lines.</li><li><strong>Repeats</strong>: the FAQ and the policy say the same thing twice, so the top three results can be the same fact three times.</li><li><strong>Questions the policy does not answer</strong>, which still have a \"closest\" rule.</li></ul>\n<p>This chapter adds four small techniques around the retriever, each with pieces you already know.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "mmr.py: MMR versus similarity",
+          "interview": false,
+          "body": [
+            "Make one InMemoryVectorStore (lab-embed, as in chapter 8) holding the policy's rules and the FAQ's answers. A rule is a line of /workspace/data/policy.md that starts with a digit: the whole line as page_content, and metadata ref, the rule's number (like 3.1). An answer is a paragraph of /workspace/data/faq.md (the file split at blank lines) that starts with **: the paragraph without spaces or newlines around it as page_content, and metadata ref, the question between the first two pairs of asterisks (like How do I give notice?). Add the rules first, then the answers.",
+            "For the question Moving out: notice and inspection, search with k=3 twice: by similarity, then by MMR with fetch_k=8 and lambda_mult=0.5. Print two lines: Similarity: and the three results' refs joined with a space, a bar and a space ( | ), then MMR: and the MMR results' refs the same way."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "pick_section.py: the model writes the search",
+          "interview": false,
+          "body": [
+            "Build chapter 8's store of the policy's rules (rule and section in the metadata). Make a Pydantic model with one field, section, whose type is a Literal of the eight sections: Rent, Security deposit, Notice period and lock-in, Guests, Food, Room changes, Maintenance, House rules. Use lab-chat's with_structured_output with it to pick the section of the tenant's question, exactly: deposit kab tak wapas milega?",
+            "Then search the store for the question with k=1 twice: without a filter, and only in the section the model picked. Print three lines: Section: and the section, Without: and the first search's rule number, With: and the second search's rule number."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "multi_query.py: one search per question",
+          "interview": false,
+          "body": [
+            "Build a store of the policy's rules (each whole rule line, with its number in the metadata as rule). The tenant's message, exactly: Can I change my room for free? When are quiet hours? How long does a Wi-Fi repair take?",
+            "Ask lab-chat to split it: the system message, exactly, Summarize the tenant's message as bullets: the questions they ask. and the message as the human message. Each non-empty line of the reply, without its leading dash and space, is one question.",
+            "Print two lines: One search: and the rule numbers of a k=3 search for the whole message, joined with a comma and a space; then Per question: and, for each question in order, the rule number of a k=1 search, joined the same way, each rule only once."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: nothing_found.py, a Hinglish question that finds nothing",
+          "interview": true,
+          "body": [
+            "Build a store of the policy's rules (each whole rule line, with its number in the metadata as rule). A tenant writes, exactly: geyser band hai, garam paani nahi aa raha",
+            "Search with scores, k=3, and print one line per result: the rule number, a space, the score with two decimals. Then, if the best score is below 0.3, print Nothing found: passing this to Mrunal; otherwise print Found: and the best rule's page_content.",
+            "The interviewer will ask why this message finds nothing in RoomRaja's policy, and what the assistant should do with such messages."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MMR: results that are relevant and different from each other.",
+        "The model writes the search: structured output picks a section to filter by.",
+        "Several queries for a message with several questions.",
+        "When retrieval finds nothing: a score threshold and a handover."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/pgvector",
+          "text": "10. PGVector: a vector store in Postgres"
+        },
+        {
+          "href": "/learn/langchain-python/your-first-graph",
+          "text": "12. Your first graph"
+        }
+      ],
+      "metaDescription": "Learn to tell why a RAG answer went wrong when the search did, get more varied results with MMR, let the model turn a tenant's question into a better search…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/better-retrieval",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "your-first-graph",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "Your first graph",
+      "eyebrow": "LangChain and LangGraph · Chapter 12 of 25",
+      "lead": "By the end of this chapter you can say what LangGraph is for, build a graph from a state, nodes and edges, run it with invoke, watch what each node did with stream, and explain exactly what LangGraph does with the dictionary a node returns. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what LangGraph is for, build a graph from a state, nodes and edges, run it with invoke, watch what each node did with stream, and explain exactly what LangGraph does with the dictionary a node returns. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Mrunal's most common message is a repair: \"the tap in my room is leaking\". Answering it is not one call to a model. Someone has to read the message and find the room and the problem, raise a ticket in RoomRaja's system, and write back to the tenant with the ticket number and how long the fix will take. Three steps, one after the other, each using what the step before found.</p>\n<p>A chain (chapter 3) can do a straight line like that. But Tanvi's list does not stay straight for long: a rent question needs a different path from a repair, a failed step should be tried again, an agent goes round and round between the model and its tools, and a conversation has to be remembered between messages. <strong>LangGraph</strong> is LangChain's library for programs like these: steps that share what they know, branch, loop, and can pause and resume. This chapter builds its smallest graph, from zero.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "two_nodes.py: a graph with two nodes",
+          "interview": false,
+          "body": [
+            "Build your first LangGraph graph. Its state is a TypedDict with four keys: tenant_id, name, room_id and welcome (all strings). Two nodes run one after the other: look_up, which finds the tenant with roomraja.get_tenant and returns their name and room_id, then welcome, which returns the welcome text:",
+            "Welcome to RoomRaja, NAME! Your room is ROOM.",
+            "Edges go from START to look_up, from look_up to welcome, and from welcome to END. Compile it into a variable called graph, invoke it with the tenant_id T1015, and print only the welcome text. The check also invokes your graph with other tenants."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ticket_flow.py: a three-step ticket workflow",
+          "interview": false,
+          "body": [
+            "Mrunal's most common message is a repair. Build a graph whose state has the keys message, room_id, issue, ticket_id, hours and reply, with three nodes in a line:",
+            "extract: asks lab-chat for the room and the issue with structured output (a Pydantic model with room_id, and issue as one of wifi, plumbing, electrical, furniture, housekeeping), sending the tenant's message alone.",
+            "file_ticket: raises the ticket with roomraja.raise_ticket(room_id, issue, message) and returns its ticket_id and fix_within_hours (as hours).",
+            "write_reply: returns the reply, written exactly as: Ticket TICKET raised for ROOM (ISSUE). We will fix it within HOURS hours.",
+            "Compile it as graph, invoke it with the message The tap in WAK-203 has been leaking since last night and print the reply."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "each_step.py: the state after each node",
+          "interview": false,
+          "body": [
+            "Faisal wants to see what each step of the notice workflow did. Build a graph whose state has tenant_id, name, last_day and message, with three nodes in a line: look_up returns the tenant's name (roomraja.get_tenant), give_notice returns last_day from roomraja.give_notice, and confirm returns the message:",
+            "NAME, your notice is recorded. Your last day is LAST_DAY.",
+            "Each node returns only the one key it fills. Do not invoke the graph: stream it with the tenant_id T1030 and, for every node that ran, print one line: the node's name, a colon and a space, then the dictionary it returned."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: node_returns.py, what a node returns",
+          "interview": true,
+          "body": [
+            "The interviewer asks: what does a node return, and what does LangGraph do with it? Answer with a program. The state has two keys, message and intent. Build three one-node graphs (the node is called tag, from START to tag to END), each invoked with the message Can my brother stay over on Saturday? and print three lines:",
+            "Kept: and the state from a graph whose node returns {\"intent\": \"guest\"}",
+            "Typo: and the state from a graph whose node returns the misspelt {\"intnet\": \"guest\"}",
+            "Not a dict: and the name of the error's class when the node returns the plain string guest",
+            "Be ready to explain each line."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The state: one dictionary every step reads and adds to.",
+        "Nodes: plain Python functions, one per step.",
+        "Edges, START and END: the order the steps run in.",
+        "compile, invoke and stream: running a graph and watching each step.",
+        "What a node returns, and what LangGraph does with it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/better-retrieval",
+          "text": "11. Better retrieval"
+        },
+        {
+          "href": "/learn/langchain-python/branches-and-loops",
+          "text": "13. Branches and loops"
+        }
+      ],
+      "metaDescription": "Learn to say what LangGraph is for, build a graph from a state, nodes and edges, run it with invoke, watch what each node did with stream, and explain…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/your-first-graph",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "branches-and-loops",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "Branches and loops",
+      "eyebrow": "LangChain and LangGraph · Chapter 13 of 25",
+      "lead": "By the end of this chapter you can make a graph choose its next step from the state, draw a graph to check its shape, build a loop that goes back to an earlier step, and make sure every loop stops, even when the model never gives you what you were waiting for. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make a graph choose its next step from the state, draw a graph to check its shape, build a loop that goes back to an earlier step, and make sure every loop stops, even when the model never gives you what you were waiting for. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 12's graphs run in a straight line: every node, every time. Real messages are not like that. Mrunal's phone has rent questions for Faisal, repairs for her own team and guest requests for the front desk, and each needs a different next step. Faisal's reminders should go out again until the rent is paid, but not forever. And the model itself fails now and then: a busy server, a rate limit. The assistant should try again, and give up politely when the model is down.</p>\n<p>All three are the same two ideas: a <strong>branch</strong> (the graph picks the next node from the state) and a <strong>loop</strong> (an edge back to a node that already ran). With them, a graph can do what a chain cannot.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "route.py: route by intent",
+          "interview": false,
+          "body": [
+            "Every message should go to the right person. Build a graph whose state has message, intent and reply. The classify node asks lab-chat for the message's intent with structured output (a Pydantic model whose intent is one of rent, deposit, notice, maintenance, guest, food, room_change, complaint, praise), sending the message alone. Then a conditional edge from classify picks one of three nodes, each returning the reply:",
+            "finance, for rent and deposit: Faisal will reply about your INTENT today.",
+            "repairs, for maintenance: Mrunal is sending someone to fix it.",
+            "front_desk, for everything else: Thanks! The front desk will get back to you.",
+            "All three go to END. Compile it as graph, invoke it once for each of these messages, in order, and print one line each: the intent, a colon and a space, then the reply.",
+            "I paid rent on the 8th, why is there a late fee",
+            "The fan in my room is making a loud noise",
+            "Can my parents stay over this weekend?",
+            "The check also sends your graph other messages."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "retry.py: a retry loop that stops",
+          "interview": false,
+          "body": [
+            "The assistant must survive a model that fails now and then, and give up politely when it is down. Build a graph whose state has question, model, attempts (an int) and reply. The ask node makes a ChatOpenAI for the state's model with max_retries=0, adds one to attempts, and sends the question alone; on success it returns attempts and the reply's text, and on any exception only attempts. After ask, a routing function goes to END when there is a reply, back to ask while attempts is under 3, and otherwise to give_up, whose reply is:",
+            "Sorry, the assistant is busy. Mrunal will reply soon.",
+            "give_up goes to END. Compile it as graph, invoke it with the question Is there a gym at the Baner property?, the model lab-chat-flaky and attempts 0, and print two lines: Attempts: and the number, then the reply. The check also runs your graph with lab-chat-down and lab-chat."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "draw.py: the graph, drawn",
+          "interview": false,
+          "body": [
+            "Tanvi wants a picture of the routing graph for the team. Build the same graph as task 1 (copy it), but do not invoke it: print only its Mermaid drawing, from the compiled graph's get_graph and then draw_mermaid. The drawing must show the three places classify can go, as dotted arrows, and no arrow from classify straight to END."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: endless.py, the loop that never ends",
+          "interview": true,
+          "body": [
+            "A draft loop: the write_draft node sends lab-chat a system message, Answer in at most 10 words., and the question When is rent due?, and returns the reply as draft and drafts plus one. The state has question, draft and drafts (an int, starting at 0). After write_draft, a routing function goes to END when the draft has at most 10 words, and otherwise back to write_draft.",
+            "First run it as it is with a recursion_limit of 5 in the config, catch the error and print Endless: and the error's class name. Then build it again with a routing function that also stops once drafts reaches 3, run it with no limit, and print Fixed:, the number of drafts, the word drafts, a colon and a space, then the last draft. For example: Fixed: 3 drafts: the draft.",
+            "The interviewer will ask: why does the first loop never end, how many model calls would it have made without the limit, and what is the real fix?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Conditional edges: a routing function that reads the state and names the next node.",
+        "The path map: telling LangGraph where a branch can go, and drawing the graph to check.",
+        "Loops: an edge back, a counter in the state, and a stop.",
+        "The recursion limit: LangGraph's safety net for a loop that never stops.",
+        "Model failures inside a node: catching them, and why ChatOpenAI retries by itself."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/your-first-graph",
+          "text": "12. Your first graph"
+        },
+        {
+          "href": "/learn/langchain-python/an-agent-by-hand",
+          "text": "14. An agent by hand"
+        }
+      ],
+      "metaDescription": "Learn to make a graph choose its next step from the state, draw a graph to check its shape, build a loop that goes back to an earlier step, and make sure…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/branches-and-loops",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "an-agent-by-hand",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "An agent by hand",
+      "eyebrow": "LangChain and LangGraph · Chapter 14 of 25",
+      "lead": "By the end of this chapter you can build an agent as a LangGraph graph: a messages state that grows instead of being replaced, a model node, a node that runs the tools the model asks for, and the routing that sends the run back to the model until it answers. You can also point at the loop in the graph and say what ends it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build an agent as a LangGraph graph: a messages state that grows instead of being replaced, a model node, a node that runs the tools the model asks for, and the routing that sends the run back to the model until it answers. You can also point at the loop in the graph and say what ends it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 6 you did one tool round trip by hand: bind the tools, read the model's <code>tool_calls</code>, run the tool yourself, send a <code>ToolMessage</code> back, ask again. That is one round. A tenant's question may need two tools, or a second round after the first result, and you do not know in advance how many. An <strong>agent</strong> is that round trip in a loop: the model asks, the tools run, the model reads the results, and it goes round again until the model answers in words.</p>\n<p>Chapter 13 gave you everything a loop needs: a node, a routing function, an edge back. This chapter builds the agent loop out of them, using three pieces LangGraph provides for exactly this: <code>MessagesState</code>, <code>ToolNode</code> and <code>tools_condition</code>. Chapter 15's <code>create_agent</code> builds this same graph in one line; here you see every part of it first.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "agent_graph.py: the agent loop as a graph",
+          "interview": false,
+          "body": [
+            "Build the agent loop as a LangGraph graph. Make one tool, ticket_status, with @tool around roomraja.ticket_status (a ticket_id parameter and a docstring). The state is MessagesState. The model node invokes lab-chat, with the tools bound, on the state's messages and returns the reply as a one-item list under messages; the tools node is a ToolNode of the same tools. Edges: START to model, a conditional edge from model with tools_condition, and tools back to model.",
+            "Compile it as graph, invoke it with the human message What is the status of TK5033? and print only the text of the last message."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "roomraja_tools.py: RoomRaja's tools in the graph",
+          "interview": false,
+          "body": [
+            "Give the agent four tools, each a @tool around RoomRaja's function of the same name and parameters, with a docstring saying what it returns: get_tenant(tenant_id), rent_due(tenant_id), raise_ticket(room_id, issue, description) and ticket_status(ticket_id). Build the same graph as task 1 with all four, compile it as graph, and invoke it once for each question, in order, each as a new conversation:",
+            "I am T1061. How much rent do I owe?",
+            "The light in KHR-202 is not working, please fix it",
+            "Is breakfast included?",
+            "For each, print one line: the names of the tools the model asked for in that run, joined with a comma and a space (or the words no tools), then a colon and a space, then the final answer's text."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_tools.py: two tools in one turn",
+          "interview": false,
+          "body": [
+            "Use task 2's graph and tools. Invoke it with the human message I am T1088, how much rent do I owe? Also what is the status of TK5047? and print every message of the final state, one line each, by its type:",
+            "a human message: human: and its text",
+            "an AI message that asks for tools: ai: asks and the tool names, joined with a comma and a space",
+            "a tool message: tool: and the tool's name",
+            "any other AI message: ai: and its text"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: where_loop.py, where the loop is",
+          "interview": true,
+          "body": [
+            "Write a function that builds task 1's graph (the ticket_status tool) for a model name you pass it. For lab-chat, then lab-chat-loopy (a model that asks for the same tool again after every result), stream the graph with the human message What is the status of TK5040? and a recursion_limit of 6 in the config, and print one line: the model's name, a colon and a space, then the names of the nodes that ran, joined with an arrow ( -&gt; ). If the run stops with an error, add a space and the error's class name in brackets.",
+            "The interviewer will ask: where is the loop in this graph, what normally ends it, and what ended the second run?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MessagesState and add_messages: a state key that adds to a list.",
+        "The model node: a model with tools bound, given the whole conversation.",
+        "ToolNode: runs every tool call of the last AI message.",
+        "tools_condition: the routing function that ends the loop.",
+        "The loop: where it is in the graph, and what stops it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/branches-and-loops",
+          "text": "13. Branches and loops"
+        },
+        {
+          "href": "/learn/langchain-python/create-agent",
+          "text": "15. create_agent"
+        }
+      ],
+      "metaDescription": "Learn to build an agent as a LangGraph graph: a messages state that grows instead of being replaced, a model node, a node that runs the tools the model asks…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/an-agent-by-hand",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "create-agent",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "create_agent",
+      "eyebrow": "LangChain and LangGraph · Chapter 15 of 25",
+      "lead": "By the end of this chapter you can build RoomRaja's agent in one call with create_agent, say exactly what graph it builds, give it a system prompt, make it answer in a Pydantic schema, put middleware around its model calls, and decide when to use it and when to write the graph yourself. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can build RoomRaja's agent in one call with create_agent, say exactly what graph it builds, give it a system prompt, make it answer in a Pydantic schema, put middleware around its model calls, and decide when to use it and when to write the graph yourself. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 14's agent took a model node, a ToolNode, tools_condition and three edges. Every agent Sid builds starts with those same lines, and most of them then need the same extras: a system prompt, a limit on how many times the model is called, a structured answer at the end, a summary when the conversation grows long, a human's approval before a risky tool runs.</p>\n<p>LangChain packages all of that as <strong><code>create_agent</code></strong>, from <code>langchain.agents</code>. It is not a different kind of agent: it builds the LangGraph graph you built by hand, plus places to hook in the extras. Because you built that graph yourself first, nothing it does is hidden from you.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prebuilt.py: a prebuilt agent",
+          "interview": false,
+          "body": [
+            "Build RoomRaja's agent with create_agent from langchain.agents instead of by hand: the model is a ChatOpenAI for lab-chat, the tools are chapter 14's four (get_tenant, rent_due, raise_ticket, ticket_status, each a @tool around RoomRaja's function of the same name), and the system prompt is You are RoomRaja's tenant assistant. Use the tools to answer.",
+            "Invoke it with the human message My geyser is not working in BAN-204, please send someone and print only the text of the last message."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "schema.py: an agent that answers in a schema",
+          "interview": false,
+          "body": [
+            "Mrunal wants repair messages turned into data, not prose. Make a Pydantic model Triage with room_id (a string), property_id (one of KOT, VMN, HIN, BAN, WAK, KHR) and issue (one of wifi, plumbing, electrical, furniture, housekeeping). Build an agent with create_agent: lab-chat, no tools (an empty list), the system prompt You turn tenants' WhatsApp messages into repair requests. and Triage as its response_format.",
+            "Invoke it once for each message, in order, and print one line each from the result's structured_response: the room, the word at, the property, a colon and a space, then the issue. For example: KOT-104 at KOT: wifi",
+            "Water is leaking from the ceiling in KOT-206, please come fast",
+            "The chair in VMN-104 is broken"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "limit.py: middleware that stops a runaway agent",
+          "interview": false,
+          "body": [
+            "lab-chat-loopy asks for the same tool again after every result. Build an agent with create_agent for lab-chat-loopy, the one tool ticket_status (a @tool around roomraja.ticket_status), and middleware: a ModelCallLimitMiddleware from langchain.agents.middleware with a run_limit of 3. Invoke it with the human message What is the status of TK5051? and print two lines: Model calls: and the number of AI messages in the result that ask for tools, then the text of the last message."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: compare.py, by hand or prebuilt",
+          "interview": true,
+          "body": [
+            "Build chapter 14's agent graph by hand and an agent with create_agent, both with the same ChatOpenAI for lab-chat and one tool, rent_due (a @tool around roomraja.rent_due), and no system prompt. Stream each, by hand first, with the human message I am T1077. Is my rent paid? and print one line each: By hand or create_agent, a colon and a space, the nodes that ran joined with an arrow ( -&gt; ), a colon and a space, then the text of the last message of the last update.",
+            "The interviewer will ask: what does create_agent build, and when would you write the graph yourself?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "create_agent: the agent graph in one call, and what it really builds.",
+        "system_prompt: where it goes, and why it is not in the state.",
+        "response_format: an agent whose final answer is a Pydantic object.",
+        "Middleware: hooks that run before or after the model, as nodes of the graph.",
+        "By hand or prebuilt: when each is the right choice."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/an-agent-by-hand",
+          "text": "14. An agent by hand"
+        },
+        {
+          "href": "/learn/langchain-python/memory-and-threads",
+          "text": "16. Memory and threads"
+        }
+      ],
+      "metaDescription": "Learn to build RoomRaja's agent in one call with create_agent, say exactly what graph it builds, give it a system prompt, make it answer in a Pydantic…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/create-agent",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "memory-and-threads",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "Memory and threads",
+      "eyebrow": "LangChain and LangGraph · Chapter 16 of 25",
+      "lead": "By the end of this chapter you can give an agent a memory that lasts between messages, keep each tenant's conversation apart in its own thread, read and change what a thread has saved, and keep long conversations cheap by sending the model only the recent part. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give an agent a memory that lasts between messages, keep each tenant's conversation apart in its own thread, read and change what a thread has saved, and keep long conversations cheap by sending the model only the recent part. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On WhatsApp a tenant does not write one perfect message. They write \"Which room am I in?\", the assistant asks for their tenant ID, and they reply \"T1050\". That second message only makes sense next to the first.</p>\n<p>Every agent so far starts from nothing on each <code>invoke</code>: the state is made from what you pass in, and thrown away at the end. So the reply \"T1050\" arrives alone, and the assistant has no idea what it is for. And RoomRaja has 120 tenants writing at once: whatever remembers must keep Isha's conversation away from Kavya's.</p>\n<p>LangGraph's answer is the <strong>checkpointer</strong>: it saves the graph's state after every step, under a <strong>thread id</strong> you choose, and loads it again on the next <code>invoke</code> with the same id. Memory is not a new feature of the model. It is <strong>the state, saved per thread</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "two_threads.py: two tenants, two threads",
+          "interview": false,
+          "body": [
+            "Two tenants write at the same time. Build an agent with create_agent: lab-chat, the tools get_tenant and rent_due (each a @tool around RoomRaja's function of the same name), and an InMemorySaver from langgraph.checkpoint.memory as its checkpointer. Each tenant's WhatsApp number is their thread_id. Send these four messages, in this order, each with the config for its thread:",
+            "9862581386: How much rent do I owe?",
+            "9759205577: How much rent do I owe?",
+            "9862581386: T1061",
+            "9759205577: T1072",
+            "After each, print one line: the phone number, a colon and a space, then the text of the agent's last message."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "inspect_state.py: read the state, then change it",
+          "interview": false,
+          "body": [
+            "Build task 1's agent (lab-chat, get_tenant and rent_due, an InMemorySaver) and, on the thread 9412728836, send How much rent do I owe? and then T1023. Then read the thread's saved state with the agent's get_state and print two lines: Messages: and how many messages it holds, then Types: and their types (human, ai or tool) joined with a comma and a space.",
+            "The tenant asks RoomRaja to delete the chat. Remove every message from the thread with the agent's update_state and one RemoveMessage whose id is REMOVE_ALL_MESSAGES (from langgraph.graph.message), and print After delete: and how many messages the thread now holds. Last, send T1023 again on the same thread and print Reply: and the agent's last message."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trim.py: send only the recent messages",
+          "interview": false,
+          "body": [
+            "Long chats cost tokens on every request. Build a graph by hand: MessagesState, one node called model, START to model to END, compiled with an InMemorySaver. The model node trims the state's messages with trim_messages from langchain_core.messages: keep the last 4 (max_tokens=4 with token_counter=len, which counts messages), strategy last, starting on a human message. It prints Sending X of Y messages (X the trimmed count, Y the state's) and returns lab-chat's reply to the trimmed messages.",
+            "On the thread 9436564110, invoke it with these four messages, in order:",
+            "Hi, I am Sahil from HIN-104",
+            "Is breakfast included?",
+            "What time is dinner?",
+            "Can I switch off dinner for tomorrow?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: memory_is_state.py, where the memory lives",
+          "interview": true,
+          "body": [
+            "Write a function that makes an agent with create_agent (lab-chat, the one tool rent_due, the checkpointer you pass it). Make one InMemorySaver and an agent with it, and send How much rent do I owe? on the thread chat-1. Then send T1042 three times and print one line each:",
+            "Same thread: and the reply, from the same agent on chat-1",
+            "New thread: and the reply, from the same agent on the thread chat-2",
+            "New saver: and the reply, from a new agent with a new InMemorySaver, on chat-1",
+            "The interviewer will ask: where does the agent's memory live, and why did only one of the three remember?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Checkpointers: InMemorySaver, and what a checkpoint holds.",
+        "Threads: the thread_id in the config, one conversation each.",
+        "Reading and changing a thread: get_state and update_state.",
+        "Deleting messages with RemoveMessage.",
+        "Trimming: sending only the recent messages with trim_messages."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/create-agent",
+          "text": "15. create_agent"
+        },
+        {
+          "href": "/learn/langchain-python/human-in-the-loop",
+          "text": "17. Human in the loop"
+        }
+      ],
+      "metaDescription": "Learn to give an agent a memory that lasts between messages, keep each tenant's conversation apart in its own thread, read and change what a thread has…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/memory-and-threads",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "human-in-the-loop",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "Human in the loop",
+      "eyebrow": "LangChain and LangGraph · Chapter 17 of 25",
+      "lead": "By the end of this chapter you can make a graph stop in the middle of a run and wait for a person, read what it is waiting for, resume it with the person's answer, let that person approve, reject or change what the graph was about to do, and explain why a graph can only pause when it is checkpointed. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make a graph stop in the middle of a run and wait for a person, read what it is waiting for, resume it with the person's answer, let that person approve, reject or change what the graph was about to do, and explain why a graph can only pause when it is checkpointed. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tanvi wants the assistant to run whole move-outs: the tenant gives notice, the assistant works out the deposit refund and pays it. <strong>Faisal</strong> agrees, with one condition from the policy, rule 2.4: \"A refund above ₹25,000, or any deduction above ₹5,000, needs the property manager's approval.\" A refund of ₹30,000 must not go out until <strong>Mrunal</strong> says yes.</p>\n<p>Everything you have built so far runs from start to end in one go: a graph run takes a second, and the program finishes. Mrunal answers in minutes or hours, sometimes the next morning. The run cannot keep a Python program waiting all night. It has to <strong>stop</strong>, be <strong>saved</strong>, and <strong>continue later</strong> with her answer, maybe in another program. LangGraph has two small pieces for this, <code>interrupt</code> and <code>Command</code>, and they rest on something you already know from chapter 16: the checkpointer.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pause.py: a refund that waits for the manager",
+          "interview": false,
+          "body": [
+            "Policy 2.4: a deposit refund above 25,000 rupees needs the property manager's approval. Build a graph whose state (a TypedDict) holds tenant_id, refund and decision, with two nodes: estimate puts the refund from roomraja.deposit_refund_estimate(tenant_id) into the state; manager calls interrupt with a dictionary of the tenant_id and the refund, and returns what interrupt gives back as decision. START, estimate, manager, END. Compile it with an InMemorySaver as graph, at the top level of the file.",
+            "Under if __name__ == \"__main__\":, run it for T1036 on the thread refund-T1036 and print two lines: Manager sees: and the interrupt's value, then Paused at: and the next field of the thread's state. The check also runs your graph for other tenants and resumes it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "decide.py: approve, reject, or no manager at all",
+          "interview": false,
+          "body": [
+            "Build a graph whose state holds tenant_id, refund_id, refund, status, note and reply. request calls roomraja.request_deposit_refund(tenant_id) and keeps its refund_id, refund and status. After it, go to manager only when the status is pending_approval, otherwise to tell_tenant. manager calls interrupt with a dictionary of the refund_id, tenant_id and refund; the manager answers with a dictionary holding approved (True or False) and maybe a note; pass them to roomraja.approve_refund and keep the status and note it returns. tell_tenant asks lab-chat with the system message You are RoomRaja's tenant assistant. Summarise the update for the tenant in two sentences. and the human message Your deposit refund RF8001 of 30000 rupees is approved. (that refund's id, amount and status), followed, when there is a note, by a space, Your property manager's note: and the note; it keeps the reply's text as reply. Compile with an InMemorySaver as graph.",
+            "Under if __name__ == \"__main__\":, use one thread per tenant (refund- and the tenant id): approve T1036, reject T1056 with the note Room damage must be checked first., and run T1002, which needs no approval. Print one line per tenant: the tenant id, a space, the final status, a colon, a space and the reply."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "edit.py: edit, then approve",
+          "interview": false,
+          "body": [
+            "Start from task 2's graph. The manager now answers with a dictionary whose action is approve, edit or reject, and maybe a note. approve approves the refund as it is; edit approves it with its refund in place of the state's; reject rejects it. The manager node returns the refund (edited or not), the status from roomraja.approve_refund and the note, and tell_tenant tells the tenant the refund in the state.",
+            "Under if __name__ == \"__main__\":, on the thread refund-T1012, run T1012 and print Manager sees: and the interrupt's value; then resume with an edit to 27000 with the note 2000 rupees for a broken chair. and print T1012, a space, the status, a space, the state's refund, a colon, a space and the reply. The check resumes your graph with each action for other tenants."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, the refund that cannot resume",
+          "interview": true,
+          "body": [
+            "Mrunal's approval program pauses T1036's refund and prints what the manager sees, then resumes it with her decision. Run it: the pause looks fine, then resuming stops with an error.",
+            "Fix it so that start(tenant_id) pauses a tenant's refund and decide(tenant_id, approved) resumes that same refund, for any tenant, printing Waiting: and the interrupt's value, then Decided:, the status and the refund. Keep graph, start and decide. The check calls start and decide for other tenants.",
+            "The interviewer will ask why a graph must be checkpointed to pause, and what the thread id does."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "interrupt: a node stops the graph and says what it is waiting for.",
+        "What a paused run looks like: the __interrupt__ key and the thread's state.",
+        "Command(resume=...): continuing the run with the person's answer.",
+        "Why a pause needs a checkpointer and a thread id.",
+        "The node runs again: where to put the work around a pause."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/memory-and-threads",
+          "text": "16. Memory and threads"
+        },
+        {
+          "href": "/learn/langchain-python/streaming-graphs",
+          "text": "18. Streaming graphs"
+        }
+      ],
+      "metaDescription": "Learn to make a graph stop in the middle of a run and wait for a person, read what it is waiting for, resume it with the person's answer, let that person…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/human-in-the-loop",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "streaming-graphs",
+      "partNumber": 3,
+      "partTitle": "LangGraph",
+      "title": "Streaming graphs",
+      "eyebrow": "LangChain and LangGraph · Chapter 18 of 25",
+      "lead": "By the end of this chapter you can watch a graph while it runs: see each node's result the moment it finishes, see the whole state grow step by step, show the model's answer word by word from inside a node, and choose the right kind of stream for a progress bar, a debugger or a chat screen. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can watch a graph while it runs: see each node's result the moment it finishes, see the whole state grow step by step, show the model's answer word by word from inside a node, and choose the right kind of stream for a progress bar, a debugger or a chat screen. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: LangGraph",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 5 you streamed one model's reply: <code>llm.stream(...)</code> gave you the answer a few tokens at a time, so a tenant saw it being typed. Since then the assistant has become a <strong>graph</strong>: several nodes, more than one model call, a lookup in between. Call <code>invoke</code> on it and the tenant sees nothing at all until the very last node has finished.</p>\n<p><strong>Mrunal</strong> watched a tenant send the same question three times, because the screen stayed blank for a few seconds and he thought the app had hung. <strong>Sid</strong> wants two things: the help desk screen should show each step as it finishes, and the tenant should see the answer appear as it is written, like a person typing. LangGraph streams a graph the way LangChain streams a model, with one difference: there is more than one thing to watch, so you choose a <strong>stream mode</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "progress.py: node by node",
+          "interview": false,
+          "body": [
+            "helpdesk.py (given, do not change it) has RoomRaja's help desk graph: classify, find_rule, answer. Run it with stream in the updates mode for the message What is the lock-in period? (the input is a dictionary with the key message).",
+            "For each node that finishes, print its name, a space, done:, a space, and the keys it returned joined by a comma and a space. When the answer node finishes, also print Answer:, a space and its answer. Four lines in all."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "state_after.py: the whole state, step by step",
+          "interview": false,
+          "body": [
+            "Run helpdesk.py's graph with stream in the values mode for the message I paid rent on the 8th, why is there a late fee. After each step, print the state's keys joined by a comma and a space; then print the answer from the last state."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tokens.py: the answer as it is written",
+          "interview": false,
+          "body": [
+            "Run helpdesk.py's graph with stream in the messages mode for the message Is the deposit two months or one month? and print the content of each chunk that came from the answer node as it arrives, with nothing between them, then one newline at the end. Only the answer's text is printed, on one line."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: chat_ui.py, what a chat UI needs",
+          "interview": true,
+          "body": [
+            "Write a generator chat(message) in chat_ui.py that runs helpdesk.py's graph once, with stream and the two modes updates and messages together, and yields, in the order they happen: the pair (\"status\", node) when a node finishes, and (\"token\", text) for each non-empty chunk of the answer node's reply.",
+            "Under if __name__ == \"__main__\":, for Can I change rooms for free?, print each status except answer's as the node's name in square brackets on its own line, and the tokens one after another on one line, then a newline. The check calls chat with other messages.",
+            "The interviewer will ask which stream mode you would use for a chat UI, and why not values."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "stream instead of invoke: the same run, in pieces.",
+        "updates: what each node returned, as it finishes.",
+        "values: the whole state after each step.",
+        "messages: the model's tokens, from inside any node.",
+        "Several modes at once, and which one a chat screen needs."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/human-in-the-loop",
+          "text": "17. Human in the loop"
+        },
+        {
+          "href": "/learn/langchain-python/state-and-parallel-steps",
+          "text": "19. State and parallel steps"
+        }
+      ],
+      "metaDescription": "Learn to watch a graph while it runs: see each node's result the moment it finishes, see the whole state grow step by step, show the model's answer word by…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/streaming-graphs",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "state-and-parallel-steps",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "State and parallel steps",
+      "eyebrow": "LangChain and LangGraph · Chapter 19 of 25",
+      "lead": "By the end of this chapter you can say what happens when a node writes a key the state already holds, give a key a reducer so that many nodes can add to it, run nodes side by side and join them again, start one step per item of a list with Send, and explain the error LangGraph raises when two nodes write the same key at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what happens when a node writes a key the state already holds, give a key a reducer so that many nodes can add to it, run nodes side by side and join them again, start one step per item of a list with Send, and explain the error LangGraph raises when two nodes write the same key at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far every graph has been a line or a branch: one node runs, then the next. <strong>Faisal</strong> settles a move-out by collecting deductions from the deposit: unpaid rent, lost keys, damage (policy 2.3). Each is a separate check, and each adds a line to the same list. Two questions follow, and this chapter answers both:</p>\n<ul><li>When several nodes write the <strong>same key</strong>, what ends up in the state?</li><li>The checks do not need each other. Why should the damage check wait for the rent check? And when <strong>Mrunal</strong>'s inbox holds a dozen messages, why label them one at a time?</li></ul>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "reducer.py: one key, many writers",
+          "interview": false,
+          "body": [
+            "Build a graph whose state (a TypedDict) holds tenant_id, keys_lost, damage, deductions, total and refund. deductions is a list of dictionaries, each with a reason and an amount, that every check adds to. Four nodes, one after another, START, unpaid_rent, lost_keys, damage, settle, END, compiled as graph: unpaid_rent adds {\"reason\": \"unpaid rent\", \"amount\": due} with the due from roomraja.rent_due(tenant_id); lost_keys adds lost keys at 750 rupees a key; damage adds damage with the state's damage; a check adds nothing when there is nothing to deduct. settle sets total, the sum of the amounts, and refund, the tenant's deposit (roomraja.get_tenant) minus the total, never below 0.",
+            "Under if __name__ == \"__main__\":, run it for T1001 with 1 key lost and 2000 rupees of damage and print one line per deduction, in the order they were added, as the reason, a colon, a space and the amount, then Total:, the total, a comma, refund: and the refund, for example Total: 13750, refund: 5250. The check runs your graph for other tenants."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "parallel.py: three checks at once",
+          "interview": false,
+          "body": [
+            "Start from task 1's graph and change only its edges: each of unpaid_rent, lost_keys and damage gets an edge from START and an edge to settle, and no check waits for another. Compile it as graph.",
+            "Under if __name__ == \"__main__\":, run it for T1004 with 2 keys lost and 3000 rupees of damage and print each deduction, largest amount first, as in task 1, then the Total: line. The check runs your graph for other tenants."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "send.py: one step per message",
+          "interview": false,
+          "body": [
+            "Build a graph whose state holds messages (a list of dictionaries with an id and a text) and labels (a list every step adds to). From START, send one classify step per message with Send, giving it only that message's id and text. classify asks lab-chat with the system message Classify the tenant's message as one of: rent, deposit, notice, maintenance, guest, food, room_change, complaint, praise. Reply with the label only. and the message's text as the human message, and adds {\"id\": the id, \"label\": the reply's text, stripped} to labels; then the graph ends. Compile it as graph.",
+            "Under if __name__ == \"__main__\":, read /workspace/data/messages.jsonl, run the graph on its 13th to 24th messages (M013 to M024), and print one line per message, by id, as the id, a space and its label; then one line with each label, a space and how many, joined by a comma and a space, most first, ties by the label's name. The check runs your graph on other messages."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_me.py, two checks, one key",
+          "interview": true,
+          "body": [
+            "Before a tenant moves out, Mrunal's checklist runs three checks at once (unpaid rent, notice in the app, the lock-in), each adding its warnings to the checklist. Run fix_me.py: it stops with an error before printing anything.",
+            "Fix it so that the three checks still run in parallel and every warning reaches the checklist; it then prints one line per tenant, the tenant id, a colon, a space and the warnings in alphabetical order joined by a semicolon and a space, or ready to move out. Keep the three checks, the graph's shape and graph. The check runs your graph for other tenants.",
+            "The interviewer will ask what happens when two nodes write the same key, and why LangGraph refuses instead of keeping one of the values."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Reducers: how a node's update is combined with the state.",
+        "Annotated with a function: your own rule for a key.",
+        "Fan-out and fan-in: nodes side by side, then one that joins them.",
+        "Send: one step per item, each with its own input.",
+        "InvalidUpdateError: two writers, one key, no rule."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/streaming-graphs",
+          "text": "18. Streaming graphs"
+        },
+        {
+          "href": "/learn/langchain-python/multi-agent",
+          "text": "20. Multi-agent"
+        }
+      ],
+      "metaDescription": "Learn to say what happens when a node writes a key the state already holds, give a key a reducer so that many nodes can add to it, run nodes side by side and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/state-and-parallel-steps",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "multi-agent",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Multi-agent",
+      "eyebrow": "LangChain and LangGraph · Chapter 20 of 25",
+      "lead": "By the end of this chapter you can put a whole agent inside a graph as one node, let a supervisor send each message to the right specialist agent, let an agent hand the conversation to another with a tool, and weigh one agent with every tool against a team of small ones, with numbers. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put a whole agent inside a graph as one node, let a supervisor send each message to the right specialist agent, let an agent hand the conversation to another with a tool, and weigh one agent with every tool against a team of small ones, with numbers. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>RoomRaja's assistant now does a lot: rent, repairs, notice, deposits. Put all of it in one agent and its system prompt grows a paragraph for every job, and every request carries every tool. <strong>Tanvi</strong> runs her company the other way: Faisal handles money, Mrunal handles repairs, and the front desk knows whom to call.</p>\n<p><strong>Sid</strong> wants the assistant built like that: a <strong>rent</strong> specialist with the rent tool, a <strong>maintenance</strong> specialist with the ticket tools, a <strong>move-out</strong> specialist with notice and deposits, and something in front that decides who gets each message. Each specialist is an agent like chapter 15's. LangGraph gives you three pieces to join them: a graph can be a <strong>node</strong> of another graph, a node can <strong>choose the next node</strong> itself, and a <strong>tool</strong> can move the conversation to another agent.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "subgraph.py: an agent inside a graph",
+          "interview": false,
+          "body": [
+            "Make the maintenance agent with create_agent: lab-chat, the tools raise_ticket and ticket_status from roomraja_tools.py (given), the system prompt You are RoomRaja's maintenance specialist. Use your tools. and the name maintenance. Add it as the node maintenance of a StateGraph on MessagesState: START, maintenance, END, compiled as graph.",
+            "Under if __name__ == \"__main__\":, stream the graph for the human message The tap in WAK-102 is leaking in the updates mode with subgraphs on. For each chunk print the path: for each part of the namespace, the text before its colon, then the name of the node that updated, all joined by a space, a greater-than sign and a space (maintenance &gt; model). Then print Reply:, a space and the content of the agent's last message."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "supervisor.py: a supervisor",
+          "interview": false,
+          "body": [
+            "Make three specialists with create_agent, each with lab-chat, its own tools from roomraja_tools.py, the system prompt You are RoomRaja's rent specialist. Use your tools. (maintenance specialist, move-out specialist for the others) and its name: rent with rent_due; maintenance with raise_ticket and ticket_status; move_out with give_notice and deposit_refund_estimate.",
+            "A supervisor node asks lab-chat with the system message Route the tenant's message to one of: rent, maintenance, move_out. Reply with the label only. and the tenant's last message, and returns a Command that goes to that specialist, or to rent when the reply is none of them. MessagesState; START, supervisor; each specialist to END; compiled as graph.",
+            "Under if __name__ == \"__main__\":, for Is there a late fee on my rent? I am T1004, The geyser in KOT-203 is not working and I am moving out next month, T1088, print the last message's name, a colon, a space and its content."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "handoff.py: a handoff",
+          "interview": false,
+          "body": [
+            "Write three handoff tools, transfer_to_rent, transfer_to_maintenance and transfer_to_move_out, each described with what that specialist handles, with one argument, reason. Each returns a Command to the parent graph that goes to that specialist and updates messages with the messages so far plus a ToolMessage answering the call: Handed to, the specialist's name, a colon, a space and the reason.",
+            "The front desk is create_agent with lab-chat, the three handoff tools, the system prompt You are RoomRaja's front desk. Hand every message to the right specialist. and the name front_desk; the specialists are task 2's. START, front_desk; each specialist to END; compiled as graph.",
+            "Under if __name__ == \"__main__\":, for I am T1033, how much will I get back from my deposit? and The tap in HIN-102 is leaking, print the names of the AI messages' agents in order, each once, joined by a space, a hyphen, a greater-than sign and a space, then a colon, a space and the last message's content. The check sends another message too."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: one_or_many.py, one agent or several?",
+          "interview": true,
+          "body": [
+            "Send The fan in VMN-201 is not working to three things with lab-chat: one agent made with create_agent, every tool (roomraja_tools' ALL) and the system prompt You are RoomRaja's tenant assistant. Use your tools.; one request with task 2's routing system message; and task 2's maintenance specialist alone. For each, add up the prompt (input) tokens from the usage_metadata of its AI messages, and count those messages.",
+            "Print three lines: One agent, 6 tools:, then the tokens, prompt tokens in, the count, requests; Supervisor:, the tokens, prompt tokens in 1 request; Specialist, 2 tools:, the tokens, prompt tokens in, the count, requests.",
+            "The interviewer will ask: one agent or several? What does a team cost, what does it buy, and what goes wrong when the supervisor routes a message to the wrong specialist?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Subgraphs: a compiled graph, an agent included, as one node.",
+        "Streaming from inside a subgraph.",
+        "A supervisor: a node that returns Command(goto=...).",
+        "Handoffs: a tool that returns a Command to the parent graph.",
+        "One agent or several: what a team costs and what it buys."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/state-and-parallel-steps",
+          "text": "19. State and parallel steps"
+        },
+        {
+          "href": "/learn/langchain-python/persistence-in-postgres",
+          "text": "21. Persistence in Postgres"
+        }
+      ],
+      "metaDescription": "Learn to put a whole agent inside a graph as one node, let a supervisor send each message to the right specialist agent, let an agent hand the conversation…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/multi-agent",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "persistence-in-postgres",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Persistence in Postgres",
+      "eyebrow": "LangChain and LangGraph · Chapter 21 of 25",
+      "lead": "By the end of this chapter you can keep a graph's threads in Postgres so they survive a restart, pause a run in one program and finish it in another, read a thread's whole history, run a graph again from an earlier checkpoint or change the past and run on from there, and say what a checkpoint holds. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a graph's threads in Postgres so they survive a restart, pause a run in one program and finish it in another, read a thread's whole history, run a graph again from an earlier checkpoint or change the past and run on from there, and say what a checkpoint holds. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 16 gave the assistant memory with <code>InMemorySaver</code>, and chapter 17 used it to pause refunds for Mrunal. Both live in the program's memory. RoomRaja's server restarts with every release, and when it does, every tenant's conversation and every refund waiting for Mrunal is <strong>gone</strong>. Worse, Mrunal approves refunds from her phone, which talks to another server: the program that paused the refund is not the one that hears her answer.</p>\n<p><strong>Sid</strong> moves the checkpoints into <strong>Postgres</strong>, the database already running in your lab. Nothing else in the graphs changes: a checkpointer is a place to save state, and LangGraph has one for Postgres.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "durable.py: a conversation that survives a restart",
+          "interview": false,
+          "body": [
+            "Build a chat graph on MessagesState with one node, chat, that asks lab-chat with the system message You are RoomRaja's tenant assistant. followed by every message of the state, and adds the reply. START, chat, END.",
+            "Under if __name__ == \"__main__\":, take the tenant id and the message from the command line (python3 durable.py T1088 \"My name is Pranav\"). Read the database's address from the environment variable DB_URI, with postgresql:///roomraja as the default; open a PostgresSaver on it, call its setup, compile the graph with it, and run the message as a human message on the thread tenant- and the tenant id. Print the reply's text, then Messages in thread:, a space and how many messages the thread holds.",
+            "The check runs it twice, in two processes, with a database of its own in DB_URI: the second run must carry the first run's conversation."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resume.py: approve tomorrow, in another program",
+          "interview": false,
+          "body": [
+            "Build a graph whose state holds tenant_id, refund, status and refund_id. estimate puts the refund from roomraja.deposit_refund_estimate into the state. manager calls interrupt with a dictionary of the tenant_id and the refund; the answer is a dictionary with approved, True or False, and status becomes approved or rejected. Only when approved, pay calls roomraja.request_deposit_refund for the tenant (and roomraja.approve_refund for its refund_id when its status is pending_approval) and keeps the refund_id.",
+            "Under if __name__ == \"__main__\":, take an action (start, approve or reject) and a tenant id from the command line, and use a PostgresSaver on DB_URI as in task 1 with the thread refund- and the tenant id. start runs the graph for the tenant and prints Waiting:, a space and the interrupt's value. approve and reject resume it and print the tenant id, a space and the status, and for approved a colon, a space and the refund_id (T1036 approved: RF8001). The check runs each action in a new process."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "replay.py: replay from an earlier step",
+          "interview": false,
+          "body": [
+            "helpdesk.py (given) has chapter 18's help desk graph as builder, not compiled. Compile it with a PostgresSaver on DB_URI as in task 1, run it on the thread replay-deposit for the message When will I get my deposit back?, then find in the thread's history the checkpoint whose next node is answer, and run the graph again from that checkpoint.",
+            "Print First:, a space and the first run's answer; Replayed:, a space and the replay's answer; then Checkpoints:, a space and how many checkpoints the thread's history holds after the replay."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: checkpoint.py, what is in a checkpoint?",
+          "interview": true,
+          "body": [
+            "Compile helpdesk.py's builder with a PostgresSaver on DB_URI as in task 1, and run it once on the thread anatomy-guests for the message Can my parents stay overnight?",
+            "Print Checkpoints:, a space and how many checkpoints the thread's history holds; then one line per checkpoint, oldest first: its step and its source from the metadata separated by a space, a colon, a space, next, a space and the next nodes joined by a comma and a space (or nothing), a semicolon, a space, values, a space and the state's keys joined the same way (or none).",
+            "The interviewer will ask what a checkpoint holds, when one is saved, and what you would need to rebuild the run from it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "PostgresSaver: the checkpointer that saves to Postgres, and setup.",
+        "A durable thread: a conversation that survives the program.",
+        "Resuming in another process, from the thread id alone.",
+        "History and time travel: get_state_history, replaying from a checkpoint, forking with update_state.",
+        "What a checkpoint holds, in Python and in the tables."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/multi-agent",
+          "text": "20. Multi-agent"
+        },
+        {
+          "href": "/learn/langchain-python/errors-retries-and-limits",
+          "text": "22. Errors, retries and limits"
+        }
+      ],
+      "metaDescription": "Learn to keep a graph's threads in Postgres so they survive a restart, pause a run in one program and finish it in another, read a thread's whole history…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/persistence-in-postgres",
+      "index": 20,
+      "number": 21
+    },
+    {
+      "slug": "errors-retries-and-limits",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Errors, retries and limits",
+      "eyebrow": "LangChain and LangGraph · Chapter 22 of 25",
+      "lead": "By the end of this chapter you can say what goes wrong when a program talks to a model over the network, let a request try again with with_retry, hand it to a backup model with with_fallbacks, put a time limit on a slow model, stop an agent that loops with recursion_limit, and write a node that fails without taking the whole graph down. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what goes wrong when a program talks to a model over the network, let a request try again with with_retry, hand it to a backup model with with_fallbacks, put a time limit on a slow model, stop an agent that loops with recursion_limit, and write a node that fails without taking the whole graph down. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Saturday night, 11 pm. The provider's servers are busy and RoomRaja's assistant crashes on every third message. <strong>Mrunal</strong> wakes up to forty unanswered tenants. On Monday <strong>Faisal</strong> finds one conversation that cost more than a whole day of normal traffic: the agent had asked for the same tool again and again until the conversation no longer fit in the model.</p>\n<p>Nothing in your code was wrong. A model is a server on the other side of a network, and networks and servers fail. Everything you built so far assumes every <code>invoke</code> comes back with an answer. This chapter is about the times it does not, and what LangChain and LangGraph give you for them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "retries.py: try again",
+          "interview": false,
+          "body": [
+            "Write ask(llm, question): wrap the chat model it is given with with_retry so a failed request is tried again, up to 3 attempts in all, and return the text of the reply that finally comes. After the third failure, let the error out of ask.",
+            "The check gives ask a ChatOpenAI for lab-chat-flaky with max_retries=0 (it fails with a 503, then a 429, then answers) and must get the answer, then one for lab-chat-down (always 503) and must see exactly 3 requests and an error."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fallback.py: a backup model",
+          "interview": false,
+          "body": [
+            "lab-chat-down is RoomRaja's main model tonight, and it is down. Make a ChatOpenAI for lab-chat-down with its own retries turned off (max_retries=0), give it lab-chat-mini as a fallback with with_fallbacks, and ask the tenant's question exactly:",
+            "Can I shift to a single room next month?",
+            "Print one line: the name of the model that answered, read from the reply's response_metadata, a colon and a space, then the reply's text. lab-chat-down must be asked once only."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "loop_limit.py: a limit that answers politely",
+          "interview": false,
+          "body": [
+            "Write answer(question, model=\"lab-chat\"): make an agent with create_agent, a ChatOpenAI for that model, one tool ticket_status (it returns roomraja.ticket_status for a ticket id), and the system prompt You are RoomRaja's tenant assistant. Use the tools. Run the question through it with a recursion_limit of 6 and return the text of its last message.",
+            "When the limit stops the run, return exactly: Sorry, I could not finish that. Mrunal will reply to you soon.",
+            "The check asks about TK5012 with lab-chat, which answers, and with lab-chat-loopy, which asks for the same tool again forever."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: resilient.py, retry or fall back",
+          "interview": true,
+          "body": [
+            "Write resilient(primary, backup), returning one model (a Runnable) that tries primary up to 3 times, but only for errors that can pass with time: a rate limit (429), a server error (5xx), a timeout or a lost connection. When primary still fails, or fails with any other error, it asks backup.",
+            "The check makes the models itself with max_retries=0 and runs four cases: lab-chat-flaky first; lab-chat-down first; a message too long for lab-chat (400); and a model that does not exist (404). The interviewer will ask: which failures do you retry, which do you fall back from, and why does the order of the two matter?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What fails, and which failures pass if you wait a second.",
+        "with_retry: try the same request again, a few times.",
+        "Timeouts and with_fallbacks: stop waiting, and ask another model.",
+        "recursion_limit: a ceiling on how many steps a graph may take.",
+        "A node that fails safely: catch the error inside the graph."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/persistence-in-postgres",
+          "text": "21. Persistence in Postgres"
+        },
+        {
+          "href": "/learn/langchain-python/testing",
+          "text": "23. Testing"
+        }
+      ],
+      "metaDescription": "Learn to say what goes wrong when a program talks to a model over the network, let a request try again with with_retry, hand it to a backup model with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/errors-retries-and-limits",
+      "index": 21,
+      "number": 22
+    },
+    {
+      "slug": "testing",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Testing",
+      "eyebrow": "LangChain and LangGraph · Chapter 23 of 25",
+      "lead": "By the end of this chapter you can test a chain, a node, a whole graph and an agent's tool calls with a fake chat model that needs no server, keep tests from leaking into each other, and say what only a test with the real model can tell you. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test a chain, a node, a whole graph and an agent's tool calls with a fake chat model that needs no server, keep tests from leaking into each other, and say what only a test with the real model can tell you. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tanvi wants one small change to the reply prompt. Sid makes it, and on Monday Mrunal finds that complaints are going to the model instead of to her. Nobody noticed, because nobody tried a complaint after the change.</p>\n<p><strong>Tests</strong> notice for you: small functions that run your code and check what comes back, every time anything changes. You met pytest in Python; the new problem here is the model. A real model is slow, costs money, needs a server, and words its answers a little differently each time. A test that waits for it and compares its words fails for no reason. This chapter separates <strong>your code</strong>, tested with a fake model in milliseconds, from <strong>the model's choices</strong>, tested with the real one.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_reply.py: a chain with a fake model",
+          "interview": false,
+          "body": [
+            "assistant.py (do not change it) is RoomRaja's assistant in three pieces, each taking the chat model as an argument. Write pytest tests for reply_chain(model) and its steps tenant_inputs and tidy, using GenericFakeChatModel so no request reaches a server. They must pass on assistant.py as it is.",
+            "The check runs them again on three copies with one bug planted in each: the prompt gets the tenant's full name instead of the first name; the reply keeps the spaces the model put around it; an empty reply goes to the tenant instead of the apology. Each copy must make at least one test fail, and your tests must send no request to the lab model."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_router.py: a node and a whole graph",
+          "interview": false,
+          "body": [
+            "Write pytest tests for build_router(model): call route alone with a state for each intent, and run the whole graph with a fake model whose replies you script. They must pass on assistant.py, send no request to the lab model, and fail on each of three copies: a complaint is answered by the model instead of going to Mrunal; the model's word is not read without case and a full stop; every ticket is raised as housekeeping."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_tools.py: tool calls with a scripted model",
+          "interview": false,
+          "body": [
+            "Write pytest tests for build_agent(model): give it a fake model that first asks for a tool (an AIMessage with tool_calls) and then answers in text, and check the ToolMessage the agent sent back and its final answer. They must pass on assistant.py, send no request to the lab model, and fail on each of three copies: the agent is built without the rent_due tool; raise_ticket sends back only the ticket id; ticket_status lets the error for an unknown ticket out."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_real.py, what the real model chooses",
+          "interview": true,
+          "body": [
+            "Write one test that runs build_agent with a ChatOpenAI for lab-chat (temperature=0) on the tenant's message Wi-Fi not working in VMN-203 since last night, and checks that the model's first tool call is raise_ticket with room_id VMN-203 and issue wifi.",
+            "The check runs it on assistant.py (it must pass), on a correct copy whose tool result has one more key so the model's last words differ (it must pass too), and on a copy whose raise_ticket calls its room parameter where (it must fail). The interviewer will ask: what do you test with a fake model, what with a real one, and how often do you run each?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Fake chat models: GenericFakeChatModel and scripted replies.",
+        "Passing the model in: why code that takes the model is testable.",
+        "Testing a chain, a node and a graph without a server.",
+        "Testing tool calls: a scripted model that asks for a tool.",
+        "What only a real model can tell you, and how to test it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/errors-retries-and-limits",
+          "text": "22. Errors, retries and limits"
+        },
+        {
+          "href": "/learn/langchain-python/capstone",
+          "text": "24. Capstone"
+        }
+      ],
+      "metaDescription": "Learn to test a chain, a node, a whole graph and an agent's tool calls with a fake chat model that needs no server, keep tests from leaking into each other…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/testing",
+      "index": 22,
+      "number": 23
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Capstone",
+      "eyebrow": "LangChain and LangGraph · Chapter 24 of 25",
+      "lead": "By the end of this chapter you have built RoomRaja's tenant assistant in one file: it answers policy questions with the rules it used, looks up a tenant's own rent and raises their tickets, remembers each tenant, walks a move-out to the deposit refund and waits for the manager when the policy says so, keeps answering when the main model is down, and comes with tests. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built RoomRaja's tenant assistant in one file: it answers policy questions with the rules it used, looks up a tenant's own rent and raises their tickets, remembers each tenant, walks a move-out to the deposit refund and waits for the manager when the policy says so, keeps answering when the main model is down, and comes with tests. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tanvi has set the date: on Monday the assistant answers Kothrud's tenants on WhatsApp, at any hour. Mrunal will read every conversation for the first week. Faisal will check every rupee of every refund it touches.</p>\n<p>You have built each piece on its own. A real assistant is all of them at once, and the hard part is where they meet: which question goes to the policy and which to the tools, whose rent a tool may read, where a tenant's memory lives, what pauses and who resumes it. This chapter puts them together, with two new ideas on the way.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tenant_assistant.py: policy answers with sources",
+          "interview": false,
+          "body": [
+            "Write answer_policy(question): make one Document per numbered rule of /workspace/data/policy.md (the lines like 2.2 After moving out...), with the rule's number in its metadata; embed them with lab-embed into an InMemoryVectorStore; put the 3 nearest rules in the prompt and have the model answer only from them, or say it does not know. Return {\"answer\": the reply's text, \"sources\": the 3 rules' numbers, like \"5.1\"}.",
+            "Build the store the first time it is needed, so importing the file calls no model. The check asks about lunch, the notice period and an overnight friend, and compares your sources with the rules your prompt really sent."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tenant_assistant.py: a chat that knows each tenant",
+          "interview": false,
+          "body": [
+            "Write chat(tenant_id, message), returning the reply's text. Classify the message with the model into the nine intents of messages.jsonl. For rent, maintenance or complaint, an agent answers with tools that act for this tenant only and take no tenant id: rent_due (roomraja.rent_due for this tenant), raise_ticket(issue, description) for this tenant's room, and ticket_status(ticket_id). Anything else is answered from the policy, as answer_policy does.",
+            "Each tenant's conversation lives in a checkpointed thread of its own: the check sends T1001 two messages and expects the second request to carry the first, then sends T1004 a message that must carry none of T1001's."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tenant_assistant.py: the move-out and the manager",
+          "interview": false,
+          "body": [
+            "Write move_out(tenant_id): a graph that gives notice (roomraja.give_notice), then asks for the deposit refund (roomraja.request_deposit_refund). When the refund is pending_approval (policy 2.4), it pauses with interrupt until the manager decides. Write manager_decides(tenant_id, approved): it resumes that tenant's move-out, records the decision with roomraja.approve_refund, and raises ValueError when nothing of that tenant's is waiting.",
+            "Both return {\"refund_id\", \"refund\", \"last_day\", \"status\"}, status being approved, rejected or pending_approval. The check moves out T1002 (approved at once), T1012 (waits, then approved), and T1036 and T1037 together."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "tenant_assistant.py: never down",
+          "interview": false,
+          "body": [
+            "Every model call (the classifier, the policy answer, the agent) uses the model named by the environment variable ROOMRAJA_MODEL, lab-chat when it is not set, with its own retries off, and falls back to lab-chat-mini when it fails.",
+            "The check loads your file with ROOMRAJA_MODEL=lab-chat-down and asks chat and answer_policy: every call must try lab-chat-down once and get its answer from lab-chat-mini."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "test_tenant_assistant.py: tests for the move-out",
+          "interview": false,
+          "body": [
+            "Write pytest tests for move_out and manager_decides. The check runs them on your tenant_assistant.py and on another correct one (both must pass, sending no request to the lab model), then on three copies with one careless change each, each of which must make a test fail: a refund that needs approval is approved without asking the manager; the manager's no approves the refund anyway; every tenant's move-out shares one thread, so a decision lands on whichever tenant waited last."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "answer_policy (chapters 7 to 9): the policy as one Document per rule, the three nearest rules in the prompt, and the rules' numbers as sources.",
+        "chat (chapters 4, 12 to 16): a graph that classifies the message, sends account questions to an agent with tools and policy questions to RAG, with a thread per tenant.",
+        "move_out and manager_decides (chapter 17): notice, refund, and a pause for the manager.",
+        "A backup model (chapter 22) for every model call.",
+        "Tests for the move-out (chapter 23)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/testing",
+          "text": "23. Testing"
+        },
+        {
+          "href": "/learn/langchain-python/interview-round",
+          "text": "25. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built RoomRaja's tenant assistant in one file: it answers policy questions with the rules it used, looks up a tenant's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/capstone",
+      "index": 23,
+      "number": 24
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 4,
+      "partTitle": "Production",
+      "title": "Interview round",
+      "eyebrow": "LangChain and LangGraph · Chapter 25 of 25",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a batch that respects a rate limit, retrieval that knows when to refuse, a graph's progress step by step, parallel nodes writing the same key, and a paused run that survives a restart. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a batch that respects a rate limit, retrieval that knows when to refuse, a graph's progress step by step, parallel nodes writing the same key, and a paused run that survives a restart. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The assistant went live, and RoomRaja is hiring a second AI engineer. <strong>Sid</strong> will not hand the assistant to anyone who has only read about it. \"Short problems, ten minutes each. I am not checking that you remember LangChain's names; the docs have them. I am checking that you know what each piece does inside, and that you look at what really reached the model before you guess.\" <strong>Tanvi</strong> liked the idea so much that the round is now the last chapter of the lab.</p>\n<p>Each question is one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases. Below is a refresher of each idea, with what an interviewer listens for. The answers are not here.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: triage.py, three at a time",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write triage(messages): classify each message into the nine intents of messages.jsonl with a prompt template, structured output and a ChatOpenAI for lab-chat-limited with max_retries=0, sending them all with batch, never more than 3 at a time. Return the intents in the order of the messages.",
+            "lab-chat-limited answers 3 requests at a time and refuses a 4th with a 429. The check sends 8 messages, some with braces in them, and every one must reach the model exactly as written."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: refuse.py, retrieve or refuse",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write answer(question): the policy's numbered rules embedded with lab-embed in an InMemoryVectorStore (built once, at import); find the 2 nearest rules with their scores; when the best score is below 0.3 return exactly Sorry, the policy does not cover that. Mrunal will reply to you soon. and ask no model; otherwise ask lab-chat to answer from those 2 rules and return the reply's text.",
+            "The check asks two questions the policy covers and two it does not. The interviewer will ask: where does 0.3 come from, and what would you do with a question that scores 0.29?"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: progress.py, which nodes ran",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write nodes_run(graph, inputs): run the compiled graph once with these inputs and return the names of the nodes it went through, in order, a node that ran several times listed each time. The check runs its own graphs, a loop and a branch, and counts how often each node ran."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: checks.py, three checks at once",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write build(), returning a compiled graph whose state has tenant_id and issues (a list of strings) and three nodes, each straight from START: rent_check adds rent due: N when roomraja.rent_due says something is due; notice_check adds notice given on YYYY-MM-DD when the tenant gave notice; ticket_check adds open ticket TKnnnn for each ticket of the tenant's room with status open in tickets.json.",
+            "The check invokes it with {\"tenant_id\": ..., \"issues\": []} for four tenants. The interviewer will ask: two nodes write the same key in the same step; what does LangGraph do, and why?"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: restart.py, resume after a restart",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write a graph: estimate (roomraja.deposit_refund_estimate for the tenant), then, only when it needs approval, a manager node that pauses with interrupt and takes True or False as the decision; its checkpoints kept in SQLite at db_path. start(db_path, thread_id, tenant_id) returns {\"status\": \"waiting\", \"refund\": N} when it waits and {\"status\": \"approved\", \"refund\": N} when it needs no approval. finish(db_path, thread_id, approved) resumes the waiting run and returns {\"status\": \"approved\" or \"rejected\", \"refund\": N}, or raises ValueError when nothing waits in that thread.",
+            "The check calls each in a new Python process. The interviewer will ask: what does a checkpoint hold, and why must it outlive the process?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, build the smallest thing that runs, then look at the requests.",
+        "Five ideas again, at interview depth: templates and batches (chapters 2 to 5), retrieval scores (8 and 11), streaming a graph (18), reducers (19), and checkpoints (17 and 21)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/langchain-python/capstone",
+          "text": "24. Capstone"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: a batch that respects a rate limit, retrieval…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/langchain-python/interview-round",
+      "index": 24,
+      "number": 25
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:44:49.092Z"
+}

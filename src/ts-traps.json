@@ -1,0 +1,1113 @@
+{
+  "title": "TypeScript traps",
+  "description": "Sixteen TypeScript bugs from production, where the types said one thing and runtime did another: as casts, any, JSON, unions, this and floating promises.",
+  "story": "Tapri moved to TypeScript, and Kabir, its senior developer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen TypeScript bugs from production, where the types said one thing and runtime did another: as casts, any, JSON, unions, this and floating promises. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Data from outside",
+      "chapters": [
+        "as-cast",
+        "json-parse-any",
+        "any-from-a-library",
+        "unchecked-index",
+        "optional-vs-undefined",
+        "excess-properties",
+        "structural-typing",
+        "equality-unions"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Objects",
+      "chapters": [
+        "shallow-readonly",
+        "clone-loses-class",
+        "exhaustive-switch",
+        "reduce-without-start",
+        "this-in-callbacks",
+        "stale-narrowing",
+        "floating-promises",
+        "async-filter"
+      ]
+    }
+  ],
+  "id": "ts-traps",
+  "source": "https://labs.chaicode.com/learn/ts-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "as-cast",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "An as cast that lied",
+      "eyebrow": "TypeScript traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>The compiler does push back on a cast that is plainly wrong. <code>typecheck</code> on a file <code>check.ts</code> holding just this line (trimmed):</p>\n<pre><code>const left = '4' as number;</code></pre>\n<pre><code>check.ts:1:14 - error TS2352: Conversion of type 'string' to type 'number' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.</code></pre>\n<p>But a value whose type is <code>unknown</code> (or <code>any</code>, which is what <code>res.json()</code> gives) can be cast to anything at all. That is exactly where outside data lives: bodies from other servers, files, messages. So the cast that matters most is the one the compiler can never question.</p>\n<p>The honest type for data from outside is <code>unknown</code>, and the way out of it is <strong>narrowing</strong>: checks the compiler understands, after which it knows the type for real.</p>\n<pre><code>function isStock(value: unknown): value is Stock {\n  if (typeof value !== 'object' || value === null) return false;\n  const v = value as Record&lt;string, unknown&gt;;\n  return typeof v.item === 'string' &amp;&amp; typeof v.left === 'number';\n}\n\nfor (const text of ['{\"item\":\"ginger\",\"left\":4}', '{\"item\":\"ginger\",\"qty\":4}']) {\n  const body: unknown = JSON.parse(text);\n  if (isStock(body)) console.log(body.item, body.left + 1);\n  else console.log('not stock:', text);\n}</code></pre>\n<pre><code>ginger 5\nnot stock: {\"item\":\"ginger\",\"qty\":4}</code></pre>\n<p>Inside the <code>if</code>, the compiler knows <code>body</code> is a <code>Stock</code>, and this time it is true.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell an <code>as</code> cast that lied from its symptoms, make it happen on purpose with a fake service, replace the cast with a real check at the boundary, and pin it down with a test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>TAP-412: Every price on the menu says ₹undefined.</strong> Assigned to you by Kabir. Priority: high. Since: this morning.</p>\n<p>Anjali, in the customers channel at 8:20 am: \"The app's menu says ₹undefined next to every chai. A customer sent a screenshot: Masala chai ₹undefined, Bun maska ₹undefined. Two people tried to order anyway and the cart said Total ₹NaN. It was fine last night.\"</p>\n<p>The app's log, from the morning's first orders:</p>\n<pre><code>08:00:02.118  menu  menu: 14 items\n08:14:36.502  cart  order 4120: total ₹NaN, payment not started</code></pre>\n<p>Kabir: \"The franchise team moved the menu service to v2 last night. Their changelog says prices now come in paise, in a field with a new name. Our code has said <code>price: number</code> for a year and tsc is still green, which is the interesting part. Reproduce it first, then fix it, then make sure it can never come back. You are in <code>menu.ts</code>.\"</p>\n<h3>What an as cast does</h3><p>A year ago Tapri moved to TypeScript, and the compiler has caught a lot since. But types live only in the compiler. When the code runs, node strips them out, and <code>as</code> goes with them. An <code>as</code> cast is you telling the compiler \"trust me, this is a Stock\", and it does, without looking:</p>\n<pre><code>type Stock = { item: string; left: number };\n\nconst body: unknown = JSON.parse('{\"item\":\"ginger\",\"qty\":4}');\nconst stock = body as Stock;\nconsole.log(stock.left, stock.left + 1);</code></pre>\n<pre><code>undefined NaN</code></pre>\n<p><code>typecheck</code> on the same file prints <code>No type errors.</code> The data said <code>qty</code>, the type said <code>left</code>, and nobody compared them.</p>\n<h3>Making it happen on purpose</h3><p>A bug you can only see in production is a bug you cannot fix with confidence. So you <strong>reproduce</strong> it first, every time: you replace the real menu service with a <strong>fake</strong>, a plain object with the same method names that answers whatever you decide. No server, no network, no waiting. Here, it answers the way v2 does.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. The lab has vitest, and runs <code>.ts</code> test files as they are: <code>it</code> names one test, <code>expect</code> checks a value, and <code>rejects.toThrow()</code> checks that a promise fails. Here <code>leftOf</code> takes the stock service as a value, so a test can hand it a fake:</p>\n<pre><code>it('gives the count the service sent', async () =&gt; {\n  expect(await leftOf({ get: async () =&gt; 4 }, 'ginger')).toBe(4);\n});\n\nit('refuses a count sent as text', async () =&gt; {\n  await expect(leftOf({ get: async () =&gt; '4' }, 'ginger')).rejects.toThrow();\n});</code></pre>\n<p>Beside a <code>leftOf</code> that ends in <code>return body as number</code>, the first test passes and the second stops it (trimmed):</p>\n<pre><code> × refuses a count sent as text 4ms\nAssertionError: promise resolved \"'4'\" instead of rejecting</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix, so it tests both sides: good data is accepted, bad data is refused.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.ts</code>, put ₹undefined on the menu on purpose, and run it with <code>node repro.ts</code> in the case's folder. In <code>menu.ts</code>, replace the cast with <code>parseMenu</code>, a real check; <code>typecheck</code> shows any type errors. In <code>menu.test.ts</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that only renames the field in its cast. Then answer Kabir's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: put ₹undefined on the menu on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build a fake menu service, an object whose get(path) resolves to a v2 body: { items: [{ id: 'masala-chai', name: 'Masala chai', price_paise: 4000 }] }. Load the menu with loadMenu(api) from menu.ts and resolve to priceTag of the first item.",
+            "The check runs your reproduce() twice: beside the original menu.ts it must resolve to 'Masala chai ₹undefined' (the menu from the ticket), and beside a fixed menu.ts it must resolve to 'Masala chai ₹40'. So it must really load masala chai at 4000 paise, sent the v2 way. No real waiting: the fake answers straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "menu.ts: check the menu before you trust it",
+          "interview": false,
+          "body": [
+            "Write and export parseMenu(body: unknown): MenuItem[] in menu.ts, and make loadMenu use it. parseMenu checks the body before it becomes a menu: body must be an object whose items is a list, and every item must have a string id, a string name and price_paise, a whole number of paise, 0 or more. It gives back { id, name, price } for each item, with price in rupees (4000 paise is 40, 3550 is 35.5). Anything else, a body or any one item, makes it throw an Error saying what is wrong.",
+            "loadMenu(api) asks api.get('/v2/menu'), resolves to parseMenu's items and keeps the log line menu: &lt;n&gt; items. Keep MenuItem and priceTag as they are. The check uses its own menus, broken ones too, and also type-checks menu.ts: parseMenu's parameter must be unknown and it must return MenuItem[]. A new as cast with the v2 field names is not a fix."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "menu.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, menu.test.ts, that would have caught this bug before the menu service moved to v2. The check runs your file three times: beside the original menu.ts, where at least one test must fail; beside the fixed menu.ts, where every test must pass; and beside a wrong fix that casts to the v2 field names instead of checking them, where at least one test must fail.",
+            "So test both sides with fake menu services, as in your repro: a good v2 menu loads with its prices in rupees, and a broken one (a price sent as text, or no price at all) is refused. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: put ₹undefined on the menu on purpose",
+        "menu.ts: check the menu before you trust it",
+        "menu.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/json-parse-any",
+          "text": "2. JSON.parse returns any"
+        }
+      ],
+      "metaDescription": "An as cast that lied: chapter 1 of TypeScript traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/ts-traps/as-cast",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "json-parse-any",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "JSON.parse returns any",
+      "eyebrow": "TypeScript traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><code>JSON.parse</code> is declared to return <code>any</code>, and <code>any</code> switches the type checker off: it fits every type, with no question asked. It is case 1's cast without even the word <code>as</code>. Both of these compile:</p>\n<pre><code>const km: number = JSON.parse('\"twelve\"');\nconst rider: { name: string } = JSON.parse('42');\nconsole.log(km, rider.name);</code></pre>\n<pre><code>twelve undefined</code></pre>\n<p>The honest type for parsed text is <code>unknown</code>, the type you narrowed in case 1. Write it down and the compiler starts asking questions. <code>typecheck</code> on <code>honest.ts</code>:</p>\n<pre><code>const data: unknown = JSON.parse('[{\"rider\":\"Imran\",\"km\":12}]');\nconsole.log(data.length);</code></pre>\n<pre><code>honest.ts:2:13 - error TS18046: 'data' is of type 'unknown'.</code></pre>\n<p>A Date needs one more check. <code>new Date(text)</code> never throws: text that is not a date gives an Invalid Date, whose time is <code>NaN</code>:</p>\n<pre><code>for (const text of ['2026-10-24T12:30:00.000Z', 'yesterday', '']) {\n  const d = new Date(text);\n  console.log(JSON.stringify(text), d.getTime(), Number.isNaN(d.getTime()));\n}</code></pre>\n<pre><code>\"2026-10-24T12:30:00.000Z\" 1792845000000 false\n\"yesterday\" NaN true\n\"\" NaN true</code></pre>\n<p>So turning every string into a Date hides the crash and puts <code>NaN</code> on the screen instead.</p>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell when <code>JSON.parse</code> has handed you a value the types only pretend to know, crash the screen on purpose with a saved history, load the text as <code>unknown</code> and check it into real orders with real Dates, and guard it with a round-trip test.</p>\n<h3>The ticket</h3><p><strong>TAP-415: \"Your last orders\" crashes for every regular.</strong> Assigned to you by Kabir. Priority: high. Since: Tuesday's app release.</p>\n<p>Ravi, in the ops channel at 9:10 am: \"Anyone who has ordered from us before opens 'Your last orders' and the app shows 'something went wrong'. New customers are fine. Salma's regulars at Koramangala have been calling the outlet to ask what they ordered last week so they can order it again.\"</p>\n<p>The app's crash reports, one of many:</p>\n<pre><code>09:02:11.304  history  history: 3 orders\n09:02:11.309  app      TypeError: order.placedAt.getTime is not a function</code></pre>\n<p>Kabir: \"Tuesday's release started keeping the order history on the phone, as text, so the screen opens without the network. The history loads fine, the log even counts the orders. <code>Order</code> says <code>placedAt: Date</code> and tsc is green. Find out what really comes back. Reproduce it, fix it, and make sure it never comes back. You are in <code>history.ts</code>.\"</p>\n<h3>What JSON.parse gives back</h3><p>JSON has strings, numbers, booleans, <code>null</code>, arrays and plain objects. A <code>Date</code> is written as its ISO text, and <code>JSON.parse</code> has no way to know it was ever a Date. In TypeScript the line still compiles, even with a type that says otherwise (node's error is trimmed to one line):</p>\n<pre><code>type Shift = { rider: string; startsAt: Date };\n\nconst saved = JSON.stringify({ rider: 'Sunita', startsAt: new Date('2026-10-24T12:30:00Z') });\nconsole.log(saved);\nconst shift: Shift = JSON.parse(saved);\nconsole.log(typeof shift.startsAt, shift.startsAt);\nconsole.log(shift.startsAt.getHours());</code></pre>\n<pre><code>{\"rider\":\"Sunita\",\"startsAt\":\"2026-10-24T12:30:00.000Z\"}\nstring 2026-10-24T12:30:00.000Z\nTypeError: shift.startsAt.getHours is not a function</code></pre>\n<p><code>typecheck</code> on the same file prints <code>No type errors.</code></p>\n<h3>Making it happen on purpose</h3><p>No phone needed: the history is only text. Save one order placed at a fixed instant, load the text back with the real code, and ask how long ago it was placed with a fixed \"now\". Fixed dates, not the clock, so the answer is the same on every run. The crash is an error you catch, and its message is what your repro gives back.</p>\n<h3>What is new about the guard</h3><p>A round-trip test: save, load, and compare with what went in. <code>toBeInstanceOf(Date)</code> checks the type, and <code>toEqual</code> compares two Dates by their time. On a loader that ends in a plain <code>JSON.parse</code> (trimmed):</p>\n<pre><code> × keeps startsAt a Date 4ms\nAssertionError: expected '2026-10-24T12:30:00.000Z' to be an instance of Date</code></pre>\n<p>The other side is a history with a bad date, which must be refused.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.ts</code>, crash the screen on purpose with a saved order, and run it with <code>node repro.ts</code> in the case's folder. In <code>history.ts</code>, make <code>loadHistory</code> check what <code>JSON.parse</code> gave, as <code>unknown</code>, and give back real Dates; <code>typecheck</code> shows any type errors. In <code>history.test.ts</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that calls <code>new Date()</code> on anything. Then answer Kabir's interview question at the bottom of the case.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: crash the last orders screen on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Save one order with saveHistory from history.ts: { id: 4120, item: 'Masala chai', placedAt: new Date('2026-10-24T13:05:00Z') }. Load the text back with loadHistory, and call placedAgo on the loaded order with now set to new Date('2026-10-24T13:30:00Z'), 25 minutes later. Resolve to what placedAgo gives, or, when it throws, to the error's message.",
+            "The check runs your reproduce() twice: beside the original history.ts it must resolve to 'order.placedAt.getTime is not a function' (the crash from the ticket, caught), and beside a fixed history.ts it must resolve to '25 min ago'. So it must really save, load and ask placedAgo. No real waiting and no clock: both times are fixed dates, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "history.ts: check the history before you trust it",
+          "interview": false,
+          "body": [
+            "Fix loadHistory(text) in history.ts so it checks what JSON.parse gave before it becomes an Order[]. The parsed text must be a list, and every order must have an id that is a whole number, an item that is a string, and a placedAt that is text holding a real date (new Date gives a time that is not NaN). It gives every order back as { id, item, placedAt } with placedAt as a Date at the same time, in the same order. Anything else, the whole text or any one order, makes it throw an Error saying what is wrong: an object instead of a list, an order with no id or an id sent as text, a placedAt of 'yesterday', an empty one or one sent as a number.",
+            "Keep Order, saveHistory, placedAgo and the log line history: &lt;n&gt; orders as they are. The check uses its own histories, broken ones too, and also type-checks history.ts: loadHistory still takes the text as a string and returns Order[]. Calling new Date() on every placedAt without checking it is not a fix: 'yesterday' would become an Invalid Date."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "history.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, history.test.ts, that would have caught this bug before the history moved onto the phone. The check runs your file three times: beside the original history.ts, where at least one test must fail; beside the fixed history.ts, where every test must pass; and beside a wrong fix that calls new Date() on every placedAt without checking it, where at least one test must fail.",
+            "So test both sides: a saved history loads back with placedAt a real Date at the same time, and a history whose placedAt is not a date, like 'yesterday', is refused. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: crash the last orders screen on purpose",
+        "history.ts: check the history before you trust it",
+        "history.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/as-cast",
+          "text": "1. An as cast that lied"
+        },
+        {
+          "href": "/learn/ts-traps/any-from-a-library",
+          "text": "3. any leaking from a library"
+        }
+      ],
+      "metaDescription": "JSON.parse returns any: chapter 2 of TypeScript traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/ts-traps/json-parse-any",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "any-from-a-library",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "any leaking from a library",
+      "eyebrow": "TypeScript traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: add up the cups as text on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build the day's sales CSV from the ticket: the header item,cups,price and three rows under it, Masala chai,124,40 then Cutting chai,53,25 then Elaichi chai,38,35, one per line. Resolve to cupsSold of that CSV, from sales-report.ts.",
+            "The check runs your reproduce() twice: beside the original sales-report.ts it must resolve to '01245338' (the cups from the ticket, added up as text), and beside a fixed sales-report.ts it must resolve to the number 215. So it must really send those three rows. No real waiting: the CSV is a string you write in, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sales-report.ts: give the library's rows real types",
+          "interview": false,
+          "body": [
+            "Write and export readSales(csv: string): Sale[] in sales-report.ts. It reads the rows with parseCsv and checks each one before it becomes a Sale: item must be text that is not blank, and cups and price must be whole numbers written in digits only, 0 or more ('007' is 7). It gives { item, cups, price } for each row, in order, with cups and price as numbers. A blank cell, letters, a decimal, a minus sign or a missing cell in cups or price, or a blank item, makes it throw an Error saying which row is wrong.",
+            "Then make cupsSold and revenue use readSales, so both give numbers, and keep Sale and reportText as they are. Do not change csv-kit.js or csv-kit.d.ts: they belong to the library. The check uses its own CSVs, broken ones too, and also type-checks sales-report.ts: readSales must return Sale[], with no any in it, and cupsSold and revenue must return number. Calling Number() on every cell is not a fix: a blank cell would count as 0 cups."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sales-report.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, sales-report.test.ts, that would have caught this bug before the report went out. The check runs your file three times: beside the original sales-report.ts, where at least one test must fail; beside the fixed sales-report.ts, where every test must pass; and beside a wrong fix that calls Number() on every cell, where at least one test must fail.",
+            "So test both sides through cupsSold, which every version has: a good CSV gives the number of cups (a number, not text), and a CSV with a blank cups cell is refused. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: add up the cups as text on purpose",
+        "sales-report.ts: give the library's rows real types",
+        "sales-report.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/json-parse-any",
+          "text": "2. JSON.parse returns any"
+        },
+        {
+          "href": "/learn/ts-traps/unchecked-index",
+          "text": "4. Unchecked index access"
+        }
+      ],
+      "metaDescription": "any leaking from a library: chapter 3 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/any-from-a-library",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "unchecked-index",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "Unchecked index access",
+      "eyebrow": "TypeScript traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: put Total: ₹NaN on a bill on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build the bill from the ticket, two masala chai and one kulhad chai: [{ item: 'masala chai', qty: 2 }, { item: 'kulhad chai', qty: 1 }]. Resolve to billText of that bill, from bill.ts, or, when billText throws, to the error's message.",
+            "The check runs your reproduce() twice: beside the original bill.ts it must resolve to 'Total: ₹NaN' (the bill from the ticket), and beside a fixed bill.ts it must resolve to 'not on the price list: kulhad chai' (the fixed code refuses kulhad chai, and you catch it). So the bill must really have the kulhad chai line. No real waiting: the bill is a list you write in, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bill.ts: refuse an item that is not on the price list",
+          "interview": false,
+          "body": [
+            "Fix billTotal(lines) in bill.ts so it looks every item up safely. An item on the price list is billed at its price times its qty. An item that is not on the list makes it throw an Error whose message is exactly not on the price list: &lt;item&gt; (for kulhad chai: not on the price list: kulhad chai). An item whose price is 0, a glass of water, is on the list: it is billed at 0, not refused. billText gives Total: ₹&lt;total&gt; as before.",
+            "Keep PRICES, BillLine and billText as they are. The check uses its own bills, free water and unknown items too, and also type-checks bill.ts with --noUncheckedIndexedAccess on, so a price looked up in PRICES and used as a number without a check is a type error: try typecheck --noUncheckedIndexedAccess bill.ts in the terminal. Checking whether the price is truthy is not a fix: it refuses the free water."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bill.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, bill.test.ts, that would have caught this bug before kulhad chai went on the board. The check runs your file three times: beside the original bill.ts, where at least one test must fail; beside the fixed bill.ts, where every test must pass; and beside a wrong fix that refuses any price that is falsy, where at least one test must fail.",
+            "So test both sides: an item that is not on the price list is refused (with its message, if you like), and a bill with a free glass of water totals right. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: put Total: ₹NaN on a bill on purpose",
+        "bill.ts: refuse an item that is not on the price list",
+        "bill.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/any-from-a-library",
+          "text": "3. any leaking from a library"
+        },
+        {
+          "href": "/learn/ts-traps/optional-vs-undefined",
+          "text": "5. An optional property set to undefined"
+        }
+      ],
+      "metaDescription": "Unchecked index access: chapter 4 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/unchecked-index",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "optional-vs-undefined",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "An optional property set to undefined",
+      "eyebrow": "TypeScript traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A form that reads its pickers naturally builds the second kind:</p>\n<pre><code>type Alerts = { sound: string; vibrate: boolean };\n\nfunction readPickers(soundPicker: string | undefined, vibrateSwitch: boolean | undefined): Partial&lt;Alerts&gt; {\n  return { sound: soundPicker, vibrate: vibrateSwitch };\n}\nconsole.log(readPickers(undefined, undefined));</code></pre>\n<pre><code>{ sound: undefined, vibrate: undefined }</code></pre>\n<p><code>typecheck</code> prints <code>No type errors.</code> And when that is spread over the defaults, TypeScript types the result as a full <code>Alerts</code>, <code>sound: string</code>, because it reads <code>?</code> as \"maybe missing\", not \"maybe undefined\".</p>\n<p>There is a compiler option that makes the type honest, <code>exactOptionalPropertyTypes</code>: with it, <code>sound?: string</code> means \"missing or a string\", and an explicit <code>undefined</code> is refused. <code>typecheck --exactOptionalPropertyTypes form.ts</code> (trimmed):</p>\n<pre><code>form.ts:4:3 - error TS2375: Type '{ sound: string | undefined; vibrate: boolean | undefined; }' is not assignable to type 'Partial&lt;Alerts&gt;' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.</code></pre>\n<p>Few projects turn it on, Tapri included, so the code has to handle both.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: send size undefined to the kitchen on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Make the order the new screen sends when the customer does not touch the size and sugar pickers: makeOrder('Masala chai', { size: undefined, sugarSpoons: undefined }), from order-options.ts, with both keys there and set to undefined. Resolve to the kitchenLine of that order.",
+            "The check runs your reproduce() twice: beside the original order-options.ts it must resolve to '1 x Masala chai, size undefined, sugar undefined' (the line from the ticket), and beside a fixed order-options.ts it must resolve to '1 x Masala chai, size regular, sugar 2'. So the choices must really be sent as undefined. No real waiting: the choices are an object you write in, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "order-options.ts: keep the defaults when a choice is undefined",
+          "interview": false,
+          "body": [
+            "Fix makeOrder(item, choices) in order-options.ts. A choice that is missing, or there but undefined, keeps its default (size 'regular', sugarSpoons 2, cups 1). A choice that is given wins, including sugarSpoons 0 (no sugar), size 'large' and any number of cups. It gives a new order object { item, size, sugarSpoons, cups }, with every choice filled in and no key left undefined, and never changes DEFAULTS.",
+            "Keep Options, Order, DEFAULTS and kitchenLine as they are. The check uses its own orders and also type-checks order-options.ts. Falling back with || is not a fix: no sugar, 0 spoons, must stay 0, not become 2."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "order-options.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, order-options.test.ts, that would have caught this bug before the new screen shipped. The check runs your file three times: beside the original order-options.ts, where at least one test must fail; beside the fixed order-options.ts, where every test must pass; and beside a wrong fix that falls back with || for every default, where at least one test must fail.",
+            "So test both sides: choices sent as undefined keep the defaults, and an order with no sugar, sugarSpoons 0, keeps 0 spoons. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: send size undefined to the kitchen on purpose",
+        "order-options.ts: keep the defaults when a choice is undefined",
+        "order-options.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/unchecked-index",
+          "text": "4. Unchecked index access"
+        },
+        {
+          "href": "/learn/ts-traps/excess-properties",
+          "text": "6. Excess property checks that never ran"
+        }
+      ],
+      "metaDescription": "An optional property set to undefined: chapter 5 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/optional-vs-undefined",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "excess-properties",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "Excess property checks that never ran",
+      "eyebrow": "TypeScript traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Put the same literal in a variable first, and pass the variable:</p>\n<pre><code>const changes = { zone: 'hsr layout', phnoe: '98450 22222' };\nconsole.log(updateRider(imran, changes));</code></pre>\n<pre><code>{ name: 'Imran', phone: '98450 11111', zone: 'hsr layout' }</code></pre>\n<p><code>typecheck</code> prints <code>No type errors.</code> TypeScript's types are structural: an object with extra properties is still a <code>RiderPatch</code> if the ones it shares fit, because elsewhere in your code that same object may be used for more. The phone change is silently dropped.</p>\n<p>There is one more check, for a type whose properties are all optional (a \"weak\" type): a value that shares <strong>none</strong> of them is refused, even from a variable. <code>typecheck</code> on <code>weak.ts</code>, which declares <code>RiderPatch</code> and a <code>check(patch: RiderPatch)</code> above these two lines:</p>\n<pre><code>const typoOnly = { phnoe: '98450 22222' };\ncheck(typoOnly);</code></pre>\n<pre><code>weak.ts:6:7 - error TS2559: Type '{ phnoe: string; }' has no properties in common with type 'RiderPatch'.</code></pre>\n<p>One correct key next to the typo, as in <code>changes</code>, is enough to pass it. (<code>satisfies RiderPatch</code> on the literal keeps it checked, for code you write; it cannot help with data you are handed.)</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: save a new price that never lands, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Take masala chai as it is on the menu, { id: 'masala-chai', name: 'Masala chai', price: 40, available: true }, and save Meera's change with saveFromForm from menu-admin.ts, using the form as the admin screen sends it: { name: 'Masala chai', price: '45' } (the price is text). Resolve to the price of the item saveFromForm gives back.",
+            "The check runs your reproduce() twice: beside the original menu-admin.ts it must resolve to 40 (the price stayed, as in the ticket), and beside a fixed menu-admin.ts it must resolve to 45. So it must really save the form with the price '45'. No real waiting: the item and the form are objects you write in, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "menu-admin.ts: refuse a field the menu does not have",
+          "interview": false,
+          "body": [
+            "Fix menu-admin.ts in two places. saveFromForm(item, form) sets the item's name and price from the form, the price turned from text into a number ('45' is 45). applyPatch(item, patch) throws an Error whose message is exactly unknown field: &lt;key&gt; for any key of the patch that is not name, price or available; id is not patchable either, so a patch with an id throws unknown field: id. When it throws, nothing is saved and the log line is not printed. A good patch gives a new item with those fields changed (available: false included) and leaves the item it was given as it was.",
+            "Keep MenuItem, MenuPatch, PriceForm and the log line menu: saved &lt;id&gt; as they are. The check passes its patches through variables, as the admin screen does, so the compiler cannot see their keys, and also type-checks menu-admin.ts. Fixing the typo alone is not a fix (the next typo is lost the same way), and neither is allowing any key the item has (id would be patchable)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "menu-admin.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, menu-admin.test.ts, that would have caught this bug before Meera's change went missing. The check runs your file four times: beside the original menu-admin.ts, where at least one test must fail; beside the fixed menu-admin.ts, where every test must pass; beside a wrong fix that only fixes the typo, and beside a wrong fix that allows any key the item has, where at least one test must fail each time.",
+            "So test three things: saving the form changes the price, a patch with a key that is not a menu field is refused, and a patch that changes id is refused. Build those patches in a variable first, as the admin screen does, so the file still type-checks. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: save a new price that never lands, on purpose",
+        "menu-admin.ts: refuse a field the menu does not have",
+        "menu-admin.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/optional-vs-undefined",
+          "text": "5. An optional property set to undefined"
+        },
+        {
+          "href": "/learn/ts-traps/structural-typing",
+          "text": "7. Two ids that look the same"
+        }
+      ],
+      "metaDescription": "Excess property checks that never ran: chapter 6 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/excess-properties",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "structural-typing",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "Two ids that look the same",
+      "eyebrow": "TypeScript traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>TypeScript's types are <strong>structural</strong>: the compiler compares what a type is made of, not what it is called. <code>TableNo</code> and <code>Guests</code> are both just <code>number</code>, so every number fits both. The same goes for objects with different names and the same shape:</p>\n<pre><code>type Kulhad = { ml: number };\ntype Tumbler = { ml: number };\n\nfunction fill(glass: Tumbler): string {\n  return `tumbler, ${glass.ml} ml`;\n}\n\nconst kulhad: Kulhad = { ml: 90 };\nconsole.log(fill(kulhad));</code></pre>\n<pre><code>tumbler, 90 ml</code></pre>\n<p>Usually that is what you want. For ids it is not: a rider id and an order id are different things that happen to be stored the same way.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: book Sunita's delivery under the wrong rider",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Start an empty delivery book (a new Map), complete one order with completeOrder from deliveries.ts: order 1042, masala chai, delivered by rider 7 (Sunita), with the ids made by orderId and riderId. Resolve to deliveriesOf(book, riderId(7)), the order ids booked under Sunita.",
+            "The check runs your reproduce() twice: beside the original deliveries.ts it must resolve to [] (Sunita's delivery is lost), and beside a fixed deliveries.ts it must resolve to [1042]. So it must really complete order 1042 for rider 7. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "deliveries.ts: make a rider id and an order id different types",
+          "interview": false,
+          "body": [
+            "Fix completeOrder in deliveries.ts so that every order is booked under the rider who delivered it: deliveriesOf(book, rider) gives that rider's order ids, in the order they were completed, and nothing for an id that is not a rider's. Then brand both ids: RiderId and OrderId must each be a number with its own brand, so that a plain number, or an id of the other kind, is a type error where one of them is wanted. riderId(n) and orderId(n) keep their checks (a whole number above 0, or they throw) and give back the branded types; at runtime an id is still the plain number.",
+            "Keep the other exports, the Order and DeliveryBook types and the log line payout: rider &lt;r&gt; delivered order &lt;o&gt;. The check uses its own riders and orders, and also type-checks deliveries.ts: recordDelivery with a plain number for the rider or for the order, or with the two ids swapped, must not compile, and a rider id then an order id must."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "deliveries.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, deliveries.test.ts, that would have caught this bug before it reached the riders' payouts. The check runs your file twice: beside the original deliveries.ts, where at least one test must fail, and beside the fixed deliveries.ts, where every test must pass.",
+            "So complete orders for two riders whose ids are not the orders' ids, and expect each rider's own orders back from deliveriesOf. Make the ids with riderId and orderId. vitest does not check types, so the test checks what the code does. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: book Sunita's delivery under the wrong rider",
+        "deliveries.ts: make a rider id and an order id different types",
+        "deliveries.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/excess-properties",
+          "text": "6. Excess property checks that never ran"
+        },
+        {
+          "href": "/learn/ts-traps/equality-unions",
+          "text": "8. === with a string | number union"
+        }
+      ],
+      "metaDescription": "Two ids that look the same: chapter 7 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/structural-typing",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "equality-unions",
+      "partNumber": 1,
+      "partTitle": "Data from outside",
+      "title": "=== with a string | number union",
+      "eyebrow": "TypeScript traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Data from outside",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>===</code> is true only when both sides have the same type <strong>and</strong> the same value. A number and a piece of text are never <code>===</code>, however alike they look:</p>\n<pre><code>type Table = { no: number; guests: number };\n\nfunction findTable(tables: Table[], no: string | number) {\n  return tables.find((table) =&gt; table.no === no);\n}\n\nconst tables: Table[] = [{ no: 7, guests: 4 }];\nconsole.log(findTable(tables, 7));\nconsole.log(findTable(tables, '7'));</code></pre>\n<pre><code>{ no: 7, guests: 4 }\nundefined</code></pre>\n<p><code>typecheck</code> on that file prints <code>No type errors.</code> The compiler does know this rule. Compare a <code>number</code> with a <code>string</code> directly, in <code>check.ts</code> (trimmed):</p>\n<pre><code>const no: number = 7;\nconst fromForm: string = '7';\nconsole.log(no === fromForm);</code></pre>\n<pre><code>check.ts:3:13 - error TS2367: This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.</code></pre>\n<p>It only refuses a comparison that can <strong>never</strong> be true by the types. <code>number</code> and <code>string | number</code> overlap (both can be a number), so it lets the comparison through, and at runtime the text side never matches. The union hid the bug.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: open an order from its SMS link and lose it",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Make a list of orders that holds { id: 1042, item: 'Masala chai', status: 'on the way' } (other orders may be in it too) and open order 1042 the way the SMS link does: openFromLink from track-order.ts with the list and the link's id, the text '1042'. Resolve to the text it gives.",
+            "The check runs your reproduce() twice: beside the original track-order.ts it must resolve to 'Order not found' (what the customers saw), and beside a fixed track-order.ts it must resolve to 'Order 1042: Masala chai, on the way'. So the list must really hold that order. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "track-order.ts: turn the link's text into an order id, once",
+          "interview": false,
+          "body": [
+            "Write and export parseOrderId(text: string): number | undefined in track-order.ts. Text made only of the digits 0 to 9 gives that number ('1042' gives 1042); anything else gives undefined: '', 'abc', '1042.0', ' 1042', '1042 ', '-7', '+5', '1e3', '0x10'. Then make findOrder take a number only, and make openFromLink parse the link's text with parseOrderId before it looks: it gives the order's status line, or 'Order not found' with the log line track: no order &lt;link id&gt;.",
+            "Keep TrackedOrder, statusLine and that log line as they are. The check uses its own orders and links, and also type-checks track-order.ts: findOrder with text for the id must be a type error, parseOrderId must take a string and return number | undefined. Number() alone is not a fix (Number('') is 0), and neither is ==."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "track-order.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, track-order.test.ts, that would have caught this bug before the SMS links went out. The check runs your file three times: beside the original track-order.ts, where at least one test must fail; beside the fixed track-order.ts, where every test must pass; and beside a wrong fix that compares with == instead, where at least one test must fail.",
+            "So test both sides through openFromLink only: a link with an order's id opens that order, and a link that only looks like it, such as '1042.0' or ' 1042', gives 'Order not found'. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: open an order from its SMS link and lose it",
+        "track-order.ts: turn the link's text into an order id, once",
+        "track-order.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/structural-typing",
+          "text": "7. Two ids that look the same"
+        },
+        {
+          "href": "/learn/ts-traps/shallow-readonly",
+          "text": "9. readonly that is only skin deep"
+        }
+      ],
+      "metaDescription": "=== with a string | number union: chapter 8 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/equality-unions",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "shallow-readonly",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "readonly that is only skin deep",
+      "eyebrow": "TypeScript traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: change the customers' menu with a preview",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Preview 20% off MENU with previewDiscount from offers.ts, the way Anjali did, and then resolve to the price of the first item on MENU itself (masala chai), not on the preview.",
+            "The check runs your reproduce() twice: beside the original offers.ts it must resolve to 32 (the customers' price changed), and beside a fixed offers.ts it must resolve to 40. So it must really preview 20% off MENU and then read MENU. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "offers.ts: preview a discount without changing the menu",
+          "interview": false,
+          "body": [
+            "Fix previewDiscount(menu, percent) in offers.ts so that it gives a new list of new items, each with its price cut by percent and rounded to the nearest whole rupee with Math.round (25 at 15% off is 21.25, so 21; 50 at 15% off is 42.5, so 43), names and order kept, and leaves the menu it was given, the list and every item, exactly as it was. Previewing a preview works the same way.",
+            "Then make MENU's type readonly all the way down: the check type-checks offers.ts, and changing an item's price on MENU, or pushing a new item onto MENU, must both be type errors. Keep MENU's items and prices, the MenuItem fields and the log line offers: previewing &lt;percent&gt;% off &lt;n&gt; items. The check uses its own menus too and looks at them, and at MENU, after every preview. Copying the list is not a fix: the items in it are still the menu's own objects."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "offers.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, offers.test.ts, that would have caught this bug before Happy Hour. The check runs your file three times: beside the original offers.ts, where at least one test must fail; beside the fixed offers.ts, where every test must pass; and beside a wrong fix that copies the list but changes the same item objects, where at least one test must fail.",
+            "So test both sides: the preview has the discounted prices, and after the preview MENU's own prices are what they were. Looking at the returned list alone is not enough. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: change the customers' menu with a preview",
+        "offers.ts: preview a discount without changing the menu",
+        "offers.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/equality-unions",
+          "text": "8. === with a string | number union"
+        },
+        {
+          "href": "/learn/ts-traps/clone-loses-class",
+          "text": "10. A clone that lost its class"
+        }
+      ],
+      "metaDescription": "readonly that is only skin deep: chapter 9 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/shallow-readonly",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "clone-loses-class",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "A clone that lost its class",
+      "eyebrow": "TypeScript traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>typecheck</code> on that file prints <code>No type errors.</code>, because of how <code>structuredClone</code> is declared in Node's types (trimmed):</p>\n<pre><code>function structuredClone&lt;T&gt;(value: T, options?: { transfer?: Transferable[] }): T;</code></pre>\n<p>It promises to give back the same type it was given. For data that is true; for a class instance it is not, and the compiler takes the promise at its word. A spread is typed more honestly: <code>{ ...new Trip() }</code> has the type <code>{ stops: string[] }</code>, and calling <code>addStop</code> on it is refused:</p>\n<pre><code>spreadtype.ts:10:8 - error TS2339: Property 'addStop' does not exist on type '{ stops: string[]; }'.</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: press Undo and break the receipt",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Make a new Cart and a new CartHistory from cart.ts, then do what the customer did: add masala chai at 40 rupees, save the cart, add a samosa at 20 rupees, and press Undo with undo(). Resolve to receipt() of the cart undo() gave back.",
+            "The check runs your reproduce() twice: beside the original cart.ts it must resolve to 'Total: ₹undefined' (the receipt from the ticket), and beside a fixed cart.ts it must resolve to 'Total: ₹40'. So it must really save the cart with the masala chai in it, and undo. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cart.ts: make Undo give back a real cart",
+          "interview": false,
+          "body": [
+            "Fix CartHistory in cart.ts so that undo() gives back a real Cart: an instance of the class (instanceof Cart), so add() works on it and its total is right, holding the lines the cart had when it was saved. The copy must be deep: changing the live cart after save(), adding a new item or more of one it already has, must not change the saved copy, and changing the cart undo() gave back must not change the live one. undo() gives the copies back newest first, and throws an Error when there is nothing to undo.",
+            "Keep Cart's lines, add() and total, receipt(), and the log line undo: &lt;n&gt; line(s) back. The check uses its own carts and type-checks cart.ts. A copy that is a Cart again but shares the lines, or the line objects, with the live cart is not a fix: Undo would not undo."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cart.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, cart.test.ts, that would have caught this bug before Undo shipped. The check runs your file three times: beside the original cart.ts, where at least one test must fail; beside the fixed cart.ts, where every test must pass; and beside a wrong fix whose copy is a Cart again but shares the live cart's lines, where at least one test must fail.",
+            "So save a cart, change the live cart after saving (add another item, or more of one), undo, and expect the old total from what you get back; then add to it and check its total again. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: press Undo and break the receipt",
+        "cart.ts: make Undo give back a real cart",
+        "cart.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/shallow-readonly",
+          "text": "9. readonly that is only skin deep"
+        },
+        {
+          "href": "/learn/ts-traps/exhaustive-switch",
+          "text": "11. A union without an exhaustive check"
+        }
+      ],
+      "metaDescription": "A clone that lost its class: chapter 10 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/clone-loses-class",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "exhaustive-switch",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "A union without an exhaustive check",
+      "eyebrow": "TypeScript traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: settle a wallet payment into nowhere",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Start an empty ledger (an empty list of entries) and settle one wallet payment into it with settle from payments.ts: { kind: 'wallet', paise: 4000, walletId: 'W-118' }. Resolve to the ledger, the entries settle added.",
+            "The check runs your reproduce() twice: beside the original payments.ts it must resolve to [] (the money went nowhere), and beside a fixed payments.ts it must resolve to [{ account: 'wallet', paise: 4000 }]. So it must really settle a wallet payment of 4000 paise. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "payments.ts: settle every kind of payment, and make tsc say so",
+          "interview": false,
+          "body": [
+            "Fix settle(payment, ledger) in payments.ts so that every kind of payment adds one entry to the ledger, in its own account: upi to 'upi', card to 'card', cash to 'cash', wallet to 'wallet', with the payment's paise. A payment whose kind the union does not know (an old app can still send one) must make settle throw an Error and add nothing to the ledger, and so must settleDay.",
+            "Then write and export assertNever(value: never): never, which throws an Error, and call it where no case matched, so the next kind that joins the union stops compiling until the switch has a case for it. Keep Payment, Account, Entry, settleDay and its log line. The check uses its own payments and a kind the union does not know, and also type-checks payments.ts and assertNever's parameter. Settling unknown kinds into one of the accounts is not a fix."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "payments.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, payments.test.ts, that would have caught this bug before Tapri Wallet launched. The check runs your file three times: beside the original payments.ts, where at least one test must fail; beside the fixed payments.ts, where every test must pass; and beside a wrong fix that settles every kind it has no case for into the UPI account, where at least one test must fail.",
+            "So settle a wallet payment and expect it in the wallet account, not only somewhere: one entry, account 'wallet', the payment's paise. A test of every kind is even better. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: settle a wallet payment into nowhere",
+        "payments.ts: settle every kind of payment, and make tsc say so",
+        "payments.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/clone-loses-class",
+          "text": "10. A clone that lost its class"
+        },
+        {
+          "href": "/learn/ts-traps/reduce-without-start",
+          "text": "12. An overload that promised too much"
+        }
+      ],
+      "metaDescription": "A union without an exhaustive check: chapter 11 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/exhaustive-switch",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "reduce-without-start",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "An overload that promised too much",
+      "eyebrow": "TypeScript traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Here is the same trap in a function, finding a rider's longest trip:</p>\n<pre><code>type Trip = { rider: string; minutes: number };\n\nfunction longestTrip(trips: Trip[]): Trip {\n  return trips.reduce((a, b) =&gt; (b.minutes &gt; a.minutes ? b : a));\n}\n\nconsole.log(longestTrip([{ rider: 'Salma', minutes: 18 }, { rider: 'Arjun', minutes: 31 }]));\nconsole.log(longestTrip([]));</code></pre>\n<p>Node prints the first answer, then stops (trimmed):</p>\n<pre><code>{ rider: 'Arjun', minutes: 31 }\nfile:///workspace/chapters/demo-reduce-without-start/trips.ts:4\n  return trips.reduce((a, b) =&gt; (b.minutes &gt; a.minutes ? b : a));\n               ^\n\nTypeError: Reduce of empty array with no initial value</code></pre>\n<p>The return type <code>Trip</code> says \"there is always a longest trip\", and the first overload agreed. Two fixes work together. A sum has a natural start, 0. A \"best of\" has none, so its honest return type is <code>Trip | undefined</code>, and then the compiler makes every caller handle the empty case. In a file <code>trips2.ts</code> whose <code>longestTrip</code> returns <code>Trip | undefined</code>, a caller that reads <code>.rider</code> straight away is refused:</p>\n<pre><code>trips2.ts:11:25 - error TS2532: Object is possibly 'undefined'.</code></pre>\n<p>A caller that says what to show instead compiles and runs:</p>\n<pre><code>console.log(`longest: ${longestTrip([])?.rider ?? 'no trips yet'}`);\nconst minutes: number[] = [];\nconsole.log(minutes.reduce((sum, m) =&gt; sum + m, 0));</code></pre>\n<pre><code>longest: no trips yet\n0</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: crash the day report on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build a day with two outlets, in this order: Indiranagar, which sold { item: 'Masala chai', cups: 120 } and { item: 'Bun maska', cups: 45 }, and Whitefield, which sold nothing (an empty list). Call dayReport from day-report.ts with that day and resolve to Whitefield's line; if dayReport throws, catch the error and resolve to its message.",
+            "The check runs your reproduce() twice: beside the original day-report.ts it must resolve to 'Reduce of empty array with no initial value' (the error from the ticket), and beside a fixed day-report.ts it must resolve to 'Whitefield: 0 cups, best seller: none'. So Whitefield must really be in the day with no sales. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "day-report.ts: make an empty day a normal day",
+          "interview": false,
+          "body": [
+            "Fix day-report.ts so an outlet with no sales is a normal day. totalCups of no sales is 0. bestSeller gives the sale with the most cups (the first one on a tie) and undefined when there are no sales. outletLine gives '&lt;outlet&gt;: &lt;cups&gt; cups, best seller: &lt;item&gt;', with none as the item for an empty day: outletLine('Whitefield', []) is 'Whitefield: 0 cups, best seller: none'. dayReport gives one line per outlet, in order, the empty ones included, so one empty outlet never stops the others.",
+            "Keep Sale, OutletDay, the line's wording and the log line day report: &lt;n&gt; outlets as they are. The check uses its own days, and also type-checks day-report.ts: bestSeller's return type must be Sale | undefined, and totalCups must still return a number. Catching the error and leaving the outlet out of the report is not a fix."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "day-report.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, day-report.test.ts, that would have caught this bug before Whitefield opened. The check runs your file twice: beside the original day-report.ts, where at least one test must fail, and beside the fixed day-report.ts, where every test must pass.",
+            "So test both sides with outletLine or dayReport (every version has them): an outlet with sales gets its usual line, and an outlet with no sales gets '&lt;outlet&gt;: 0 cups, best seller: none'. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: crash the day report on purpose",
+        "day-report.ts: make an empty day a normal day",
+        "day-report.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/exhaustive-switch",
+          "text": "11. A union without an exhaustive check"
+        },
+        {
+          "href": "/learn/ts-traps/this-in-callbacks",
+          "text": "13. this lost in a method passed as a callback"
+        }
+      ],
+      "metaDescription": "An overload that promised too much: chapter 12 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/reduce-without-start",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "this-in-callbacks",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "this lost in a method passed as a callback",
+      "eyebrow": "TypeScript traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Passing a method as a callback does exactly that. Then the code that calls it decides <code>this</code>. Node's <code>EventEmitter</code> calls each listener with <code>this</code> set to <strong>the emitter</strong>. Here <code>StockAlarm</code> is a small class whose <code>ring(left)</code> pushes a line to <code>this.rings</code> (its code and the import are trimmed):</p>\n<pre><code>const shelf = new EventEmitter();\nconst alarm = new StockAlarm();\nshelf.on('low', function (this: unknown) {\n  console.log('this is the emitter:', this === shelf);\n});\nshelf.on('low', alarm.ring);\ntry {\n  shelf.emit('low', 2);\n} catch (error) {\n  console.log((error as Error).message);\n}</code></pre>\n<pre><code>this is the emitter: true\nCannot read properties of undefined (reading 'push')</code></pre>\n<p>The emitter has no <code>rings</code>, so <code>this.rings</code> is <code>undefined</code>. TypeScript types a method's <code>this</code> as the class, and does not check what <code>this</code> a callback will really get: <code>on</code> accepts any function. You can declare a <code>this</code> parameter, <code>ring(this: StockAlarm, left: number)</code>, and then a plain call <code>ring(2)</code> in a file <code>thisparam.ts</code> is refused:</p>\n<pre><code>thisparam.ts:13:1 - error TS2684: The 'this' context of type 'void' is not assignable to method's 'this' of type 'StockAlarm'.</code></pre>\n<p>But in that same file <code>shelf.on('low', alarm.ring)</code> and <code>setTimeout(alarm.ring, 10, 2)</code> still compile: their parameter types say nothing about <code>this</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: lose the printer on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Make a bus, a new EventEmitter from node:events, and a ReceiptPrinter for 'HSR Layout', and connect them with connectPrinter from printer.ts. Then emit one paid order on the bus: the event 'paid' with { id: 4501, total: 65 }. If the emit throws, catch the error and resolve to its message; if it does not, resolve to the printer's queue.",
+            "The check runs your reproduce() twice: beside the original printer.ts it must resolve to \"Cannot read properties of undefined (reading 'push')\" (the error from the ticket), and beside a fixed printer.ts it must resolve to the queue, [{ id: 4501, total: 65 }]. So the order must really go through the bus. No real waiting: emit calls every listener straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "printer.ts: keep the printer when the bus calls it",
+          "interview": false,
+          "body": [
+            "Fix connectPrinter(bus, printer) in printer.ts so that every 'paid' order emitted on a bus is queued on the printer connected to that bus. Each printer queues only its own bus's orders: two printers on two buses never get each other's orders. connectPrinter still returns a function that disconnects the printer: once it is called, that bus's orders are no longer queued, and other printers keep printing.",
+            "Keep ReceiptPrinter as it is: its outlet, its queue, print (which still works when called on the printer directly) and the log line &lt;outlet&gt;: receipt for order &lt;id&gt; queued. The check uses its own outlets and orders, connects two printers to two buses at once and disconnects one, and also type-checks printer.ts. A variable that remembers the last printer connected is not a fix."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "printer.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, printer.test.ts, that would have caught this bug before the printer was connected to the bus. The check runs your file three times: beside the original printer.ts, where at least one test must fail; beside the fixed printer.ts, where every test must pass; and beside a wrong fix that remembers the last printer connected in one variable, where at least one test must fail.",
+            "So connect printers to real EventEmitter buses and check their queues: one printer gets the order paid on its bus, and two printers on two buses each get only their own bus's orders. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: lose the printer on purpose",
+        "printer.ts: keep the printer when the bus calls it",
+        "printer.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/reduce-without-start",
+          "text": "12. An overload that promised too much"
+        },
+        {
+          "href": "/learn/ts-traps/stale-narrowing",
+          "text": "14. Narrowing that went stale across an await"
+        }
+      ],
+      "metaDescription": "this lost in a method passed as a callback: chapter 13 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/this-in-callbacks",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "stale-narrowing",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "Narrowing that went stale across an await",
+      "eyebrow": "TypeScript traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: cancel during the SMS on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build an order with a rider, { id: 4630, customerPhone: '+91 98450 40001', cancelled: false, rider: { name: 'Sunita', phone: '+91 98450 22002' } }, and a fake SMS gateway whose first send holds its answer back: it returns a promise you settle yourself, later; any later send can answer straight away. Start notifyPickup(order, sms) from pickup.ts without awaiting it, cancel the order with cancelOrder while the customer's SMS waits, then let that SMS answer, await the pickup and resolve to what it resolved to. If it rejects, catch the error and resolve to its message.",
+            "The check runs your reproduce() twice: beside the original pickup.ts it must resolve to \"Cannot read properties of undefined (reading 'phone')\" (the error from the ticket), and beside a fixed pickup.ts it must resolve to 'cancelled'. So the cancel must really happen while the SMS waits. No real waiting and no timers: you decide when the SMS answers, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "pickup.ts: look again after the await",
+          "interview": false,
+          "body": [
+            "Fix notifyPickup(order, sms) in pickup.ts so it looks at the order again after the customer's SMS has gone, before it messages the rider. A normal pickup sends the customer's SMS, then, once it has answered, the rider's, and resolves to 'notified'. An order cancelled while the customer's SMS was going out gets no rider SMS and resolves to 'cancelled'. If the order's rider was changed while the customer's SMS was going out, the rider SMS goes to the order's rider at that moment, the new one, and never to the old one. An order already cancelled, or with no rider, gets no SMS at all, as today, and a failed SMS still makes notifyPickup reject with the gateway's error.",
+            "Keep cancelOrder, the types, both SMS texts and the log line order &lt;id&gt;: pickup notified as they are. The check uses its own orders, holds every SMS answer back and changes the order while it waits, and also type-checks pickup.ts. Copying the rider into a variable before the await is not a fix: a cancelled order's rider must not get the SMS."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "pickup.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, pickup.test.ts, that would have caught this bug before the first cancel during an SMS. The check runs your file three times: beside the original pickup.ts, where at least one test must fail; beside the fixed pickup.ts, where every test must pass; and beside a wrong fix that copies the rider before the await, where at least one test must fail.",
+            "So hold the customer's SMS back with a fake gateway, as in your repro, cancel the order while it waits, then let it answer: expect notifyPickup to resolve to 'cancelled' and expect that no SMS went to the rider. A normal pickup can be a second test, resolving to 'notified'. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: cancel during the SMS on purpose",
+        "pickup.ts: look again after the await",
+        "pickup.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/this-in-callbacks",
+          "text": "13. this lost in a method passed as a callback"
+        },
+        {
+          "href": "/learn/ts-traps/floating-promises",
+          "text": "15. A Promise<void> nobody awaited"
+        }
+      ],
+      "metaDescription": "Narrowing that went stale across an await: chapter 14 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/stale-narrowing",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "floating-promises",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "A Promise<void> nobody awaited",
+      "eyebrow": "TypeScript traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A function type that returns <code>void</code> does not mean \"returns nothing\". It means <strong>\"the caller will ignore whatever comes back\"</strong>. So any function fits, including one that returns a number, or a promise:</p>\n<pre><code>type Job = () =&gt; void;\n\nlet counted = 0;\nconst countStock: Job = async () =&gt; {\n  await Promise.resolve();\n  counted = 42;\n};\n\nconst jobs: Job[] = [countStock, () =&gt; console.log('stock counted:', counted)];\nfor (const job of jobs) job();</code></pre>\n<p><code>typecheck</code> says <code>No type errors.</code>, and node prints:</p>\n<pre><code>stock counted: 0</code></pre>\n<p>That rule is on purpose: it lets you pass <code>(n) =&gt; names.push(n)</code> to <code>forEach</code>, even though <code>push</code> returns a number. But the promise an async job returns is the only way to know when it has finished, and whether it failed. Typed as <code>void</code>, it is a promise nobody is expected to await: a <strong>floating promise</strong>. The loop calls <code>countStock</code>, which stops at its first <code>await</code>, and the next job runs straight away.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: report ₹0 on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build a fake bank, an object whose settleUpi() resolves to 18240 (the day's UPI, in rupees), and two closing steps, in this order: an async settle step that awaits bank.settleUpi() and keeps the amount, and a report step that writes the report text 'UPI settled: ₹&lt;the amount kept so far&gt;'. Run the steps with closeDay from closing.ts, await it, and resolve to the report text.",
+            "The check runs your reproduce() twice, each time in a separate node: beside the original closing.ts it must resolve to 'UPI settled: ₹0' (the report from the ticket), and beside a fixed closing.ts it must resolve to 'UPI settled: ₹18240'. So the settle step must really await the bank. No real waiting: the fake bank answers straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "closing.ts: wait for each closing step",
+          "interview": false,
+          "body": [
+            "Fix closeDay(steps) in closing.ts so the steps really run one after another: each step finishes before the next one starts, whether it is a plain function or an async one. closeDay resolves only after the last step has finished, and then logs day closed. When a step fails, by throwing or by returning a promise that rejects, closeDay rejects with that same error, the later steps do not run, and day closed is not logged. A list of plain steps, or no steps at all, still works.",
+            "Also change the Step type so it says the truth: a step may return a Promise&lt;void&gt;. The check holds each step's answer back with its own steps and looks at what has started, and also type-checks closing.ts: a Step's return type must include Promise&lt;void&gt; and must not be any. Running every step at once with Promise.all is not a fix: the report would still run before the settlement has finished."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "closing.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, closing.test.ts, that would have caught this bug before the first ₹0 report. The check runs your file three times: beside the original closing.ts, where at least one test must fail; beside the fixed closing.ts, where every test must pass; and beside a wrong fix that starts every step at once with Promise.all, where at least one test must fail.",
+            "So hold the settle step's answer back with a promise you settle yourself, as in case 14, and check the report step has not run yet; then let the settle step finish and check the report step ran and closeDay resolved. A rejection nobody handles does not fail a vitest test, so check everything with expect. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: report ₹0 on purpose",
+        "closing.ts: wait for each closing step",
+        "closing.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/stale-narrowing",
+          "text": "14. Narrowing that went stale across an await"
+        },
+        {
+          "href": "/learn/ts-traps/async-filter",
+          "text": "16. filter with an async predicate"
+        }
+      ],
+      "metaDescription": "A Promise<void> nobody awaited: chapter 15 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/floating-promises",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "async-filter",
+      "partNumber": 2,
+      "partTitle": "Objects",
+      "title": "filter with an async predicate",
+      "eyebrow": "TypeScript traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Objects",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In <code>lib.es5.d.ts</code>, the callback <code>filter</code> takes is declared to return <code>unknown</code> (trimmed):</p>\n<pre><code>filter(predicate: (value: T, index: number, array: T[]) =&gt; unknown, thisArg?: any): T[];</code></pre>\n<p>Anything is truthy or not, so any return type is accepted, a <code>Promise&lt;boolean&gt;</code> too. Compare an <code>if</code>, where TypeScript does know that a promise as a condition is a mistake. In a file <code>ifpromise.ts</code>, <code>if (pantry.has('saffron'))</code> is refused (trimmed):</p>\n<pre><code>ifpromise.ts:3:5 - error TS2801: This condition will always return true since this 'Promise&lt;boolean&gt;' is always defined.</code></pre>\n<p>Inside <code>filter</code>, the same mistake has no such check.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.ts: offer a busy rider on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.ts. Build three riders, all on shift, in this order: { id: 2, name: 'Sunita', onShift: true }, { id: 1, name: 'Imran', onShift: true } and { id: 3, name: 'Salma', onShift: true }, and a fake status service whose isFree(riderId) resolves to false for Imran (id 1, out on a delivery) and true for the others. Call freeRiders from riders.ts with them, await it, and resolve to the names of the riders it gives, in order.",
+            "The check runs your reproduce() twice: beside the original riders.ts it must resolve to ['Sunita', 'Imran', 'Salma'] (Imran offered, as in the ticket), and beside a fixed riders.ts it must resolve to ['Sunita', 'Salma']. So Imran must really be busy in your fake. No real waiting: the fake answers straight away, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "riders.ts: ask first, then filter",
+          "interview": false,
+          "body": [
+            "Fix freeRiders(riders, status) in riders.ts so it gives only the riders who are on shift and free right now. A rider who is not on shift is never offered, and the status service is never asked about them. A rider on shift is offered only when status.isFree resolves to true for their id; the service is asked once per rider on shift. The riders keep the order they came in, and freeRiders resolves only once it has the answers it needs.",
+            "Keep Rider, RiderStatus and the log line dispatch: &lt;n&gt; riders free as they are. The check uses its own riders and a status service whose answers it holds back and gives in a different order from the questions, and also type-checks riders.ts. Filtering by onShift alone is not a fix: a rider on shift may be out on a delivery."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "riders.test.ts: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, riders.test.ts, that would have caught this bug before Friday's dispatch update. The check runs your file three times: beside the original riders.ts, where at least one test must fail; beside the fixed riders.ts, where every test must pass; and beside a wrong fix that filters by onShift alone, where at least one test must fail.",
+            "So give freeRiders a rider who is on shift but busy, with a fake status service, and expect them not to be offered while the free riders are, in order. No real waiting: each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.ts: offer a busy rider on purpose",
+        "riders.ts: ask first, then filter",
+        "riders.test.ts: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/ts-traps/floating-promises",
+          "text": "15. A Promise<void> nobody awaited"
+        }
+      ],
+      "metaDescription": "filter with an async predicate: chapter 16 of TypeScript traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ts-traps/async-filter",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:20:05.761Z"
+}

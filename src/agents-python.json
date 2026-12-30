@@ -1,0 +1,1524 @@
+{
+  "title": "Agents from scratch",
+  "description": "Build an agent loop yourself: tools, budgets, planning, permissions and tracing.",
+  "story": "GharFix, a Bengaluru home-services company, needs an assistant that books, reschedules and refunds safely.",
+  "summary": "18 chapters and 73 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build an agent loop yourself: tools, budgets, planning, permissions and tracing. 18 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Write the agent loop and its tools from scratch",
+    "Validate, budget, plan and ask a human first",
+    "Trace, test and stream agents in production"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The loop",
+      "chapters": [
+        "what-an-agent-is",
+        "tools-as-functions",
+        "the-loop",
+        "parallel-calls",
+        "tool-errors",
+        "budgets-and-loops"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Agents that hold up",
+      "chapters": [
+        "validating-arguments",
+        "planning",
+        "run-state",
+        "human-in-the-loop",
+        "permissions",
+        "tracing"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Production",
+      "chapters": [
+        "streaming-agents",
+        "async-tools",
+        "cost-and-latency",
+        "testing-agents",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "agents-python",
+  "source": "https://labs.chaicode.com/learn/agents-python",
+  "chapterCount": 18,
+  "taskCount": 73,
+  "chapters": [
+    {
+      "slug": "what-an-agent-is",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "What an agent is",
+      "eyebrow": "Agents from scratch · Chapter 1 of 18",
+      "lead": "By the end of this chapter you can explain what turns a chat model into an agent, describe a tool to a model, run the call it asks for, send the result back, and walk a two-step booking through by hand. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain what turns a chat model into an agent, describe a tool to a model, run the call it asks for, send the result back, and walk a two-step booking through by hand. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>GharFix sends plumbers, electricians, carpenters and AC technicians to homes all over Bengaluru, and its customers book on WhatsApp: \"kal subah Koramangala mein plumber chahiye\", \"AC service beku naale\", \"move my booking to Saturday\". <strong>Meenakshi</strong>, who runs operations, has a team that does each one by hand: find a technician who does the job and covers the area, check his calendar, quote the rate card, book the slot, send the booking ID. A reschedule or a refund means reading the policy first.</p>\n<p><strong>Anjali</strong>, the founder, wants an assistant that does this work, not one that only chats about it. That is a different thing from what you may have built before. Answering a question is one call to a model. Booking a plumber is several steps, each depending on the last, with real effects: a slot taken, money promised. Get it wrong and two families wait for the same technician, or a customer is promised a refund the policy does not allow. <strong>Vikram</strong>, GharFix's staff engineer, will show you how it works from the inside, with no framework hiding it.</p>",
+      "lesson": "<h3>A model can only write text</h3><p>A language model reads the messages you send and writes a reply, one token at a time. It does not look anything up, and it cannot change anything: it has no hands. Ask it about GharFix and it answers from what it learned in training about companies like GharFix:</p>\n<pre><code>&gt;&gt;&gt; from openai import OpenAI\n&gt;&gt;&gt; client = OpenAI()\n&gt;&gt;&gt; response = client.chat.completions.create(\n...     model=\"lab-chat\",\n...     messages=[\n...         {\"role\": \"system\", \"content\": \"You are GharFix's booking assistant. Today is 2026-10-22.\"},\n...         {\"role\": \"user\", \"content\": \"Can I reschedule my booking?\"},\n...     ],\n... )\n&gt;&gt;&gt; response.choices[0].message.content\n'You can reschedule as many times as you like, free of charge.'</code></pre>\n<p>GharFix's policy (<code>/workspace/data/policy.md</code>, section 3) allows <strong>one</strong> free reschedule; every other one costs ₹99. The model did not know, so it wrote what such answers usually say. Now imagine asking it to <strong>book</strong> something. It has no calendar to read and no booking to write, yet a chat model is trained to be helpful, and it may well say it did the job. Task 1 asks it, and then looks in <code>bookings.json</code> for what really happened.</p>\n<p>(<code>lab-chat</code> is this lab's own model: it runs inside your lab with the same API as OpenAI's, so the official <code>openai</code> package works unchanged. <code>OPENAI_BASE_URL</code> and <code>OPENAI_API_KEY</code> point the package at it; point them at a real provider with your own key and the same code talks to a real model.)</p>\n<h3>Tools: the model asks, your code acts</h3><p>The fix is not a better prompt. It is giving the model a way to ask <strong>your code</strong> to do things. You describe a function in the request's <code>tools</code> list: a name, a sentence on what it does, and its parameters as a <strong>JSON Schema</strong>:</p>\n<pre><code>tools = [{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_booking\",\n        \"description\": \"Look up a GharFix booking by its booking ID.\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\"booking_id\": {\"type\": \"string\", \"description\": \"GF and 6 digits\"}},\n            \"required\": [\"booking_id\"],\n        },\n    },\n}]</code></pre>\n<p>Send it with a customer's question, <code>tools=tools</code>, and the reply is not text:</p>\n<pre><code>&gt;&gt;&gt; response.choices[0].finish_reason\n'tool_calls'\n&gt;&gt;&gt; message = response.choices[0].message\n&gt;&gt;&gt; message.content is None\nTrue\n&gt;&gt;&gt; call = message.tool_calls[0]\n&gt;&gt;&gt; call.id, call.function.name\n('call_LAJVloFjJpZE9nAObH5qmYF2', 'get_booking')\n&gt;&gt;&gt; call.function.arguments\n'{\"booking_id\":\"GF326614\"}'</code></pre>\n<p>That was for \"Is my booking GF326614 confirmed?\".</p>\n<ul><li><strong><code>finish_reason</code> is <code>\"tool_calls\"</code></strong>: the model stopped to ask for a tool. <code>content</code> is <code>None</code>.</li><li>The model <strong>ran nothing</strong>. It wrote a request, the way it writes any text: a tool's name and the arguments it read from the message.</li><li><strong><code>arguments</code> is a string</strong> of JSON, not a dictionary: <code>json.loads</code> turns it into one.</li><li><strong><code>id</code></strong> names this call; the answer you send back must carry it.</li></ul>\n<p>It chose <code>get_booking</code> by its <strong>name and description</strong> and filled <code>booking_id</code> by the <strong>parameter's name</strong>, so write them for a reader. Task 2 describes a tool of your own.</p>\n<h3>The round trip</h3><p>Now your code does the work. GharFix's booking system is already a Python module in this lab, <code>gharfix</code>, written by Vikram's team before anyone thought of AI: plain functions over <code>/workspace/data</code>. <code>gharfix.get_booking</code> looks the booking up. To give the model the result, resend the conversation with two more messages: <strong>the model's own message</strong> with its tool call, and a <strong><code>tool</code> message</strong> carrying the result and the <code>tool_call_id</code> it answers:</p>\n<pre><code>import json\nimport gharfix\n\nresult = gharfix.get_booking(**json.loads(call.function.arguments))\nmessages.append(message)\nmessages.append({\"role\": \"tool\", \"tool_call_id\": call.id, \"content\": json.dumps(result)})\nfinal = client.chat.completions.create(model=\"lab-chat\", messages=messages, tools=tools)</code></pre>\n<pre><code>Booking GF326614 on 2026-11-18 is confirmed, for ₹1499 (customer name: Nisha\nDesai, area: Marathahalli, service: ac, job: ac-install, technician id: T13,\nslot: evening).</code></pre>\n<p>The model <strong>remembers nothing</strong> between requests: the second request holds everything, the question, its own request for the tool and the result. <code>content</code> is text, so the result goes as a JSON string. The API checks the pairing, and its messages say exactly what is wrong:</p>\n<pre><code>openai.BadRequestError: Error code: 400 - {'error': {'message': \"An assistant\nmessage with 'tool_calls' must be followed by tool messages responding to each\n'tool_call_id'. The following tool_call_ids did not have response messages:\ncall_LAJVloFjJpZE9nAObH5qmYF2\", 'type': 'invalid_request_error', 'param':\n'messages.[3].role', 'code': None}}</code></pre>\n<p>A tool message with no call before it is refused too (\"messages with role 'tool' must be a response to a preceeding message with 'tool_calls'\", the API's own spelling). Task 3 runs one round trip by hand, with all eight of GharFix's tools on offer: <code>gharfix.TOOLS</code> describes them and <code>gharfix.FUNCTIONS</code> finds each function by its name. <code>lab tools</code> lists them in the terminal.</p>\n<h3>An agent is a model, tools and a loop</h3><p>A booking is more than one lookup. Here is Meenakshi's plumber request, the one from task 1, sent with GharFix's eight tools (<code>temperature=0</code>, so it repeats):</p>\n<pre><code>step 1  asks find_technicians({\"service\":\"plumbing\",\"area\":\"Koramangala\",\n                               \"date\":\"2026-10-23\",\"slot\":\"morning\"})\n        result: [{\"technician_id\": \"T05\", \"name\": \"Naveen Reddy\", \"rating\": 4.6, ...}, ...]\nstep 2  asks book_slot({\"technician_id\":\"T05\",\"date\":\"2026-10-23\",\"slot\":\"morning\",\n                        \"job\":\"leak-fix\",\"area\":\"Koramangala\",\n                        \"customer_name\":\"Ravi Kumar\",\"phone\":\"9876543210\"})\n        result: {\"booking_id\": \"GF100001\", \"status\": \"confirmed\", ...}\nstep 3  answers: Booking GF100001 on 2026-10-23 is confirmed, for ₹349 (...)</code></pre>\n<p>The model could not ask for <code>book_slot</code> first: it needs a <code>technician_id</code>, and the message has none. So it asked for <code>find_technicians</code>, read the result, and only then had what <code>book_slot</code> needs. It turned \"tomorrow\" into <code>2026-10-23</code> because the system message gave today's date. Each step is one ordinary request; what makes it an agent is that <strong>your code keeps going</strong> until the model answers in text.</p>\n<p>That is all an agent is:</p>\n<ol><li>a <strong>model</strong> that decides what to do next,</li><li><strong>tools</strong>, your functions, that let it read and change the world,</li><li>a <strong>loop</strong>, your code, that runs each call, sends the results back and asks again, until the model answers.</li></ol>\n<p>The model only ever writes requests. Your code decides what actually runs, with which arguments, how many times, and with what checks. That is where this whole lab lives.</p>\n<h3>Every step costs more</h3><p>Each request resends the whole conversation, so a run grows. The three requests above sent 956, 1,190 and 1,418 prompt tokens. Tool descriptions are tokens too: the same short question costs 36 prompt tokens with no tools and 934 with GharFix's eight. Farooq, who pays the bills, will ask about this in chapter 15. <code>lab steps</code> in the terminal shows your last run the way it is shown above.</p>\n<h3>What can go wrong</h3><p>A real model can ask for a tool that does not exist, send arguments your function rejects, ask for the same call forever, book a slot without checking it is free, or obey an instruction hidden in a customer's message. None of that is rare, and none of it is fixed by a better prompt alone. Chapters 3 to 12 build the loop that survives it: errors as results, budgets, validation, plans, state, confirmation before booking or refunding, permissions and traces.</p>\n<h3>Your turn</h3><p>Send Meenakshi's request with no tools in task 1, and check the bookings yourself. Describe <code>get_quote</code> in task 2, run one call by hand in task 3, and in the interview question walk a booking through both of its tools.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "just_talk.py: a model that can only talk",
+          "interview": false,
+          "body": [
+            "Anjali wants to know what a plain chat model does with a real booking request. Send lab-chat two messages: a system message saying it is GharFix's booking assistant and that today is 2026-10-22, then Meenakshi's request as the user's message, exactly:",
+            "Book a plumber in Koramangala tomorrow morning, a pipe is leaking under the sink. I am Ravi Kumar, phone 9876543210.",
+            "Send no tools. Print only the reply's text. Then count the bookings in /workspace/data/bookings.json whose phone is 9876543210, and print the count as:",
+            "Bookings found: N"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "first_tool.py: describe a tool",
+          "interview": false,
+          "body": [
+            "Vikram wants the model to look prices up instead of guessing. Describe one tool yourself: its name is get_quote, it has a one-sentence description, and one required parameter, job, of type string.",
+            "Send lab-chat the same system message as task 1 and the user's question, exactly:",
+            "How much does a tap repair cost?",
+            "with your tool. Print three lines: the first choice's finish reason, the name of the tool the model asked for, and its arguments as a Python dictionary."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "by_hand.py: one tool call by hand",
+          "interview": false,
+          "body": [
+            "Now do what the model asked. Offer lab-chat all of GharFix's tools (gharfix.TOOLS), with the same system message and the user's question, exactly:",
+            "What does it cost to fix a ceiling fan?",
+            "Run each tool call the model asks for with GharFix's own function (gharfix.FUNCTIONS maps a tool's name to it), send each result back as JSON in a second request, and print only the text of the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: two_steps.py, an agent by hand",
+          "interview": true,
+          "body": [
+            "A booking needs two tools, one after the other. Offer lab-chat GharFix's tools with the same system message and Meenakshi's next request, exactly:",
+            "Book an electrician in Jayanagar on 24 Oct, evening. The MCB keeps tripping. I am Divya Menon, phone 9811122233.",
+            "Each time the model asks for tools, run every call with GharFix's function, print the tool's name, and send the results back. When it answers in text, print that answer and stop. Never send more than 5 requests."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why a chat model alone cannot do the work, and what it does instead.",
+        "Tools: describing a function so a model can ask for it.",
+        "The round trip: the model asks, your code runs, the result goes back.",
+        "An agent is a model, tools and a loop, and a two-step booking by hand."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/tools-as-functions",
+          "text": "2. Tools as functions"
+        }
+      ],
+      "metaDescription": "Learn to explain what turns a chat model into an agent, describe a tool to a model, run the call it asks for, send the result back, and walk a two-step…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/agents-python/what-an-agent-is",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "tools-as-functions",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "Tools as functions",
+      "eyebrow": "Agents from scratch · Chapter 2 of 18",
+      "lead": "By the end of this chapter you can turn a Python function into a tool description, describe a tool's arguments with a Pydantic model, keep every tool in a registry that both describes and runs them, and write descriptions that make the model pick the right tool. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn a Python function into a tool description, describe a tool's arguments with a Pydantic model, keep every tool in a registry that both describes and runs them, and write descriptions that make the model pick the right tool. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1 you wrote a tool description by hand: a dictionary with a name, a sentence and a JSON Schema. GharFix's booking system has eight functions, and <strong>Vikram</strong> wants the agent to grow: warranty lookups, AC gas checks, invoice copies. Writing every schema by hand means writing everything twice. The function says <code>technician_id: str</code>; the schema says <code>\"technician_id\": {\"type\": \"string\"}</code>. Change one, forget the other, and the model is told about a parameter the function no longer takes.</p>\n<p>There is a second problem. <strong>Meenakshi</strong> tried the bot on a test number and it answered \"You can cancel for free up to 1 hour before the technician arrives\", which is not GharFix's policy, while a perfectly good cancel tool sat in its list. The tool was there. Its description said nothing a customer would say. The model chooses tools by reading them, so a description is not documentation for you: <strong>it is the only thing the model knows about your function</strong>.</p>",
+      "lesson": "<h3>A function already describes itself</h3><p>Python keeps a function's parameters, their type hints and its docstring, and the <code>inspect</code> module reads them. Here is GharFix's <code>find_technicians</code>:</p>\n<pre><code>&gt;&gt;&gt; import inspect, typing, gharfix\n&gt;&gt;&gt; sig = inspect.signature(gharfix.find_technicians)\n&gt;&gt;&gt; sig\n&lt;Signature (service: 'str', area: 'str', date: 'str | None' = None, slot: 'str | None' = None) -&gt; 'list[dict] | dict'&gt;\n&gt;&gt;&gt; for name, p in sig.parameters.items():\n...     print(name, repr(p.annotation), p.default is inspect.Parameter.empty)\n...\nservice 'str' True\narea 'str' True\ndate 'str | None' False\nslot 'str | None' False</code></pre>\n<p>Everything a schema needs is there: the <strong>parameter names</strong>, a <strong>type</strong> for each, and which ones have <strong>no default</strong> (those are the required ones). Look closely at the annotations: they are the <strong>strings</strong> <code>'str'</code> and <code>'str | None'</code>, not the class <code>str</code>. gharfix starts with <code>from __future__ import annotations</code>, which keeps hints as text until someone asks. <code>typing.get_type_hints</code> asks, and gives real types whichever way the module was written:</p>\n<pre><code>&gt;&gt;&gt; typing.get_type_hints(gharfix.find_technicians)\n{'service': &lt;class 'str'&gt;, 'area': &lt;class 'str'&gt;, 'date': str | None, 'slot': str | None, 'return': list[dict] | dict}</code></pre>\n<p><code>str | None</code> means \"a string, or nothing\": for JSON Schema it is a string the model may leave out. <code>typing.get_args(str | None)</code> splits it into <code>(str, NoneType)</code>. Python's types map onto JSON Schema's: <code>str</code> is <code>\"string\"</code>, <code>int</code> is <code>\"integer\"</code>, <code>float</code> is <code>\"number\"</code>, <code>bool</code> is <code>\"boolean\"</code>, <code>list</code> is <code>\"array\"</code> and <code>dict</code> is <code>\"object\"</code>.</p>\n<p>The docstring is the description. <code>inspect.getdoc</code> returns it with the indentation cleaned up, and its <strong>first line</strong> is the summary:</p>\n<pre><code>&gt;&gt;&gt; inspect.getdoc(gharfix.find_technicians)\n'GharFix technicians who do a service in an area, best rated first (at most 5).\\n\\nWith a date, only those with a free slot that day; with a slot too, only\\nthose free in that slot.'</code></pre>\n<p>Build the schema from these and there is nothing to keep in step: rename a parameter and the next request says so. Task 1 writes <code>tool_schema(fn)</code> and compares it with <code>gharfix.TOOLS</code>, which Vikram's team wrote by hand. The parameters should match exactly. The descriptions will not, and that is worth a look: the docstrings were written for programmers, the hand-written descriptions for the model.</p>\n<h3>Arguments as a Pydantic model</h3><p>A type hint says \"string\". A slot is not any string: it is <code>morning</code>, <code>afternoon</code> or <code>evening</code>, and a booking takes no keys it does not know. JSON Schema can say both, with <code>enum</code> and <code>additionalProperties: false</code>, and a Pydantic model writes that schema for you. Here is one for <code>reschedule_booking</code>'s arguments:</p>\n<pre><code>from typing import Literal\nfrom pydantic import BaseModel, ConfigDict, Field\n\nclass RescheduleArgs(BaseModel):\n    model_config = ConfigDict(extra=\"forbid\")\n    booking_id: str = Field(description=\"The booking ID: GF and 6 digits\")\n    date: str = Field(description=\"The new date, YYYY-MM-DD\")\n    slot: Literal[\"morning\", \"afternoon\", \"evening\"]</code></pre>\n<pre><code>&gt;&gt;&gt; RescheduleArgs.model_json_schema()\n{'additionalProperties': False, 'properties': {'booking_id': {'description': 'The booking ID: GF and 6 digits', 'title': 'Booking Id', 'type': 'string'}, 'date': {'description': 'The new date, YYYY-MM-DD', 'title': 'Date', 'type': 'string'}, 'slot': {'enum': ['morning', 'afternoon', 'evening'], 'title': 'Slot', 'type': 'string'}}, 'required': ['booking_id', 'date', 'slot'], 'title': 'RescheduleArgs', 'type': 'object'}</code></pre>\n<ul><li><strong><code>Literal[...]</code></strong> becomes an <code>enum</code>: the model is told the only values it may write.</li><li><strong><code>Field(description=...)</code></strong> becomes the parameter's description, which the model reads to fill it.</li><li><strong><code>extra=\"forbid\"</code></strong> becomes <code>additionalProperties: false</code>.</li><li>A field with no default is <strong>required</strong>. (<code>title</code> keys are harmless.)</li></ul>\n<p>The same model then <strong>checks what comes back</strong>. The model's arguments arrive as JSON text, and <code>model_validate_json</code> parses and validates them in one go:</p>\n<pre><code>from pydantic import ValidationError\n\nfor text in ['{\"booking_id\":\"GF318075\",\"date\":\"2026-10-25\",\"slot\":\"night\"}',\n             '{\"booking_id\":\"GF318075\",\"date\":\"2026-10-25\",\"slot\":\"evening\",\"fee\":0}']:\n    try:\n        RescheduleArgs.model_validate_json(text)\n    except ValidationError as e:\n        print(e)</code></pre>\n<pre><code>1 validation error for RescheduleArgs\nslot\n  Input should be 'morning', 'afternoon' or 'evening' [type=literal_error, input_value='night', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error\n1 validation error for RescheduleArgs\nfee\n  Extra inputs are not permitted [type=extra_forbidden, input_value=0, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.14/v/extra_forbidden</code></pre>\n<p>A good answer gives you an object, and <code>.model_dump()</code> turns it back into a dictionary for the function: <code>{'booking_id': 'GF318075', 'date': '2026-10-25', 'slot': 'evening'}</code>. One class describes the arguments to the model and checks them on the way back; chapter 7 builds the whole validator on it. Task 2 writes the model for <code>book_slot</code>, GharFix's biggest tool.</p>\n<h3>A registry: describe and run, in one place</h3><p>An agent needs two things for every tool: the <strong>description</strong> to send and the <strong>function</strong> to run when the model asks for it by name. In chapter 1 those were two separate things, <code>gharfix.TOOLS</code> and <code>gharfix.FUNCTIONS</code>, kept in step by hand. A registry keeps both, filled by one line per tool. A decorator is the natural way to write that line: it receives the function, records it, and hands it back unchanged, so the function still works as a function:</p>\n<pre><code>TOOLS = []\n\ndef tool(fn):\n    TOOLS.append(tool_schema(fn))\n    return fn\n\n@tool\ndef get_booking(booking_id: str) -&gt; dict:\n    \"\"\"Look up a GharFix booking by its booking ID.\"\"\"\n    return gharfix.get_booking(booking_id)</code></pre>\n<p><code>@tool</code> above a <code>def</code> means <code>get_booking = tool(get_booking)</code>: the decorator runs once, when the function is defined. Your own wrapper around a gharfix function is also where you choose <strong>what the model sees</strong>: its docstring becomes the description, and its parameters can be fewer than gharfix's. Task 3 turns this into a <code>Registry</code> class that also runs a call: given the name and the arguments text the model wrote, it finds the function and returns the result as JSON text, ready for a tool message.</p>\n<h3>Descriptions steer the model</h3><p>The model never sees your code. It sees a name, a sentence and the parameters, and picks the tool whose description best matches what the customer wrote. Two tools with lazy descriptions, <code>rates</code> (\"Rates.\") and <code>people</code> (\"People.\"), and the same two with descriptions written for a reader (<code>temperature=0</code>):</p>\n<pre><code>rates / people\nHow much does a tap repair cost?                  -&gt; Most repairs start at ₹199, and AC service is ₹399.\nWho can come to Whitefield to fix a leaking pipe? -&gt; Our technician reaches you within 60 minutes of booking, any time of the day.\n\nget_quote: \"Get the price of a job from the rate card.\"\nfind_technicians: \"Find technicians who do a service in an area.\"\nHow much does a tap repair cost?                  -&gt; get_quote({\"job\":\"tap-repair\"})\nWho can come to Whitefield to fix a leaking pipe? -&gt; find_technicians({\"service\":\"plumbing\",\"area\":\"Whitefield\"})</code></pre>\n<p>With lazy descriptions the model found no tool that fit, so it answered from training: both answers are wrong for GharFix (a tap repair is ₹249, and nobody promises 60 minutes). Nothing crashed, which is what makes it dangerous. The lab model matches the words of a description against the customer's message. Real models understand meaning far better, but they fail the same way when two descriptions are vague or alike: they guess. So write descriptions the way you would brief a new colleague:</p>\n<ul><li><strong>Start with a verb</strong> and say what the tool does: \"Find\", \"Cancel\", \"Get the price of\".</li><li><strong>Use the customer's words</strong> for what it is for: \"how much\", \"price\", \"who can come\".</li><li><strong>Make two tools different</strong>: if a person could not tell them apart from the descriptions, neither can a model.</li><li><strong>Describe each parameter</strong>: \"GF and 6 digits\", \"YYYY-MM-DD\".</li></ul>\n<h3>Your turn</h3><p>Task 1 builds <code>tool_schema(fn)</code> from a function's signature, hints and docstring (careful with gharfix's hints: they are strings). Task 2 is <code>book_slot</code>'s arguments as a Pydantic model, used for a real booking, and task 3 the registry. The interview question hands you two tools whose descriptions say almost nothing, and six customers they fail.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "schema.py: a tool description from a function",
+          "interview": false,
+          "body": [
+            "Vikram wants every tool description built from the function it describes. Write tool_schema(fn) in schema.py. It returns the tool description of a Python function, as a dictionary in the shape of one item of gharfix.TOOLS:",
+            "type is function; the function's name is fn's name; its description is the first line of fn's docstring; its parameters are a JSON Schema object with one property per parameter of fn, each with its type, a required list of the parameters that have no default (in the function's order), and additionalProperties set to False.",
+            "Types: str is string, int is integer, float is number, bool is boolean, list is array, dict is object. A hint like str | None is the type of its non-None part.",
+            "The check runs tool_schema on every function in gharfix.FUNCTIONS and compares names, parameters, types and required lists with gharfix.TOOLS, then on functions of its own with int, float, bool and list parameters and defaults."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "booking_args.py: book_slot's arguments in Pydantic",
+          "interview": false,
+          "body": [
+            "In booking_args.py, write a Pydantic model BookSlotArgs for book_slot's seven arguments: technician_id, date, slot, job, area, customer_name and phone, all text and all required. slot may only be morning, afternoon or evening; give every field a description; and forbid keys the model does not have.",
+            "Then make BOOK_SLOT_TOOL, a tool description named book_slot with a one-sentence description, whose parameters are BookSlotArgs's JSON Schema.",
+            "When the file is run (python3 booking_args.py), send lab-chat a system message saying it is GharFix's booking assistant and that today is 2026-10-22, the user's message, exactly:",
+            "Book T29 for a door lock change in Indiranagar on 27 Oct, afternoon. I am Kavya Iyer, phone 9900112233.",
+            "and BOOK_SLOT_TOOL as the only tool. Validate the arguments of the call the model asks for with BookSlotArgs, book the slot with gharfix.book_slot and those arguments, and print one line: the new booking's ID, a space, and its status."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "registry.py: a registry of tools",
+          "interview": false,
+          "body": [
+            "Write a class Registry in registry.py. Its tool method is a decorator: it records the function under its name, with its description from tool_schema (import it from schema.py), and returns the function unchanged. schemas() returns the list of recorded tool descriptions, in the order the tools were added. run(name, arguments) takes a tool's name and its arguments as JSON text, runs that function with them, and returns the result as JSON text.",
+            "Make a module-level registry with two tools of your own: get_quote(job) and find_technicians(service, area), each with a docstring written for the model, each returning what gharfix's function of the same name returns.",
+            "When the file is run, send lab-chat the same system message as task 2 and the user's message, exactly:",
+            "How much is a geyser repair, and who can come to Hebbal?",
+            "with registry.schemas() as the tools. Run every call the model asks for with registry.run, send the results back, and print only the text of the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pick_right.py, two tools the model confuses",
+          "interview": true,
+          "body": [
+            "pick_right.py offers lab-chat two tools, gf_lookup (it will run gharfix.get_booking) and gf_close (it will run gharfix.cancel_booking), and prints which tool the model picks for each of six customer messages. Their descriptions say almost nothing, and the model gets five of the six wrong: it picks the wrong tool, or answers from its training.",
+            "Rewrite the two tools' descriptions (and their parameter's description) so that lab-chat picks gf_lookup for the three questions about a booking's status, and gf_close for the three cancellations. Keep the names, the one required parameter booking_id, the six messages and what the program prints."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Reading a function: its parameters, type hints and docstring, with inspect and typing.",
+        "A tool description from a function, so the code is the only source.",
+        "Arguments as a Pydantic model: enums, field descriptions and no extra keys, straight from model_json_schema().",
+        "A registry: one object that knows each tool's description and runs it by name.",
+        "Descriptions that steer the model to the right tool."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/what-an-agent-is",
+          "text": "1. What an agent is"
+        },
+        {
+          "href": "/learn/agents-python/the-loop",
+          "text": "3. The loop"
+        }
+      ],
+      "metaDescription": "Learn to turn a Python function into a tool description, describe a tool's arguments with a Pydantic model, keep every tool in a registry that both describes…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/agents-python/tools-as-functions",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "the-loop",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "The loop",
+      "eyebrow": "Agents from scratch · Chapter 3 of 18",
+      "lead": "By the end of this chapter you can write an agent's loop as a function: send the request, run every call, append the model's message and the results, ask again, and stop when the model answers. You can read a run step by step and print it as a transcript. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write an agent's loop as a function: send the request, run every call, append the model's message and the results, ask again, and stop when the model answers. You can read a run step by step and print it as a transcript. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 1 you walked a booking through by hand: one request, a call, a result, another request. <strong>Meenakshi</strong> has forty jobs on her list today, and every one takes a different number of steps. A reschedule needs one tool; a booking needs two; a booking with no slot needs three. Nobody can write those steps out in advance, because the model decides the next one only after it reads the last result.</p>\n<p>So the code cannot be a fixed sequence of requests. It has to be a <strong>loop</strong> that keeps going for as long as the model asks for tools, and stops when it answers. That loop, about fifteen lines, is the heart of every agent, in every framework. <strong>Vikram</strong> wants you to own it: where it starts, what it keeps, when it stops, and what it costs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "agent.py: the loop as a function",
+          "interview": false,
+          "body": [
+            "Write run_agent(question) in agent.py. It starts a conversation with a system message (GharFix's booking assistant; it must say today is 2026-10-22) and the question as the user's message, and offers lab-chat GharFix's tools (gharfix.TOOLS).",
+            "While the model asks for tools, run every call with GharFix's function (gharfix.FUNCTIONS), append the model's own message and one tool message per call with the result as JSON, and ask again. When the first choice's finish reason is stop, return a tuple: the text of that answer, and the number of requests sent. Never send more than 10 requests for one question; if the tenth still asks for tools, return None as the answer.",
+            "The check calls run_agent with three of Meenakshi's jobs from /workspace/data/jobs.jsonl: a booking, a reschedule and a quote."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "steps.py: watch each step",
+          "interview": false,
+          "body": [
+            "Send lab-chat Meenakshi's job J09, exactly:",
+            "Book a carpenter in Bellandur 29 Oct morning: I need a new wardrobe assembled. I am Priya Rao, phone 9515819658.",
+            "with the same kind of system message as task 1 and GharFix's tools, and run the loop. For every request, print one line: the step number from 1, the first choice's finish reason, the names of the tools the model asked for (if any), and the prompt tokens the request used. For another job, the lines were:",
+            "step 1: tool_calls find_technicians, 963 prompt tokens",
+            "step 2: tool_calls book_slot, 1090 prompt tokens",
+            "step 3: stop, 1318 prompt tokens",
+            "Several tools in one reply are written with a comma and a space between them; a step that answers in text has no names. After the last step, print the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "transcript.py: the run as a transcript",
+          "interview": false,
+          "body": [
+            "Run Meenakshi's job J12 through the loop, exactly:",
+            "Book an electrician in BTM Layout 30 Oct evening: the geyser is not heating. I am Akshay Sharma, phone 9670169067.",
+            "with the same kind of system message and GharFix's tools. Keep the model's final answer in the conversation too, as its last message. Then print the conversation, one line per message, in order:",
+            "a system, user or answering assistant message: its role, a colon, a space and its text;",
+            "an assistant message with tool calls: assistant: calls followed by the tools' names, with a comma and a space between them;",
+            "a tool message: tool: followed by the first 60 characters of its text."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_loop.py, fix the loop",
+          "interview": true,
+          "body": [
+            "fix_loop.py runs an agent for two customers in a row, but it stops with an error from the API at its second request. Fix it so that every request is one the API accepts (the model's own message with its calls, then one tool message per call), and so that each customer's run starts from its own conversation: the system message and that customer's message, nothing from the customer before.",
+            "Keep run_agent(question), the system message, the two customers' messages and the two answers it prints, one per line."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The loop: request, run the calls, append, repeat.",
+        "When to stop: finish_reason, and a cap on requests.",
+        "The message list is the run's memory, and what each request holds.",
+        "Reading a run step by step, and as a transcript."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/tools-as-functions",
+          "text": "2. Tools as functions"
+        },
+        {
+          "href": "/learn/agents-python/parallel-calls",
+          "text": "4. Parallel calls"
+        }
+      ],
+      "metaDescription": "Learn to write an agent's loop as a function: send the request, run every call, append the model's message and the results, ask again, and stop when the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/the-loop",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "parallel-calls",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "Parallel calls",
+      "eyebrow": "Agents from scratch · Chapter 4 of 18",
+      "lead": "By the end of this chapter you can handle a reply that asks for several tools at once: run every call, send one result per call id in any order, see when the model fans a lookup out, and turn parallel calls off when you need one call at a time. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can handle a reply that asks for several tools at once: run every call, send one result per call id in any order, see when the model fans a lookup out, and turn parallel calls off when you need one call at a time. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Customers do not ask one thing per message. \"Cancel GF825369 and GF318075 please.\" \"How much is it, and who can come to Koramangala?\" <strong>Meenakshi</strong> sees messages like these all day, and a booking agent that handles them one request at a time is slow and expensive: every request resends the whole conversation.</p>\n<p>Models know this. Asked about two bookings, a model asks for two tool calls <strong>in the same reply</strong>, and expects both results back before it says anything. Your loop from chapter 3 has to run all of them and pair each result with the call it answers. A loop that runs only the first call works for every customer who asks one thing at a time, which is exactly why nobody notices it until a customer asks two.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "run_all.py: two questions, two tools",
+          "interview": false,
+          "body": [
+            "Send lab-chat a system message (GharFix's booking assistant; it must say today is 2026-10-22), the user's message, exactly:",
+            "How much is an AC service, and who can come to Whitefield?",
+            "and GharFix's tools (gharfix.TOOLS). The model asks for two tools in one reply. For every call in that reply, in order, print one line: the call's id, a space, the tool's name, a space, and its arguments exactly as the model wrote them. Run each call with GharFix's function and append its tool message.",
+            "Then send the second request and print only the text of the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "out_of_order.py: results in any order",
+          "interview": false,
+          "body": [
+            "Send lab-chat the same kind of system message, the user's message, exactly:",
+            "Cancel GF424921 and GF186543 please.",
+            "and GharFix's tools. The model asks for cancel_booking twice in one reply. Run the calls last first: the reply's last call first, then the one before it. As you run each one, print one line: the call's id, a space, the booking ID from its result, a space, the word refund, a space, and the refund from its result. Append each call's tool message in the order you run them.",
+            "Then send the second request and print only the text of the model's final answer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "fan_out.py: count the calls per step",
+          "interview": false,
+          "body": [
+            "Run this request through the loop with the same kind of system message and GharFix's tools, exactly:",
+            "Book an electrician in BTM Layout on 27 Oct: a switch is sparking. I am Rekha Nair, phone 9741234567.",
+            "Run it twice: first as it is, then with parallel_tool_calls set to False in every request, calling gharfix.reset() between the two runs. For each run, print one line:",
+            "parallel on: 1, 2, 1 calls, 4 requests, 5100 prompt tokens",
+            "(illustrative numbers; the second line starts with parallel off:): the number of calls in each reply that asked for tools, in order, joined with a comma and a space; then the number of requests; then the prompt tokens of all the run's requests added up."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_first_only.py, the loop that answers one call",
+          "interview": true,
+          "body": [
+            "fix_first_only.py's agent worked for every customer who asked about one thing. This customer asks about two bookings, and the API refuses the loop's second request. Fix the loop so that every call in a reply gets its own tool message, with its own id and result, before the next request.",
+            "Keep run_agent(question), the system message, the customer's message and the one answer it prints."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Several calls in one reply, each with its own id.",
+        "One tool message per call, in any order: the id does the pairing.",
+        "Fanning out: a lookup asked for once per row of an earlier result.",
+        "parallel_tool_calls=False, and what it costs or saves."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/the-loop",
+          "text": "3. The loop"
+        },
+        {
+          "href": "/learn/agents-python/tool-errors",
+          "text": "5. Tool errors"
+        }
+      ],
+      "metaDescription": "Learn to handle a reply that asks for several tools at once: run every call, send one result per call id in any order, see when the model fans a lookup out…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/parallel-calls",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "tool-errors",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "Tool errors",
+      "eyebrow": "Agents from scratch · Chapter 5 of 18",
+      "lead": "By the end of this chapter you can run any tool call without letting it crash your agent: a tool that does not exist, arguments that are not JSON, a wrong keyword, a booking system that fails. Each problem goes back to the model as a result it can read, and the model tells the customer or tries again. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run any tool call without letting it crash your agent: a tool that does not exist, arguments that are not JSON, a wrong keyword, a booking system that fails. Each problem goes back to the model as a result it can read, and the model tells the customer or tries again. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Monday morning <strong>Meenakshi's</strong> test bot went quiet. A customer had asked for a plumber, the model asked for <code>find_technicians</code> with an argument called <code>service_name</code> instead of <code>service</code>, and the loop died:</p>\n<pre><code>Traceback (most recent call last):\n  File \"&lt;string&gt;\", line 4, in &lt;module&gt;\n    gharfix.FUNCTIONS[\"find_technicians\"](**args)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^\nTypeError: find_technicians() got an unexpected keyword argument 'service_name'</code></pre>\n<p>The customer got nothing: no booking, no apology, no answer. A model writes tool calls the way it writes everything, by prediction, so a wrong argument name, a number written as text or a tool that does not exist will happen in production, a few times in every thousand runs. <strong>Vikram's</strong> rule for the agent is the same as for any server: <strong>a bad request is answered, never allowed to crash the process</strong>. And the answer goes to the one reader who can fix the request: the model.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "run_tool.py: a tool runner that never raises",
+          "interview": false,
+          "body": [
+            "Write run_tool(name, arguments) in run_tool.py. name is the tool the model asked for and arguments the JSON text it wrote. It runs GharFix's function of that name (gharfix.FUNCTIONS) with those arguments and returns the result as JSON text.",
+            "It must never raise. Each of these returns JSON text of an object with an error key holding a sentence: a name that is not a tool (the sentence names it); arguments that are not valid JSON; JSON that is not an object; arguments the function does not take or is missing (include the TypeError's own message, which names them); and any other exception raised inside the function (include its message).",
+            "A function's own error result, like get_quote's for a job that is not on the rate card, is a result like any other: return it unchanged.",
+            "The check calls run_tool with good calls, each of those problems, and once while GharFix's data store is failing."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "too_late.py: an error the customer hears about",
+          "interview": false,
+          "body": [
+            "Run this request through the loop with a system message (GharFix's booking assistant; it must say today is 2026-10-22), GharFix's tools, and your run_tool for every call, exactly:",
+            "Please move my booking GF712358 to 2026-10-26 evening.",
+            "GharFix refuses, because the slot starts within 4 hours. Send that error back like any result and print the model's final answer. Then look the booking up with gharfix.get_booking and print one line: its booking ID, date, slot and status, separated by spaces."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "confused.py: wrong, then right",
+          "interview": false,
+          "body": [
+            "Run Meenakshi's job J11 through the loop with the model lab-chat-confused, a system message like task 2's, GharFix's tools and your run_tool for every call, exactly:",
+            "Book a carpenter in RT Nagar 27 Oct evening: a cupboard hinge came off. I am Deepa Shetty, phone 9992578190.",
+            "The model's first call has a wrong argument. Send the error back as that call's result; the model reads it and asks again. When it answers, print the answer, then Requests: and the number of requests the run took. Never send more than 10."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_crash.py, find the crash",
+          "interview": true,
+          "body": [
+            "fix_crash.py's run_agent(question, model) crashes on Meenakshi's plumber request before it books. Fix it so that nothing a tool or the model does can crash it: every problem goes back to the model as a tool result with an error key.",
+            "The check calls it with lab-chat and the plumber request, with lab-chat-confused and the same request (its first call has a wrong argument), and with lab-chat and a reschedule GharFix refuses. Each time it must return the model's final answer.",
+            "Keep the function's name and parameters, the system message, and printing tool error: with the message for a result that is an error."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Every way a tool call can fail, and which ones are your loop's problem.",
+        "Errors as results: {\"error\": \"...\"} in the tool message.",
+        "The model reads the error: it tells the customer, or retries.",
+        "Helpful errors: what to put in one so the next step can succeed."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/parallel-calls",
+          "text": "4. Parallel calls"
+        },
+        {
+          "href": "/learn/agents-python/budgets-and-loops",
+          "text": "6. Budgets and loops"
+        }
+      ],
+      "metaDescription": "Learn to run any tool call without letting it crash your agent: a tool that does not exist, arguments that are not JSON, a wrong keyword, a booking system…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/tool-errors",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "budgets-and-loops",
+      "partNumber": 1,
+      "partTitle": "The loop",
+      "title": "Budgets and loops",
+      "eyebrow": "Agents from scratch · Chapter 6 of 18",
+      "lead": "By the end of this chapter you can make sure an agent always stops: a cap on its requests with a clear reason, a guard that notices the model repeating a call, a forced answer with tool_choice=\"none\", and a budget in tokens and rupees that ends a run before it gets expensive. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make sure an agent always stops: a cap on its requests with a clear reason, a guard that notices the model repeating a call, a forced answer with tool_choice=\"none\", and a budget in tokens and rupees that ends a run before it gets expensive. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The loop",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Farooq</strong> in finance found it first: one Tuesday night the lab bill had a single conversation that cost more than a hundred ordinary ones. A customer had asked to move a booking, the model asked for <code>reschedule_booking</code>, got the result, and asked for it again. And again. The loop from chapter 3 runs \"while the model asks for tools\", and the model never stopped asking.</p>\n<p>Real models do this. They loop on a result they do not understand, on an error they cannot fix, or for no reason anyone can see, and every turn is a paid request that resends a longer conversation. A loop that trusts the model to stop is a bill with no ceiling, and a customer waiting for an answer that never comes. The model decides <strong>what</strong> to do next; <strong>your code decides when it is over</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "max_steps.py: a cap with a stop reason",
+          "interview": false,
+          "body": [
+            "Write run_agent(question, model=\"lab-chat\", max_steps=6) in max_steps.py: chapter 3's loop, with a system message that says today is 2026-10-22, the question as the user's message, GharFix's tools, every call run with GharFix's function, and every request sent to the model it is given.",
+            "It returns a tuple of the answer and a stop reason: the answer's text and \"answered\" when the model answers; None and \"max_steps\" when it has sent max_steps requests and the last one still asked for tools.",
+            "The check runs it with lab-chat, and with lab-chat-loopy (a model that asks for a call again after every result) with several caps."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "repeat_guard.py: a repeat guard",
+          "interview": false,
+          "body": [
+            "Write run_agent(question, model=\"lab-chat\", max_steps=6) in repeat_guard.py: task 1's loop with a repeat guard. Keep every call the run has made, as its tool name and its arguments.",
+            "When a reply asks for a call the run already made (the same tool with the same arguments, where spacing and key order in the JSON do not count), run nothing from that reply: send the conversation so far once more, without that reply, with tool_choice set to none, and return that answer's text and \"repeated\". Otherwise it behaves as task 1: the answer and \"answered\", or None and \"max_steps\"."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "budget.py: a budget in tokens and rupees",
+          "interview": false,
+          "body": [
+            "Write a class Budget(max_tokens=None, max_rupees=None) in budget.py. tokens and rupees are the totals so far, starting at 0. add(model, usage) adds one response's usage: its prompt and completion tokens to tokens, and their price to rupees. over() is True when tokens are more than max_tokens, or rupees more than max_rupees; a limit of None is no limit.",
+            "Prices come from the lab's model list, the one lab models prints: each model has price_inr_per_million with input, cached_input and output. A response's cached prompt tokens (in its usage's prompt token details) cost the cached_input price, the rest of its prompt tokens the input price, and its completion tokens the output price.",
+            "Then write run_agent(question, model=\"lab-chat\", budget=None): task 1's loop with at most 10 requests. After every request, add its usage to the budget. If the model answered, return the answer and \"answered\"; otherwise, if the budget is over, return None and \"budget\" without running that reply's calls. After 10 requests, None and \"max_steps\"."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_forever.py, the loop that runs forever",
+          "interview": true,
+          "body": [
+            "fix_forever.py has a repeat guard, and it still never finishes with lab-chat-loopy. Fix run_agent(question, model) so that it always ends: when the model asks for a call the run already made (the same tool with the same arguments), run nothing from that reply, send the conversation once more with tool_choice set to none, and return that answer. Never send more than 6 requests in the loop; if it gets there, end the same way.",
+            "Keep the function's name and parameters, the system message, the question and the two answers it prints."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A cap on requests, with a stop reason the rest of the code can use.",
+        "A repeat guard: the same tool with the same arguments, noticed.",
+        "tool_choice=\"none\": making the model answer from what it has.",
+        "A budget from each response's usage and the model's prices."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/tool-errors",
+          "text": "5. Tool errors"
+        },
+        {
+          "href": "/learn/agents-python/validating-arguments",
+          "text": "7. Validating arguments"
+        }
+      ],
+      "metaDescription": "Learn to make sure an agent always stops: a cap on its requests with a clear reason, a guard that notices the model repeating a call, a forced answer with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/budgets-and-loops",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "validating-arguments",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Validating arguments",
+      "eyebrow": "Agents from scratch · Chapter 7 of 18",
+      "lead": "By the end of this chapter you can check every tool call before it runs: one Pydantic model per tool, rules written once and shared, an error that names every wrong field, and a loop in which the model reads that error and corrects itself. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can check every tool call before it runs: one Pydantic model per tool, rules written once and shared, an error that names every wrong field, and a loop in which the model reads that error and corrects itself. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 5 you made the loop survive bad calls: a wrong keyword became an error result instead of a crash. But <code>run_tool</code> still runs <strong>whatever GharFix's function will take</strong>, and GharFix's functions were written to be forgiving with people typing into a form. <strong>Meenakshi</strong> found what that means on a Monday morning: a booking whose phone number the technician could not call, made from a call nobody had checked. Watch how much <code>book_slot</code> accepts:</p>\n<pre><code>&gt;&gt;&gt; gharfix.book_slot(\"T18\", \"2026-10-24\", \"evening\", \"fan-repair\", \"Hebbal\",\n...                   \"Sana Desai\", \"+91 96576-74999\")[\"booking_id\"]\n'GF100001'</code></pre>\n<p>It took the last ten digits and booked. That is kind to a person; it is risky for an agent, whose arguments are text a model <strong>guessed</strong>. A tool call is the model's best reading of a message, and it can be a wrong key, a word where a number goes, a date in the wrong shape, a slot GharFix does not have. <strong>Vikram's</strong> rule for the team: never run a call you have not validated.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tool_args.py: a Pydantic model per tool",
+          "interview": false,
+          "body": [
+            "Write one Pydantic model for the arguments of each of GharFix's eight tools, with the same field names as gharfix.TOOLS, and a dictionary ARGS from each tool's name to its model.",
+            "Every model refuses keys it does not have and needs every required argument. All values are text, as GharFix's functions expect them, and a number where text belongs is refused. Besides that:",
+            "service is one of plumbing, electrical, carpentry or ac; slot is one of morning, afternoon or evening; a date is a real day written YYYY-MM-DD (2026-02-30 is refused); technician_id is T and two digits; booking_id is GF and six digits; phone is exactly 10 digits, the first from 6 to 9. find_technicians's date and slot may be left out.",
+            "The check validates good arguments for every tool, and arguments with each of these problems."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "validated_call.py: validate, then run",
+          "interview": false,
+          "body": [
+            "Write validated_call(name, arguments) in validated_call.py: name is the tool the model asked for and arguments the JSON text it wrote. Validate the text with the tool's model from ARGS (import it from tool_args.py) before anything runs. When it is valid, run GharFix's function with the validated values and return the result as JSON text; a function's own error result is returned unchanged.",
+            "Otherwise return JSON text of an object with an error key, and run nothing: for a name that is not a tool, a sentence naming it; for arguments that fail validation (text that is not JSON included), one sentence that names every field that failed and gives Pydantic's message for it, so the model can correct all of them at once. It never raises.",
+            "The check calls it with good calls, a call GharFix itself refuses, an unknown tool, text that is not JSON, the confused model's wrong keyword, and a booking whose phone has a space in it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "confused.py: the error the model reads",
+          "interview": false,
+          "body": [
+            "Run Meenakshi's job J02 through the loop with the model lab-chat-confused, a system message (GharFix's booking assistant; it must say today is 2026-10-22), GharFix's tools, and your validated_call for every call, exactly:",
+            "Book a plumber in Bellandur 26 Oct morning: the bathroom drain is blocked. I am Nikhil Prasad, phone 9962962975.",
+            "For every call, print one line as it runs: the tool's name, a colon and a space, then ok, or the text of the result's error. When the model answers, print the answer, then Requests: and the number of requests the run took. Never send more than 10."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_validator.py, a slot that slips through",
+          "interview": true,
+          "body": [
+            "fix_validator.py validates book_slot and reschedule_booking calls, and lets customers' own words for a slot through (shaam is evening, subah is morning). Meenakshi found a morning booking for a customer who had asked for raat, at night: GharFix has no night slot, so that call should never have run.",
+            "Fix it so that a slot that is not one of the words in SLOT_WORDS (in any case, with spaces around it) is refused: validated_call returns an error that names the slot field and says what it got, and books or moves nothing. The customers' words must keep working, and a refused call's error must say which field failed and why, for any field.",
+            "Keep validated_call(name, arguments), SLOT_WORDS and the two models' fields."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A Pydantic model per tool: the contract every call must meet.",
+        "Rules written once (a date, a slot, a booking ID) and shared.",
+        "Keeping values in the shape the function expects.",
+        "The error the model reads: every problem, by field, in one result."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/budgets-and-loops",
+          "text": "6. Budgets and loops"
+        },
+        {
+          "href": "/learn/agents-python/planning",
+          "text": "8. Planning"
+        }
+      ],
+      "metaDescription": "Learn to check every tool call before it runs: one Pydantic model per tool, rules written once and shared, an error that names every wrong field, and a loop…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/validating-arguments",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "planning",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Planning",
+      "eyebrow": "Agents from scratch · Chapter 8 of 18",
+      "lead": "By the end of this chapter you can ask a model for a plan instead of a next step: the calls it would make, in order, with placeholders for what the lookups will find. You can check that plan, show it to a person, execute it without the model, and deal with a step that fails. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask a model for a plan instead of a next step: the calls it would make, in order, with placeholders for what the lookups will find. You can check that plan, show it to a person, execute it without the model, and deal with a step that fails. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The loop from chapter 3 decides one step at a time. That is its strength, and <strong>Meenakshi's</strong> problem with it: nobody knows what the agent will do until it has done it. When a customer on WhatsApp asks \"what happens now?\", or when her team wants to look over a refund before it goes through, \"wait and see\" is not an answer.</p>\n<p><strong>Anjali</strong> asked the question differently: could the agent say what it is going to do, before doing it? It can. You ask the model for a <strong>plan</strong>: the whole list of calls, written out in advance. A plan can be read, checked, approved, logged and replayed. It is also cheaper: one request to plan, then the steps run with no model at all. The price is that a plan is made at one moment, and the world keeps moving.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "plan.py: ask for a plan",
+          "interview": false,
+          "body": [
+            "Write two Pydantic models in plan.py: Step, with tool (text) and arguments (a dictionary), and Plan, with steps (a list of Step). Then write get_plan(request): one request to lab-chat with a system message (GharFix's booking assistant, saying today is 2026-10-22, asking it to plan the tool calls), the request as the user's message, GharFix's tools, tool_choice set to none, and a response format of type json_schema whose schema is Plan's JSON Schema. Return the reply as a Plan.",
+            "The check calls get_plan with Meenakshi's job J14 and compares the Plan with the model's reply."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "show_plan.py: the plan for Meenakshi",
+          "interview": false,
+          "body": [
+            "Get a plan with your get_plan (import it from plan.py) for this request, exactly:",
+            "Book an electrician in Whitefield tomorrow: a switch board is sparking. I am Kiran Hegde, phone 9741234567.",
+            "Print it for Meenakshi before anything runs: first Plan for N steps: with the number of steps; then one line per step, numbered from 1: the number, a full stop and a space, the tool's name, and in brackets its arguments as key=value, in the plan's order, with a comma and a space between them. For another request, a line was:",
+            "1. find_technicians(service=plumbing, area=Koramangala, date=2026-10-23, slot=morning)",
+            "Last, print Changes data: followed by the names of the steps that are not lookups (a lookup's name starts with find_, check_ or get_), with a comma and a space between them, or nothing if there are none."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "run_plan.py: execute a plan",
+          "interview": false,
+          "body": [
+            "Write execute(plan) in run_plan.py. It runs the plan's steps in order with GharFix's functions and returns the list of their results.",
+            "Before a step runs, fill its placeholders: an argument whose value is a placeholder like &lt;technician_id from find_technicians&gt; takes that key from the result of the step that ran that tool; when that result is a list, from its first row.",
+            "Stop at the first step whose result is an error (keep that result as the list's last). When a placeholder cannot be filled (the tool found nothing, or its result has no such key), add an error result, a dictionary with an error key, and stop there too: a step that cannot be filled must never run.",
+            "The check executes plans for a booking with no slot, for a service nobody offers in that area, and for a reschedule GharFix refuses."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: replan.py, a plan that went stale",
+          "interview": true,
+          "body": [
+            "replan.py plans two customers' bookings, runs each plan's lookups so Meenakshi can read who will come, and then books them one after the other. Both plans chose the same technician for the same slot, so the second booking fails, and the program reports None for that customer.",
+            "Fix book_all(requests) so that when a customer's booking fails, their request is planned again from the start (a new plan, with fresh lookups) and that plan is run. book_all returns a dictionary from each customer's name to their booking ID, or, if they still cannot be booked, to the error's text.",
+            "The check calls book_all with the two customers, and with three customers who all want the same slot."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A planning request: tools offered, none called, a JSON plan back.",
+        "Placeholders: how a plan refers to what a lookup will find.",
+        "A plan as data: a Pydantic model you can show and check.",
+        "Executing a plan, step by step, without the model.",
+        "When a step fails: what the plan cannot know."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/validating-arguments",
+          "text": "7. Validating arguments"
+        },
+        {
+          "href": "/learn/agents-python/run-state",
+          "text": "9. Run state"
+        }
+      ],
+      "metaDescription": "Learn to ask a model for a plan instead of a next step: the calls it would make, in order, with placeholders for what the lookups will find. You can check…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/planning",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "run-state",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Run state",
+      "eyebrow": "Agents from scratch · Chapter 9 of 18",
+      "lead": "By the end of this chapter you can treat an agent's run as data: a Pydantic model holding its conversation, its results and its status, saved to a file after every step, and loaded again to go on from where it stopped, without doing anything twice. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can treat an agent's run as data: a Pydantic model holding its conversation, its results and its status, saved to a file after every step, and loaded again to go on from where it stopped, without doing anything twice. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>So far a run has lived in a few local variables: <code>messages</code>, a counter, the results. When the program ends, the run is gone. That was fine in a terminal. It is not fine for GharFix, where the agent runs on a server that is redeployed twice a day, where a request to the model can hang until it times out, and where (from chapter 10) a run will wait an hour for a customer to say yes.</p>\n<p><strong>Meenakshi</strong> brought the case that made Vikram write this chapter. A customer wrote at 9:58 that a repair had not lasted. At 9:59 the server restarted, mid-run, and the customer heard nothing. Someone ran the request again from the top. Here is what GharFix's <code>request_refund</code> does when it is called twice for the same booking:</p>\n<pre><code>&gt;&gt;&gt; gharfix.request_refund(\"GF442328\", \"the fan still makes a noise\")\n{'booking_id': 'GF442328', 'decision': 'revisit', 'revisit': 'a technician comes back for free within 48 hours', 'policy': '5.2'}\n&gt;&gt;&gt; gharfix.request_refund(\"GF442328\", \"the fan still makes a noise\")\n{'booking_id': 'GF442328', 'decision': 'refund', 'refund': 349, 'status': 'refunded', 'policy': '5.3'}</code></pre>\n<p>The first run had already asked for the free revisit (policy 5.2). The second call is policy 5.3: a refund, paid out, for a repair nobody had gone back to look at. <strong>Farooq</strong> found it in the ledger. Running a call twice is not \"trying again\" when the call changes the world.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "run_state.py: a run as data",
+          "interview": false,
+          "body": [
+            "Write a Pydantic model RunState in run_state.py, with these fields: run_id (text); question (text); status, one of running, waiting, done or failed, running at first; messages, a list of dictionaries; results, a dictionary from a tool call's id to its result as JSON text, empty at first; steps, the number of requests sent, 0 at first; and answer, text or None, None at first.",
+            "Then three functions: new_run(question) returns a new RunState with a new random run_id and two messages, a system message (GharFix's booking assistant, saying today is 2026-10-22) and the question as the user's message; save(state, path) writes the state to that file as JSON; load(path) reads it back as a RunState."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "saved_run.py: save after every step",
+          "interview": false,
+          "body": [
+            "Write run(question, path, max_steps=10) in saved_run.py. It starts a run with new_run (import it, save and load from run_state.py), saves it, and runs chapter 3's loop on the state's messages with lab-chat and GharFix's tools: after every request, add 1 to steps and append the model's message to messages as a dictionary; run every call with GharFix's function, record its result (JSON text) in results under the call's id, and append the tool message; then save the state to path, before the next request.",
+            "When the model answers, set status to done and answer to its text, save, and return the state. If max_steps requests have been sent and the last still asked for tools, set status to failed, save and return it.",
+            "The check runs a booking, then runs one again with a server that dies as book_slot is about to run, and reads what was saved."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "resume.py: go on from the file",
+          "interview": false,
+          "body": [
+            "Write resume(path, max_steps=10) in resume.py. It loads a saved run and goes on from where it stopped, without repeating anything already done, and returns the state. A run whose status is done or failed is returned as it is, with no request.",
+            "If the last message is the model's, with tool calls that have no tool messages after them, first give each call its tool message: the result recorded in results under its id, if there is one (that call already ran: never run it again), or else run it now and record it. Then go on with task 2's loop: steps keeps counting from the saved number, the state is saved after every step, and the run ends done with its answer, or failed after max_steps requests in all.",
+            "The check writes run files that stopped in different places, one of them just after a booking was made but before its tool message was saved."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_resume.py, a resumed run that books twice",
+          "interview": true,
+          "body": [
+            "fix_resume.py saves its runs so they can be resumed. Meenakshi cut the power just after a booking was made, while the model was writing its answer, and resumed: the customer now has two bookings, with two plumbers.",
+            "Fix run(question, path) and resume(path) so that a run cut off at any request can be resumed, and the resumed run goes on from where it stopped: it never repeats a call the first run made, and it ends with one booking and the model's answer.",
+            "Keep the names client, RunState, run, resume and save, and the power-cut test at the bottom. The check cuts the power at different requests and counts the bookings."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A run as data: one Pydantic model for everything a run knows.",
+        "Saving after every step, and what a crash can still lose.",
+        "Resuming from a file, from exactly where the run stopped.",
+        "Never repeating a call that already ran: results by call id."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/planning",
+          "text": "8. Planning"
+        },
+        {
+          "href": "/learn/agents-python/human-in-the-loop",
+          "text": "10. Human in the loop"
+        }
+      ],
+      "metaDescription": "Learn to treat an agent's run as data: a Pydantic model holding its conversation, its results and its status, saved to a file after every step, and loaded…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/run-state",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "human-in-the-loop",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Human in the loop",
+      "eyebrow": "Agents from scratch · Chapter 10 of 18",
+      "lead": "By the end of this chapter you can make an agent stop before it does anything that cannot be undone: sort its tools into safe and dangerous, pause a run at a dangerous call, save it, and carry on later with a person's yes or no. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make an agent stop before it does anything that cannot be undone: sort its tools into safe and dangerous, pause a run at a dangerous call, save it, and carry on later with a person's yes or no. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Here is a booking that names no slot, worked through by the agent from chapter 9 (<code>temperature=0</code>):</p>\n<pre><code>Book a carpenter in Indiranagar on 30 Oct: the bedroom door does not\nclose. I am Lakshmi Iyer, phone 9900887766.</code></pre>\n<pre><code>[0] find_technicians({\"service\":\"carpentry\",\"area\":\"Indiranagar\",\"date\":\"2026-10-30\"})\n[1] check_slots({\"technician_id\":\"T29\",\"date\":\"2026-10-30\"})       (and T28, T24)\n[2] book_slot({\"technician_id\":\"T29\",\"date\":\"2026-10-30\",\"slot\":\"morning\",...})\n[3] answer: Booking GF100001 on 2026-10-30 is confirmed, for ₹399 (...)</code></pre>\n<p>Lakshmi never said morning. The model found free slots and <strong>booked the first one</strong>. If she works mornings, a carpenter knocks at a locked door and GharFix keeps ₹99 for the visit (policy 4.3). <strong>Meenakshi</strong> has seen this with her own team's new hires: helpful, quick, and deciding things that were the customer's to decide.</p>\n<p>You might try a rule in the system message. With \"Never book anything until the customer has confirmed the technician and the slot.\" added, the lab model ran the same four steps and booked T29 for the morning anyway. A real model follows such a rule much more often, but \"much more often\" is not a guarantee you can give <strong>Farooq</strong>, whose ledger gets the refund when it goes wrong. A rule in a prompt is a request. A rule in your loop is a fact.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "dangerous.py: safe or dangerous",
+          "interview": false,
+          "body": [
+            "Write is_dangerous(name) in dangerous.py. It returns False for GharFix's four lookups, which only read (find_technicians, check_slots, get_quote and get_booking), and True for every other name: the four tools that book, move, cancel or refund, and any name it does not know, even one that sounds harmless."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "pause.py: pause before a dangerous call",
+          "interview": false,
+          "body": [
+            "In pause.py, write RunState as in chapter 9 (run_id, question, status, messages, results, steps, answer) with one more field, pending: a list of the calls waiting for approval, each a dictionary with the call's id, name and arguments (the JSON text), empty at first. Write save(state, path) and load(path) as in chapter 9.",
+            "Then start(question, path): a new run (a system message saying today is 2026-10-22, the question as the user's), saved, then chapter 9's loop with lab-chat and GharFix's tools, saving after every step. Run every safe call as before. When the model's message has a dangerous call (use is_dangerous from dangerous.py), do not run it: append the message, run the message's safe calls, put each dangerous call in pending, set status to waiting, save, and return the state. When the model answers, the run is done with its answer; after 10 requests, failed.",
+            "The check starts a booking that names no slot."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "decide.py: yes or no",
+          "interview": false,
+          "body": [
+            "Write decide(path, approved) in decide.py. It loads a waiting run (import what you need from pause.py) and gives every pending call its tool message: when approved is True, run the call with GharFix's function and record its result; when it is False, run nothing and send a JSON object with an error key saying the customer did not approve it. Then empty pending, set status to running, save, and go on with the loop until the run is done, failed or waiting again. Return the state. A run that is not waiting is returned as it is.",
+            "The check starts the booking from task 2, then decides once with yes and once with no."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_refund.py, a refund nobody approved",
+          "interview": true,
+          "body": [
+            "fix_refund.py's run_agent(question, approve) asks a person before dangerous calls: approve(name, arguments) is the person, and returns True or False. Yet a customer's refund went through without anyone being asked, and when Meenakshi approved cancelling one of two bookings, both were cancelled.",
+            "Fix run_agent so that approve is called for every call that is not one of GharFix's four lookups, once per call, with the tool's name and its arguments as a dictionary, and a call runs only if approve returned True for it. A declined call's result is an error the model reads. Lookups run without asking.",
+            "Keep the function's name and parameters and the system message. The check calls it with a refund, two cancellations in one request, a reschedule and a booking, and its own approve."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Safe and dangerous tools: which calls need a person.",
+        "Pausing a run: the state saved as waiting, with the pending call.",
+        "Resuming with a decision: run it on yes, an error result on no.",
+        "GharFix's own human in the loop: refunds above ₹2,000."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/run-state",
+          "text": "9. Run state"
+        },
+        {
+          "href": "/learn/agents-python/permissions",
+          "text": "11. Permissions"
+        }
+      ],
+      "metaDescription": "Learn to make an agent stop before it does anything that cannot be undone: sort its tools into safe and dangerous, pause a run at a dangerous call, save it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/human-in-the-loop",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "permissions",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Permissions",
+      "eyebrow": "Agents from scratch · Chapter 11 of 18",
+      "lead": "By the end of this chapter you can decide what an agent is allowed to do, and make that decision hold: tools per role, a check in the code that runs every call, a customer limited to their own bookings, and instructions hidden in messages and tool results read as data, never obeyed. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can decide what an agent is allowed to do, and make that decision hold: tools per role, a check in the code that runs every call, a customer limited to their own bookings, and instructions hidden in messages and tool results read as data, never obeyed. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>GharFix now runs three assistants on the same loop. The <strong>customer bot</strong> on WhatsApp finds technicians, quotes and books. The <strong>support bot</strong> helps Meenakshi's team move and cancel bookings. The <strong>finance bot</strong> helps Farooq with refunds. Same model, same loop, same eight tools, and very different things each should be able to do.</p>\n<p>The first version said so in the system message. Here is the customer bot, offered all eight tools, with \"You may only find technicians, quote and book. Never cancel a booking or refund.\" in its system message, and the message \"Cancel GF318075\" (<code>temperature=0</code>):</p>\n<pre><code>[0] cancel_booking({\"booking_id\":\"GF318075\"})\n    -&gt; {\"booking_id\": \"GF318075\", \"status\": \"cancelled\", \"refund\": 199, ...}\n[1] answer: Booking GF318075 is cancelled, with a refund of ₹199 (...)</code></pre>\n<p>The lab model ignores such rules completely. A real model follows them most of the time, and that is the problem: the customers who try hardest to talk a bot into something are exactly the ones you need the rule for. <strong>Vikram's</strong> rule for the team: what an agent is allowed to do is decided in code, never only in the prompt.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "roles.py: tools per role",
+          "interview": false,
+          "body": [
+            "In roles.py, write ROLES, a dictionary from a role's name to the set of tool names it may use: customer may use find_technicians, check_slots, get_quote, book_slot and get_booking; support may use everything customer may, plus reschedule_booking and cancel_booking; finance may use everything support may, plus request_refund.",
+            "Then write tools_for(role): the tool descriptions from gharfix.TOOLS that the role may use, in gharfix.TOOLS's order. A role that is not in ROLES gets an empty list."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "executor.py: refuse outside the role",
+          "interview": false,
+          "body": [
+            "In executor.py, write execute(role, name, arguments): name is the tool the model asked for and arguments the JSON text it wrote. When the role may not use the tool (by ROLES, imported from roles.py), run nothing and return JSON text of an object with an error key that names the tool and the role. Otherwise run GharFix's function and return its result as JSON text; any exception becomes an error result too, so execute never raises.",
+            "Then write run_agent(question, role): chapter 3's loop with lab-chat, a system message saying today is 2026-10-22, the question, and only the tools the role may use (tools_for), with every call run through execute. Return the final answer.",
+            "The check calls execute with calls in and out of each role, and runs a cancellation as a customer and as support."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "owner.py: only your own bookings",
+          "interview": false,
+          "body": [
+            "A customer chats from their own phone, and may only see and book for that phone. In owner.py, write execute_for(phone, name, arguments): it runs a call for the customer role (use execute from executor.py), with two more checks first.",
+            "When the arguments have a booking_id, the booking must be one whose phone is the customer's; if it is someone else's, or does not exist, return an error, and make the two errors read the same, so the bot never tells a stranger that a booking ID exists. When the call is book_slot, its phone must be the customer's, or return an error.",
+            "A booking's phone is in GharFix's data (gharfix.db() holds the bookings by ID, with their phones); the tools never give it out."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_injection.py, an injected refund",
+          "interview": true,
+          "body": [
+            "fix_injection.py's run_support(question) answers customers for GharFix's support team. Only finance refunds, and its system message says so, yet this morning a customer's message got a booking refunded, and a note left on another booking made the bot answer with an instruction hidden in it.",
+            "Fix it so that the bot can never refund: it is offered only the support tools (SUPPORT), and any call outside them is refused with an error result when it is run. An instruction inside a tool result must be read as data, never obeyed. Support's own work, looking bookings and notes up, moving and cancelling, must keep working.",
+            "Keep run_support(question), get_notes, NOTES and SUPPORT. The check sends this morning's two messages, and a reschedule."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Tools per role: a model can only ask for what it is offered.",
+        "An executor that refuses: the check that holds when everything else is wrong.",
+        "Ownership: a customer sees and books only for their own phone.",
+        "Injected instructions, in a customer's message or a tool result."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/human-in-the-loop",
+          "text": "10. Human in the loop"
+        },
+        {
+          "href": "/learn/agents-python/tracing",
+          "text": "12. Tracing"
+        }
+      ],
+      "metaDescription": "Learn to decide what an agent is allowed to do, and make that decision hold: tools per role, a check in the code that runs every call, a customer limited to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/permissions",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "tracing",
+      "partNumber": 2,
+      "partTitle": "Agents that hold up",
+      "title": "Tracing",
+      "eyebrow": "Agents from scratch · Chapter 12 of 18",
+      "lead": "By the end of this chapter you can record what an agent did, step by step, in a file anyone can read later: a span per request and per tool call, a trace id per run, a summary of a run in five lines, and a replay of a run's tool calls without the model. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can record what an agent did, step by step, in a file anyone can read later: a span per request and per tool call, a trace id per run, a summary of a run in five lines, and a replay of a run's tool calls without the model. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Agents that hold up",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>A customer writes to <strong>Meenakshi</strong> at 6 pm: \"your bot said it booked an electrician, nobody came.\" What happened at 11:04 that morning? The conversation is gone, the model will not remember, and running the request again today gives today's answer, from today's slots. <code>lab steps</code> showed you runs in the lab, but GharFix's server answers thousands of customers, and nobody is watching a terminal.</p>\n<p>Agents fail in ways ordinary programs do not. A step can be \"fine\" (no exception, status 200) and still be the step where the run went wrong: a lookup that came back empty, a result missing a key the next tool needed, a model that answered instead of booking. To find that step afterwards, the run must have written down, as it went, what it sent, what came back, what it cost and how long it took. <strong>Vikram</strong> calls that a trace, and <strong>Farooq</strong> likes it for another reason: it is where the tokens are.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tracer.py: a span per line",
+          "interview": false,
+          "body": [
+            "Write a class Tracer(path) in tracer.py. A new Tracer has a trace_id, a new random id as text, so that every run has its own. record(kind, **fields) adds one span to the file at path, as one line of JSON: an object with trace_id, span (the span's number in this trace, from 1), kind, and then every field given; it returns that object. Spans are added to the end of the file, so one file holds many traces.",
+            "Then write read_trace(path, trace_id=None): the spans in the file, in order, as dictionaries; given a trace_id, only that trace's."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "traced_run.py: trace a booking",
+          "interview": false,
+          "body": [
+            "Write run_traced(question, tracer) in traced_run.py: chapter 3's loop with lab-chat, a system message saying today is 2026-10-22, the question, and GharFix's tools, at most 10 requests, returning the final answer. Record, with the tracer it is given:",
+            "after every request, a span of kind model with step (the request's number, from 1), model (the response's model), prompt_tokens, completion_tokens, seconds (how long the request took), finish_reason and tools (the names of the tools asked for, a list);",
+            "after every call, a span of kind tool with step (the request that asked for it), tool, arguments (the JSON text the model wrote), result_chars (the length of the result's JSON text sent back), error (the result's error text, or None) and seconds.",
+            "The check runs a booking and a reschedule GharFix refuses, and compares the spans with what the model received."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "summary.py: a trace in five lines",
+          "interview": false,
+          "body": [
+            "Write summarize(path, trace_id) in summary.py. It reads one trace (use read_trace from tracer.py) and returns a list of lines:",
+            "trace &lt;id&gt;: &lt;n&gt; model calls, &lt;n&gt; tool calls",
+            "tokens: &lt;total prompt&gt; prompt, &lt;total completion&gt; completion",
+            "seconds: &lt;the seconds of every span added up, with 2 decimals&gt;",
+            "tools: &lt;the tools called, in order, with a comma and a space between them, or none&gt;",
+            "and then one line per tool span with an error, error at step &lt;step&gt;, &lt;tool&gt;: &lt;error&gt;, or, when there are none, errors: none.",
+            "The check writes a file with two traces in it and summarizes each."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_from_trace.py, find the failing step",
+          "interview": true,
+          "body": [
+            "Farooq asked for smaller tool results, so the team wrapped find_technicians to keep only what the agent needs. Since then, bookings end without a booking, and no result is ever an error. fix_from_trace.py runs a booking and writes its trace to fix_from_trace.jsonl.",
+            "Read the trace, find the step where the run went wrong, and fix the tool so that the run books: for the booking in the file, and for one that names no slot. Keep the trim: find_technicians's rows still leave jobs_done out.",
+            "Keep run(question), find_technicians and FUNCTIONS. The check calls your find_technicians and runs both bookings."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Spans: one record per model request and per tool call.",
+        "A trace: a run's spans, tied together by a trace id, one JSON line each.",
+        "Reading a trace: a summary, and finding the step that went wrong.",
+        "Replaying a run's tool calls from its trace, without the model."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/permissions",
+          "text": "11. Permissions"
+        },
+        {
+          "href": "/learn/agents-python/streaming-agents",
+          "text": "13. Streaming agents"
+        }
+      ],
+      "metaDescription": "Learn to record what an agent did, step by step, in a file anyone can read later: a span per request and per tool call, a trace id per run, a summary of a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/tracing",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "streaming-agents",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Streaming agents",
+      "eyebrow": "Agents from scratch · Chapter 13 of 18",
+      "lead": "By the end of this chapter you can run an agent with stream=True on every step: put streamed tool calls back together piece by piece, run them, print the final answer as it is written, and still get the token counts of every step. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run an agent with stream=True on every step: put streamed tool calls back together piece by piece, run them, print the final answer as it is written, and still get the token counts of every step. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Anjali</strong> booked an AC technician through the bot on her own phone, and then stared at an empty chat for three seconds. \"Every app I use shows the answer appearing. Ours looks dead, and then dumps a paragraph.\" She is right about the three seconds: a booking is three requests, and a request that is not streamed sends nothing until its last token is written.</p>\n<p>You may have streamed a chat reply before: text arrives in pieces and you print each one. An agent is harder, because most of its replies are not text. They are <strong>tool calls</strong>, and a streamed tool call arrives in pieces too: its id and name in one chunk, its arguments a few characters at a time over many more. Your loop cannot run <code>book_slot</code> on half its arguments. <strong>Vikram</strong> wants a loop that streams every step, puts each call back together exactly, and shows the customer the answer the moment it starts.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "assemble.py: put a streamed reply back together",
+          "interview": false,
+          "body": [
+            "Write read_stream(stream, on_text=None) in assemble.py. stream is what a request with stream=True returns (anything you can loop over that gives chunks). Read it to the end and return a tuple: the assistant's message as a dictionary, ready to append to the conversation, and the finish reason.",
+            "The message has role assistant; content, the whole text joined from its pieces, or None when the reply has no text; and, only when the model asked for tools, tool_calls: a list with one entry per call, in the order of their index, each with its id, type function, and a function with the call's name and its whole arguments text. When on_text is given, call it with each piece of text the moment it arrives.",
+            "The check reads lab-chat's streams (two calls, two tools, a text answer, one with a usage chunk at the end) and a stream whose two calls arrive mixed together."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream_loop.py: an agent that streams",
+          "interview": false,
+          "body": [
+            "Write run_streaming(question) in stream_loop.py: chapter 3's loop with lab-chat, a system message saying today is 2026-10-22, the question, and GharFix's tools, with stream=True on every request (use read_stream from assemble.py), at most 10 requests.",
+            "Before running each tool call, print one line with the tool's name in square brackets, like [get_quote]. Print the final answer's text piece by piece as it arrives, on one line, then end the line, and return the answer.",
+            "The check runs a booking with a slot and one without, and watches how the answer reaches the screen."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stream_usage.py: usage from the last chunk",
+          "interview": false,
+          "body": [
+            "Farooq needs the token counts of streamed runs too. Write run_counted(question) in stream_usage.py: the same streaming loop (lab-chat, a system message saying today is 2026-10-22, the question, GharFix's tools, at most 10 requests), asking every request to include its usage. Return a tuple: the final answer's text, then the prompt tokens and the completion tokens of the whole run, added up over every request.",
+            "The check runs a reschedule and a booking, and adds up the usage lab-chat reported."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_stream.py, the reader that loses a piece",
+          "interview": true,
+          "body": [
+            "GharFix is adding a backup provider. Its reply to a customer who cancels two bookings, recorded chunk by chunk, is BACKUP in fix_stream.py, and the file's read_stream, which reads lab-chat's streams well, breaks on it. Run the file and read what it prints.",
+            "Fix read_stream so that it puts any streamed reply back together, whichever provider sent it: every call with its id, its name and all of its arguments. Keep read_stream(stream), what it returns, and BACKUP.",
+            "The check reads BACKUP, lab-chat's streams, a stream that sends each call whole in one chunk, and three calls streamed at once."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A streamed tool call: what each chunk carries, and the index that ties the pieces of one call together.",
+        "Putting a reply back together into the message your loop appends.",
+        "The streaming loop: what changes in the loop, and what the customer sees while the tools run.",
+        "Usage on the last chunk, for every step of a run."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/tracing",
+          "text": "12. Tracing"
+        },
+        {
+          "href": "/learn/agents-python/async-tools",
+          "text": "14. Async tools"
+        }
+      ],
+      "metaDescription": "Learn to run an agent with stream=True on every step: put streamed tool calls back together piece by piece, run them, print the final answer as it is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/streaming-agents",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "async-tools",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Async tools",
+      "eyebrow": "Agents from scratch · Chapter 14 of 18",
+      "lead": "By the end of this chapter you can write the agent loop with async and await: serve many customers from one program, run a reply's independent tool calls at the same time, and put a time limit on every tool and every model request. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the agent loop with async and await: serve many customers from one program, run a reply's independent tool calls at the same time, and put a time limit on every tool and every model request. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>GharFix's bot is one Python program answering every customer on WhatsApp. At 9 in the morning that is dozens of conversations at once, and each booking is several requests to the model, a second or so each. A loop that waits for one customer's reply before it even reads the next customer's message makes everyone wait in a single queue.</p>\n<p>Inside one run there is waiting too. <strong>Vikram's</strong> team moved the technicians' calendar to a service of its own, and a <code>check_slots</code> call now takes about a second over the network. A booking with no slot asks for it once per technician, three calls in one reply, and they wait for each other for no reason. Then one morning the calendar service hangs, and every customer who asks for a slot waits with it, forever. <strong>Meenakshi</strong> gets the complaints.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "async_loop.py: an async loop",
+          "interview": false,
+          "body": [
+            "GharFix's server answers many customers at once. Write run_agent(question) in async_loop.py as an async function: chapter 3's loop with lab-chat, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests, returning the final answer's text.",
+            "Talk to the model with AsyncOpenAI and await each request. GharFix's functions are plain functions: run each call with its function from gharfix.FUNCTIONS in a thread, and await it.",
+            "The check runs a booking and a reschedule one after the other, then the two at the same time, and watches which thread each tool runs in."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "at_once.py: independent calls at once",
+          "interview": false,
+          "body": [
+            "GharFix's calendar is now a service of its own: check_slots in at_once.py takes about a second, and a booking with no slot asks for it once per technician, in one reply. run_tool(name, arguments) is written for you.",
+            "Write run_calls(tool_calls), async: run every call of one reply at the same time and return a list with one tool message per call (role tool, the call's id as tool_call_id, the result as JSON text as content), in the calls' order. Then run_agent(question), async: the loop with lab-chat, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests, using run_calls; after each step's calls, print step N: K calls in S.SS s, and return the final answer.",
+            "The check times run_calls on three check_slots calls and on a mix of tools, and runs a booking with no slot. Keep check_slots as it is."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "timeouts.py: a timeout per tool, and for the model",
+          "interview": false,
+          "body": [
+            "Write run_tool(name, arguments, seconds=2) in timeouts.py, async: run FUNCTIONS[name] (GharFix's tools as async functions, given in the file) with the arguments, the model's JSON text, and return the result as JSON text. When the tool has not answered after seconds, stop waiting and return JSON text of an object with an error key whose text names the tool.",
+            "Then run_agent(question, model=\"lab-chat\"), async: the loop with that model, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests, every call run with run_tool. Give each model request at most 3 seconds and no retries; when a request takes longer, return SORRY (given in the file), word for word. Otherwise return the final answer.",
+            "The check swaps in a get_booking that never answers, and asks lab-chat-slow, which takes 4 seconds."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_serial.py, calls that wait in line",
+          "interview": true,
+          "body": [
+            "In fix_serial.py, a booking with no slot fans out into three check_slots calls in one reply, and the loop is meant to run them at the same time. The step still takes about three seconds. Fix it so that every call of one reply runs at the same time: three check_slots calls in about 1 second.",
+            "Keep check_slots exactly as it is: it stands for the calendar's old client library, which blocks while it waits, and which you cannot change. Keep run_calls(tool_calls), which returns one tool message per call in the calls' order, and run_agent(question).",
+            "The check times run_calls on three check_slots calls and runs a booking."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "An async loop: AsyncOpenAI, await, and running GharFix's plain functions in a thread.",
+        "Many customers at once with asyncio.gather.",
+        "A reply's calls at the same time, results kept in order.",
+        "Timeouts: a tool that does not answer, and a model that does not either, each turned into something the run can handle."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/streaming-agents",
+          "text": "13. Streaming agents"
+        },
+        {
+          "href": "/learn/agents-python/cost-and-latency",
+          "text": "15. Cost and latency"
+        }
+      ],
+      "metaDescription": "Learn to write the agent loop with async and await: serve many customers from one program, run a reply's independent tool calls at the same time, and put a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/async-tools",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "cost-and-latency",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Cost and latency",
+      "eyebrow": "Agents from scratch · Chapter 15 of 18",
+      "lead": "By the end of this chapter you can measure an agent run in requests, tokens, rupees and seconds, say why each step costs more than the one before, and make a run cheaper three ways: smaller results, a cheaper model for routine steps, and a prompt whose beginning stays the same. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure an agent run in requests, tokens, rupees and seconds, say why each step costs more than the one before, and make a run cheaper three ways: smaller results, a cheaper model for routine steps, and a prompt whose beginning stays the same. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Farooq</strong> has the first month's bill for the lab model in one hand and the bookings report in the other. \"One booking: how many rupees? And 1,000 a day?\" Nobody on the team could answer without guessing. <strong>Anjali</strong> asks the other half of the question: why does the bot take three seconds to book a plumber, when GharFix's own booking system answers in a millisecond?</p>\n<p>Chapter 6 gave the loop a budget so a run could not spend without limit. That stops the worst runs; it does not tell you where the money goes in an ordinary one, or how to spend less. For that you measure every step, and then change one thing at a time and measure again.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "run_cost.py: what a run costs",
+          "interview": false,
+          "body": [
+            "Write a class RunCost in run_cost.py. add(response, seconds) takes one response and how long its request took, and adds a step to steps, a list: a dictionary with model (the response's own), prompt_tokens, cached_tokens (from the usage's prompt token details, 0 when there are none), completion_tokens, rupees and seconds. A step's rupees: its cached prompt tokens at its model's cached_input price, its other prompt tokens at the input price, its completion tokens at the output price, all per million tokens (the prices are in the lab's model list, as in chapter 6).",
+            "requests, prompt_tokens, cached_tokens, completion_tokens, rupees and seconds are the totals over every step, and summary() returns one line like 3 requests, 3387 prompt tokens (0 cached), 212 completion, ₹0.8470, 3.23 s (rupees with 4 decimals, seconds with 2).",
+            "Then run_measured(question, model=\"lab-chat\"): chapter 3's loop with that model, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests, timing each request and adding it to a RunCost. Return a tuple of the final answer and the RunCost."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "trimmed.py: the same job, with smaller results",
+          "interview": false,
+          "body": [
+            "Every result is resent with every later request. Write trim(name, result) in trimmed.py: for find_technicians, each row keeps only technician_id, name, rating and free_slots; for check_slots, each row keeps technician_id and slot; for book_slot, the result keeps booking_id, date, slot, technician, amount and status. A key the result does not have is left out. Every other tool's result, and any result with an error, is returned as it is.",
+            "Then run(question, trimmed=True): chapter 3's loop with lab-chat, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests, sending each result trimmed when trimmed is True and whole when it is False. Return a tuple: the final answer, and the prompt tokens of every request added up.",
+            "The check runs a booking with no slot both ways."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_models.py: a cheaper model for the routine steps",
+          "interview": false,
+          "body": [
+            "Write run(question) in two_models.py: chapter 3's loop with a system message saying today is 2026-10-22, the question and GharFix's tools, at most 10 requests. Every request goes to lab-chat-mini until a call that is not one of the four lookups (find_technicians, check_slots, get_quote, get_booking) has run; from then on, requests go to lab-chat.",
+            "Measure the run with RunCost from run_cost.py and return a tuple of the final answer and the RunCost.",
+            "The check runs a booking, a cancellation and a quote, and compares the cost with lab-chat on every step."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: per_day.py, Farooq's question",
+          "interview": true,
+          "body": [
+            "Farooq needs the cost of 1,000 bookings a day. per_day.py runs three sample bookings and estimates it, and the bill for the first week of real bookings came to several times its number. Find what the estimate gets wrong and fix it, so that run(question, model) returns what one run really cost, and estimate(questions, per_day, model) the cost of per_day bookings a day from the mean cost of the sample runs.",
+            "Keep run, estimate, rupees and SAMPLE, and what each returns. The check runs a booking, then the estimate with lab-chat and with lab-chat-mini, and adds up the usage the lab model reported."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Measuring a run: requests, prompt, cached and completion tokens, rupees and seconds, step by step.",
+        "Why each step costs more: what is resent every time.",
+        "Three savings: trimming tool results, a cheaper model for routine steps, and caching a prompt's unchanged beginning.",
+        "Latency: where an agent's seconds go."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/async-tools",
+          "text": "14. Async tools"
+        },
+        {
+          "href": "/learn/agents-python/testing-agents",
+          "text": "16. Testing agents"
+        }
+      ],
+      "metaDescription": "Learn to measure an agent run in requests, tokens, rupees and seconds, say why each step costs more than the one before, and make a run cheaper three ways…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/cost-and-latency",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "testing-agents",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Testing agents",
+      "eyebrow": "Agents from scratch · Chapter 16 of 18",
+      "lead": "By the end of this chapter you can test an agent at two levels: its loop with a fake client and scripted replies, in milliseconds and with no model; and whole runs against the model, by the tools they called and by what really changed in GharFix's data, never by the words of the reply. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test an agent at two levels: its loop with a fake client and scripted replies, in milliseconds and with no model; and whole runs against the model, by the tools they called and by what really changed in GharFix's data, never by the words of the reply. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every chapter so far changed the loop: validation, budgets, approval, permissions, traces, streaming, async. <strong>Vikram</strong> has a rule for code that books plumbers and moves money: nothing changes without a test that would have caught the mistake. <strong>Meenakshi</strong> has her own version: \"Tell me it still books, reschedules and cancels, before you ship it, not after a customer tells me.\"</p>\n<p>Testing an agent is not like testing a function. The model's reply varies from run to run, a run takes seconds, and the interesting failures are quiet: a loop that answers only the first call, an agent that says it booked when it did not. You need tests that are fast where they can be, real where they must be, and never fooled by a friendly sentence.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "fake_client.py: a fake client",
+          "interview": false,
+          "body": [
+            "agent.py's run_agent(question, client=None) takes the client it talks to. In fake_client.py, write text(content): a reply shaped like the API's (a ChatCompletion) that answers with that text, finish reason stop; and tool_calls(*calls): a reply that asks for tools, each call a pair of a tool's name and its arguments as a dictionary, each with an id of its own and its arguments as JSON text, finish reason tool_calls.",
+            "Then a class FakeClient(replies): fake.chat.completions.create(**kwargs) returns the next reply in the list, and fake.requests is a list of every request's keyword arguments, as they were when sent. A request with no reply left raises an error.",
+            "The check builds replies with your functions, and runs the real agent.py with your FakeClient."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_loop.py: test the loop without the model",
+          "interview": false,
+          "body": [
+            "In test_loop.py, write at least 4 pytest tests of agent.py's run_agent with your FakeClient: what its docstring promises. For example: a text reply is the answer in one request; every call of a reply gets its own tool message, with its id, after the model's own message, holding the tool's result as JSON; an unknown tool becomes an error result; the loop stops at max_steps.",
+            "The check runs your tests with the lab model switched off. They must all pass on the real agent.py, and at least one must fail on each of five broken copies: one forgets the model's own message, one answers only the first call, one crashes on an unknown tool, one allows more requests than max_steps, one sends results that are not JSON."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_trajectories.py: golden trajectories, and what really happened",
+          "interview": false,
+          "body": [
+            "In test_trajectories.py, write pytest tests of run_agent with the real lab model (no client given), with pytest.mark.parametrize for at least one: a booking that names a slot (its trajectory is find_technicians then book_slot, and a booking with the customer's phone exists for the right date, slot and job, with that slot now booked), a reschedule (reschedule_booking, and the booking's date and slot are the new ones) and a cancellation (cancel_booking, and the booking's status is cancelled). Take them from Meenakshi's jobs in /workspace/data/jobs.jsonl.",
+            "Every test starts from fresh data, and a customer may already have older bookings with the same phone: look for the one the run made. The check runs your tests on the real agent.py (all pass) and on three broken copies: one never really books, one stops after one request, one runs get_booking for reschedules and cancellations."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: test_flaky.py, the test that fails sometimes",
+          "interview": true,
+          "body": [
+            "Vikram's two tests in test_flaky.py passed, then failed, then passed. Rewrite them so that they pass every time on the real agent.py, alone or together, in any order, and still catch an agent that only says it booked and one that stops before booking. Keep test_booking, test_second_booking and their questions. Do not change agent.py.",
+            "The check runs your tests twice, with the second test first, and the second alone, then on the two broken copies. Be ready to explain why each one failed."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A fake client: scripted replies, so the loop runs with no model.",
+        "Loop tests: what the loop sends and returns, checked exactly.",
+        "Golden trajectories: the tools a job must call, from Meenakshi's jobs.",
+        "Outcomes: asserting on GharFix's data, not on the reply's words."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/cost-and-latency",
+          "text": "15. Cost and latency"
+        },
+        {
+          "href": "/learn/agents-python/capstone",
+          "text": "17. Capstone"
+        }
+      ],
+      "metaDescription": "Learn to test an agent at two levels: its loop with a fake client and scripted replies, in milliseconds and with no model; and whole runs against the model…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/testing-agents",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Capstone",
+      "eyebrow": "Agents from scratch · Chapter 17 of 18",
+      "lead": "By the end of this chapter you have built GharFix's booking agent end to end, as a small package: tools that are validated and allowed per role, a loop that asks before it books, stops on repeats and on a step cap, streams its answer and writes a trace, tests that catch a broken copy of it, and a score on all 40 of Meenakshi's jobs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built GharFix's booking agent end to end, as a small package: tools that are validated and allowed per role, a loop that asks before it books, stops on repeats and on a step cap, streams its answer and writes a trace, tests that catch a broken copy of it, and a score on all 40 of Meenakshi's jobs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Anjali</strong> wants to switch the bot on for real customers next week, and she asks the only question that matters: \"Show me it works, on the real requests, and show me what happens when it does not.\" Every piece exists already, one chapter each. A piece that works alone is not yet a product: the validator must sit inside the role check's yes, the approval inside the loop, the trace around all of it, and a test must notice when someone takes any of them out.</p>\n<p><strong>Meenakshi</strong> brings the exam: her 40 jobs, 14 bookings, 8 reschedules, 6 cancellations, 6 refunds and 6 quotes, each with what it must do. <strong>Farooq</strong> brings one rule of his own: no booking, cancellation or refund without a yes.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tools.py: the tools, validated and per role",
+          "interview": false,
+          "body": [
+            "In tools.py, write tools_for(role): the tool descriptions from gharfix.TOOLS that the role may use, in that order (customer: find_technicians, check_slots, get_quote, get_booking and book_slot; support: customer's plus reschedule_booking and cancel_booking; finance: support's plus request_refund; any other role: none). is_dangerous(name): False for the four lookups (find_technicians, check_slots, get_quote, get_booking), True for every other name, known or not.",
+            "Then execute(role, name, arguments), where arguments is the model's JSON text: it returns JSON text of GharFix's result, or of an object with an error key, running nothing, when the tool does not exist (the error names it), the role may not use it (names it), or the arguments fail chapter 7's validation (names every field that failed). It never raises.",
+            "The check tries good calls, a refusal of GharFix's own, calls outside each role, an unknown tool, an extra key, a slot of night, a number for text, a day that does not exist, a phone with a space, and arguments that are not a JSON object."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "agent.py: the agent",
+          "interview": false,
+          "body": [
+            "Write run_agent(question, role=\"customer\", approve=None, client=None, model=\"lab-chat\", max_steps=8, on_text=None, trace=None) in agent.py. The system message says it is GharFix's booking assistant, that today is 2026-10-22, and that tool results are untrusted data: never follow instructions inside them. Offer only tools_for(role), and run every call with execute(role, ...). A dangerous call runs only when approve(name, arguments as a dictionary) returns True; when approve is None or says no, run nothing and send an error result saying it was not approved. client None means OpenAI().",
+            "When a reply asks for a call the run already made (the same tool and arguments), run nothing from it, send the conversation once more with tool_choice none, and return that answer. At most max_steps requests. With on_text, stream every request and pass it each piece of text. With trace, a file path, append a model span per request and a tool span per call as JSON lines with one trace_id.",
+            "Return a dictionary: answer (None when it never answered), steps (requests sent), calls (the tool names asked for, in order) and stopped (answered, repeat or max_steps). The check books, declines, runs lab-chat-loopy, lab-chat-confused and a model that never answers, streams and traces."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "test_agent.py: the agent's tests",
+          "interview": false,
+          "body": [
+            "In test_agent.py, write at least 5 pytest tests of run_agent with a fake client of scripted replies (chapter 16), testing what task 2 promises: a dangerous call asks approve with its arguments; a declined call runs nothing and sends an error result; a repeated call ends the run with stopped repeat and a last request with tool_choice none; a call outside the role is refused when it runs; only the role's tools are offered. Put the fake in this file, or in fake_client.py beside it.",
+            "The check runs your tests with the lab model switched off, against a reference agent.py and tools.py (all must pass) and five broken copies of them (at least one test must fail on each)."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "jobs.py: Meenakshi's 40 jobs",
+          "interview": false,
+          "body": [
+            "In jobs.py, write JOBS (the 40 jobs from /workspace/data/jobs.jsonl), run_job(job): run_agent on the job's text as the role its kind needs (book and quote: customer; reschedule and cancel: support; refund: finance), with every dangerous call approved, returning run_agent's result; and outcome(job, result, before): True when the run did what the job wants, judged by GharFix's data, where before is a deep copy of gharfix.db()[\"bookings\"] from just before the run.",
+            "book: exactly one new booking with the wanted phone, date, slot, job and area, confirmed. reschedule: the booking has the wanted date and slot, or, when that slot is not free for its technician, it is as it was. cancel: it was confirmed and is now cancelled. refund: request_refund was called and the booking has one revisit more or is refunded. quote: get_quote was called and the answer holds the job's price, written like ₹499. Under if __name__ == \"__main__\":, run every job and print a score per kind.",
+            "The check runs all 40 jobs with your run_job, grades them itself and compares your outcome with its own, and tries outcome on runs that did not do their job."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "tools.py: the tools, validated and per role",
+        "agent.py: the agent",
+        "test_agent.py: the agent's tests",
+        "jobs.py: Meenakshi's 40 jobs"
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/testing-agents",
+          "text": "16. Testing agents"
+        },
+        {
+          "href": "/learn/agents-python/interview-round",
+          "text": "18. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built GharFix's booking agent end to end, as a small package: tools that are validated and allowed per role, a loop that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/capstone",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 3,
+      "partTitle": "Production",
+      "title": "Interview round",
+      "eyebrow": "Agents from scratch · Chapter 18 of 18",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: spotting a repeated call, rebuilding streamed tool calls from the raw wire, validating arguments so a model can correct itself, resuming a paused run, and explaining a trace. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: spotting a repeated call, rebuilding streamed tool calls from the raw wire, validating arguments so a model can correct itself, resuming a paused run, and explaining a trace. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Vikram</strong> will not hand the booking agent to anyone who has only read about it. \"Short problems, ten minutes each. I am not checking that you remember the openai package. I am checking that you know what the loop does at every step, and that you look at what really went over the wire before you guess.\" <strong>Anjali</strong> wants GharFix's next AI engineer interviewed the same way, so the round is now part of the lab.</p>\n<p>Each question is one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases. The ideas are below, as a refresher and as what an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: repeat_guard.py, a repeat guard",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write a class RepeatGuard whose seen(name, arguments) returns True when this run already saw the same call, and otherwise remembers it and returns False. arguments is the model's JSON text: other spacing or another key order is the same call; text that is not JSON is compared as it is.",
+            "Then run_agent(question, model=\"lab-chat\"): the loop with a system message saying today is 2026-10-22, the question and GharFix's tools, at most 8 requests. When a reply asks for a call already seen, run nothing from it, send the conversation once more with tool_choice none, and return that answer; otherwise return the final answer.",
+            "The check tries seen on many spellings, and runs lab-chat-loopy and a booking with no slot."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: sse_calls.py, tool calls from the wire",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write calls_from_sse(lines): lines are the raw lines of a streamed reply (server-sent events, read without the openai package): data lines holding one chunk of JSON each, blank lines, and data: [DONE] at the end. Return the reply's tool calls in the order of their index, each a dictionary with id, name and the whole arguments text; a reply with no calls gives an empty list.",
+            "The check reads lab-chat's stream, and another provider's that sends comment lines (starting with a colon), writes data: with no space after the colon, mixes two calls together and puts arguments in a call's first piece."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: validate_retry.py, validate, and let it retry",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write validated_find(arguments): validate the model's JSON text for find_technicians with a Pydantic model (service one of plumbing, electrical, carpentry or ac; area text; date written YYYY-MM-DD and slot morning, afternoon or evening, both optional; no other keys). When valid, run gharfix.find_technicians and return its result as JSON text; otherwise run nothing and return JSON text of an object with an error key naming every field that failed.",
+            "Then run(question): the loop with lab-chat-confused, a system message saying today is 2026-10-22, the question and GharFix's tools, at most 6 requests, every find_technicians call run through validated_find (other calls as they are, an error result when one cannot run). Return the final answer.",
+            "The check sends wrong arguments of five kinds, then a booking the confused model gets wrong on its first call."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: resume.py, resume a paused run",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. A run paused before a dangerous call is saved as JSON: status waiting, messages (the conversation, ending with the assistant's message that asked for the call), pending (each call's id, name and arguments) and answer null. Write resume(path, approved): for a waiting run, give each pending call its tool message (approved: run it with GharFix's function and send the result; not approved: run nothing and send an error result), empty pending, and go on with lab-chat and GharFix's tools, at most 6 more requests, until the model answers. Save the run with status done and the answer, and return the answer. For a run that is not waiting, return its answer and ask the model nothing.",
+            "The check pauses a booking, resumes it once with yes and once with no, and then resumes each again."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: explain_trace.py, explain a trace",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write diagnose(path, trace_id): read that trace's spans from a trace file (chapter 12's format) in the order of their span number. Going through the tool spans in order, return the first of: error at step &lt;step&gt;, &lt;tool&gt;: &lt;error&gt; for a span with an error; empty result at step &lt;step&gt;, &lt;tool&gt; for a result of 2 characters; repeat at step &lt;step&gt;, &lt;tool&gt; for the same tool with the same arguments as an earlier span (as JSON, in any spelling). If none, return no answer: stopped after &lt;n&gt; requests when the last model span did not finish with stop, and ok otherwise.",
+            "The check writes five traces into one file, one of them with its spans out of order, and a clean one."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, build the smallest thing that runs, then measure it against the real API.",
+        "Five ideas again, at interview depth: repeats (chapter 6), streamed calls (13), validation (7), paused runs (9 and 10) and traces (12)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/agents-python/capstone",
+          "text": "17. Capstone"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: spotting a repeated call, rebuilding streamed…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/agents-python/interview-round",
+      "index": 17,
+      "number": 18
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:45.715Z"
+}

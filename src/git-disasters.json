@@ -1,0 +1,1134 @@
+{
+  "title": "Git disasters",
+  "description": "Fourteen Git disasters from real teams, from reset --hard and a force-push that wiped work to a pushed secret, revert the revert and git bisect.",
+  "story": "Bunty is Tapri's new junior developer, and Kabir keeps handing you the Git incidents left behind. Each is a disaster interviews love to ask about.",
+  "summary": "14 chapters and 42 tasks in Git. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Fourteen Git disasters from real teams, from reset --hard and a force-push that wiped work to a pushed secret, revert the revert and git bisect. 14 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Find what really happened with reflog, fsck and bisect",
+    "Recover lost work and clean up history safely",
+    "Guard the repo with hooks and config, and explain it in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Lost and found",
+      "chapters": [
+        "reset-hard-staged",
+        "deleted-branch",
+        "detached-head",
+        "force-push-wipe",
+        "committed-to-main"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Rewriting history",
+      "chapters": [
+        "pushed-secret",
+        "wrong-author",
+        "huge-file",
+        "crlf-churn"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Merges and detective work",
+      "chapters": [
+        "bad-merge-revert",
+        "revert-the-revert",
+        "rebased-shared-branch",
+        "lost-fix-in-merge",
+        "bisect-broken-test"
+      ]
+    }
+  ],
+  "id": "git-disasters",
+  "source": "https://labs.chaicode.com/learn/git-disasters",
+  "chapterCount": 14,
+  "taskCount": 42,
+  "chapters": [
+    {
+      "slug": "reset-hard-staged",
+      "partNumber": 1,
+      "partTitle": "Lost and found",
+      "title": "reset --hard ate staged work",
+      "eyebrow": "Git disasters · Chapter 1 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Lost and found",
+        "3 tasks",
+        "Git",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell what a hard reset really throws away, dig staged work back out of Git's object store with <code>git fsck</code>, and give the team a reset that keeps a copy.</p>\n<h3>The ticket</h3><p><strong>TAP-911: Loyalty points work gone before the launch.</strong> Assigned to you by Kabir. Priority: high. Since: 7 pm today.</p>\n<p>Bunty, in the dev channel at 7:04 pm: \"i had the whole loyalty points thing ready. loyalty.js, the points column in prices.csv, all staged. there was one debug line in orders.js so i did reset --hard to get rid of it and now EVERYTHING is gone. meera wants it live tomorrow morning\"</p>\n<p>His terminal, scrolled back:</p>\n<pre><code>$ git reset --hard\nHEAD is now at 2bfd0a1 Add the order total\n$ git status\nOn branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean</code></pre>\n<p>Kabir: \"Nothing was committed, so the reflog will not help this time. But he said staged. Find what Git kept when he staged it, put his work back on main, and give him something safer to type next time. It is his repository in your terminal.\"</p>\n<h3>What a hard reset throws away</h3><p><code>git reset --hard</code> does three things: it moves the branch (here to where it already was), makes the index match that commit, and makes every tracked file match it too. Staged changes and unstaged changes to tracked files are overwritten. Nothing asks \"are you sure?\".</p>\n<p>What it does <strong>not</strong> do is delete objects. And <code>git add</code> is not only a note in the index: the moment a file is staged, Git writes its content into <code>.git/objects</code> as a <strong>blob</strong>. Staging the same file twice writes two blobs. After the reset nothing points to them any more. They are <strong>dangling</strong>, but they are still there until <code>git gc</code> prunes them, about two weeks later by default.</p>\n<p>So the reflog cannot help (it records where branches and HEAD pointed, and these blobs were never in a commit), but the object store can.</p>\n<h3>Asking Git what nothing points to</h3><p>On a tiny notes repository, a staged recipe meets a hard reset:</p>\n<pre><code>$ git reset --hard\nHEAD is now at 5624724 Start a todo list\n$ git fsck --lost-found\ndangling blob e7d7940a7b7e4b43e66a2fc3d29721603d8b5529\n$ ls .git/lost-found/other\ne7d7940a7b7e4b43e66a2fc3d29721603d8b5529\n$ git cat-file -p e7d7940\nGinger, cardamom, two minutes of boiling</code></pre>\n<p><code>git fsck</code> checks the object store; <code>--lost-found</code> also copies every dangling blob into <code>.git/lost-found/other/</code>, named by its hash. A blob is only content: it has <strong>no file name</strong>. You tell blobs apart by reading them, and you put one back by writing its content to the right path (<code>git cat-file -p &lt;hash&gt; &gt; recipe.txt</code>, or copying the file out of <code>lost-found</code>). When Bunty staged a file twice, there are two candidates: the content tells you which is the later one.</p>\n<p>Changes that were never staged are not in any blob. Those are truly gone, which is why \"stage it or stash it\" is the habit worth teaching.</p>\n<h3>A reset that keeps a copy</h3><p><code>git stash push --include-untracked</code> puts staged changes, unstaged changes and untracked files away as one entry and leaves the tree clean, which is what Bunty wanted from the reset:</p>\n<pre><code>$ git stash push --include-untracked -m \"before cleaning\"\nSaved working directory and index state On main: before cleaning\n$ git stash list\nstash@{0}: On main: before cleaning</code></pre>\n<p><code>git stash apply --index</code> brings everything back, staged files staged. A Git alias whose value starts with <code>!</code> runs a shell command, so one alias can make that the thing Bunty types.</p>\n<h3>Your turn</h3><p>Bunty's repository is open in the terminal (<code>lab reset</code> rebuilds it if things get worse). First find the blob of the final <code>loyalty.js</code> and write its hash into <code>answer.txt</code>. Then put that <code>loyalty.js</code> and his <code>prices.csv</code> back and commit them on main. Last, make <code>git wipe</code>: it must leave a clean tree and save staged, unstaged and untracked work as a new stash entry; the check tries it in a copy of your repository. Then answer Kabir's interview question below.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the final loyalty.js",
+          "interview": false,
+          "body": [
+            "Bunty staged his work, then a hard reset wiped it. Git still has a copy of each file he staged.",
+            "1. Use git fsck to list the objects that nothing points to now. Ask it to copy them out too.",
+            "2. Read each copied file. Two of them are versions of loyalty.js.",
+            "3. Find the final loyalty.js. It has the line \"Double points on Fridays\".",
+            "4. Write its hash into answer.txt in the case's folder.",
+            "To pass: answer.txt has the hash of the final loyalty.js blob, and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: put Bunty's work back on main",
+          "interview": false,
+          "body": [
+            "Put Bunty's final work back and commit it, so it is safe.",
+            "1. Write the final loyalty.js blob back into loyalty.js.",
+            "2. Write the prices.csv blob with the points column back into prices.csv.",
+            "3. Stage both files and commit them on main.",
+            "To pass: main has a new commit. Its loyalty.js and prices.csv are exactly as Bunty last staged them. Do not change a line. The other loyalty.js blob is an old draft: do not use it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: git wipe, a reset that keeps a copy",
+          "interview": false,
+          "body": [
+            "Make a safe command for Bunty, so a reset never loses work again.",
+            "1. Make a Git alias called wipe. Put it in this repository's config or in your global config.",
+            "2. git wipe must save all the work in one new stash entry: staged changes, unstaged changes and untracked files.",
+            "3. After git wipe, git status must show no changes.",
+            "4. Try it: make some changes, run git wipe, then list the stashes.",
+            "To pass: the Check tries git wipe in a copy of your repository. It stages a new file, changes menu.txt and makes an untracked file. After git wipe there must be no changes and one new stash entry. Applying that stash must bring all three back."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the final loyalty.js",
+        "Recover: put Bunty's work back on main",
+        "Guard it: git wipe, a reset that keeps a copy"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/deleted-branch",
+          "text": "2. A deleted branch with unmerged work"
+        }
+      ],
+      "metaDescription": "reset --hard ate staged work: chapter 1 of Git disasters, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/git-disasters/reset-hard-staged",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "deleted-branch",
+      "partNumber": 1,
+      "partTitle": "Lost and found",
+      "title": "A deleted branch with unmerged work",
+      "eyebrow": "Git disasters · Chapter 2 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Lost and found",
+        "3 tasks",
+        "Git",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can bring back a branch deleted with <code>-D</code> from the reflog, say how long Git keeps it, and make sure new branches reach GitHub on their own.</p>\n<h3>The ticket</h3><p><strong>TAP-915: The Diwali menu branch is gone.</strong> Assigned to you by Kabir. Priority: high. Since: this morning's clean-up.</p>\n<p>Bunty, in the dev channel at 11:20 am: \"was cleaning up old branches. git said festive-menu was not fully merged but i was SURE it was, so i used the capital D. it was not merged. kesar chai, the diwali week plan, the combo, three commits, none pushed. meera's printing the menu cards tomorrow\"</p>\n<p>His terminal now:</p>\n<pre><code>$ git branch\n* main\n$ git log --oneline\n0a057a5 (HEAD -&gt; main, origin/main) Add the samosa photo\n684b4b0 Add the menu and prices</code></pre>\n<p>Kabir: \"He switched branches a couple more times after the delete, so do not just take the top line of anything. Find the branch's last commit, give it its name back, get it onto GitHub this time, and make sure the next branch he makes does not live only on his laptop.\"</p>\n<h3>What deleting a branch deletes</h3><p>A branch is a <strong>ref</strong>: a small file holding one commit's hash. Each commit points at its parent, so that one name keeps the whole line of work reachable. <code>git branch -d</code> deletes the name only if the work is merged somewhere; <code>-D</code> deletes it anyway:</p>\n<pre><code>$ git branch -d trip\nerror: The branch 'trip' is not fully merged.\nIf you are sure you want to delete it, run 'git branch -D trip'.\n$ git branch -D trip\nDeleted branch trip (was 97b64a7).</code></pre>\n<p>The commits are not deleted. They are <strong>unreachable</strong>: no branch or tag leads to them, so <code>git log</code> and <code>git branch</code> stop showing them. They stay in the object store until <code>git gc</code> prunes them.</p>\n<h3>HEAD's diary</h3><p><code>git reflog</code> is the history of where HEAD has been: every commit made, every switch, every reset, newest first. On a tiny repository where a trip branch was deleted:</p>\n<pre><code>$ git reflog\n5624724 HEAD@{0}: checkout: moving from trip to main\n97b64a7 HEAD@{1}: commit: Plan the Ooty trip\n5624724 HEAD@{2}: checkout: moving from main to trip\n5624724 HEAD@{3}: commit (initial): Start a todo list</code></pre>\n<p>Read it bottom to top as a story. The entry just before \"moving from trip to main\" is the last commit made on trip. <code>HEAD@{1}</code> names it, and so does its hash, and a branch is just a name:</p>\n<pre><code>$ git branch trip HEAD@{1}\n$ git log --oneline -1 trip\n97b64a7 Plan the Ooty trip</code></pre>\n<p>The numbers shift every time HEAD moves, so check which entry you mean with <code>git log</code> before you name it. The reflog is <strong>local</strong>: only the laptop where the commits were made has it, and entries for unreachable commits expire after 30 days by default.</p>\n<h3>Getting work off the laptop</h3><p>The work was only at risk because it existed in one place. A plain push of a new branch stops and asks for an upstream:</p>\n<pre><code>$ git push\nfatal: The current branch notes has no upstream branch.\nTo push the current branch and set the remote as upstream, use\n\n    git push --set-upstream origin notes\n\nTo have this happen automatically for branches without a tracking\nupstream, see 'push.autoSetupRemote' in 'git help config'.</code></pre>\n<p>That last sentence is the guard.</p>\n<h3>Your turn</h3><p>Bunty's repository is open in the terminal (<code>lab reset</code> rebuilds it). Write the hash of festive-menu's last commit into <code>answer.txt</code>. Bring the branch back at exactly that commit and push it, so GitHub has it too. Then set Git up so a plain <code>git push</code> of a new branch sends it to GitHub; the check tries that in a copy of your repository. Then answer Kabir's interview question below.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find festive-menu's last commit",
+          "interview": false,
+          "body": [
+            "Bunty deleted the branch festive-menu with a forced delete. Its three commits were never merged or pushed.",
+            "1. Run git reflog. It lists every commit HEAD was on, newest first.",
+            "2. Find the last commit Bunty made on festive-menu, before he moved to main. Its message is \"Add the Diwali combo\".",
+            "3. Write its hash into answer.txt in the case's folder.",
+            "To pass: answer.txt has the hash of \"Add the Diwali combo\", and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: festive-menu back, here and on GitHub",
+          "interview": false,
+          "body": [
+            "Bring the branch back, and put a copy on GitHub so it is not only on this laptop.",
+            "1. Make a branch called festive-menu at the commit you found.",
+            "2. Push festive-menu to GitHub, and set its upstream.",
+            "To pass: festive-menu points exactly at \"Add the Diwali combo\", here and on GitHub. One of the two commits before it does not count."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: new branches push themselves",
+          "interview": false,
+          "body": [
+            "Work that is only on one laptop can be lost with one forced delete. So make new branches easy to push.",
+            "1. Make a new branch with a commit, and run git push with no other words. Read the error.",
+            "2. Find the Git setting that sets the upstream of a new branch for you.",
+            "3. Turn it on in this repository's config or in your global config.",
+            "To pass: the Check makes a new branch with a commit in a copy of your repository. It runs git push with no other words, and GitHub must then have the new branch."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find festive-menu's last commit",
+        "Recover: festive-menu back, here and on GitHub",
+        "Guard it: new branches push themselves"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/reset-hard-staged",
+          "text": "1. reset --hard ate staged work"
+        },
+        {
+          "href": "/learn/git-disasters/detached-head",
+          "text": "3. Commits made on a detached HEAD"
+        }
+      ],
+      "metaDescription": "A deleted branch with unmerged work: chapter 2 of Git disasters, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/git-disasters/deleted-branch",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "detached-head",
+      "partNumber": 1,
+      "partTitle": "Lost and found",
+      "title": "Commits made on a detached HEAD",
+      "eyebrow": "Git disasters · Chapter 3 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Lost and found",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find Anjali's last commit",
+          "interview": false,
+          "body": [
+            "Anjali checked out the tag v2.3 and made two commits there. Then she switched to main, and the commits seem lost.",
+            "1. Run git reflog. It lists every commit HEAD was on, newest first.",
+            "2. Find the line where HEAD moved from a bare commit hash to main.",
+            "3. The entry just below it is her last commit, \"Rounded corners on the menu card\".",
+            "4. Write its hash into answer.txt in the case's folder.",
+            "To pass: answer.txt has the hash of \"Rounded corners on the menu card\", and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: her two commits on GitHub's main",
+          "interview": false,
+          "body": [
+            "Put Anjali's work on main and on GitHub, and keep everything main already has.",
+            "1. Make a branch at her last commit, so her two commits are safe.",
+            "2. On main, merge that branch. Or cherry-pick her two commits, oldest first.",
+            "3. Push main to GitHub. Do not force the push.",
+            "To pass: GitHub's main has \"Bigger photo on the menu card\" and \"Rounded corners on the menu card\", each exactly once. menu-card.css there has her bigger photo and her rounded corners. The tag v2.3 must stay where it is."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: never leave commits behind",
+          "interview": false,
+          "body": [
+            "Make Git save the commits that a checkout would leave on no branch.",
+            "1. Write a hook in .git/hooks/post-checkout. Start it with a line like #!/bin/sh.",
+            "2. When HEAD leaves a commit that no branch contains, make a branch at that commit. Any name is fine, for example rescue- and the short hash.",
+            "3. In every other case, make no branch.",
+            "4. Make the hook executable.",
+            "To pass: the Check tries it in a copy of your repository. It commits on a detached HEAD and switches to main: a branch must then contain that commit. It also switches between two normal branches: that must make no new branch."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find Anjali's last commit",
+        "Recover: her two commits on GitHub's main",
+        "Guard it: never leave commits behind"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/deleted-branch",
+          "text": "2. A deleted branch with unmerged work"
+        },
+        {
+          "href": "/learn/git-disasters/force-push-wipe",
+          "text": "4. A force-push wiped a teammate's commits"
+        }
+      ],
+      "metaDescription": "Commits made on a detached HEAD: chapter 3 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/detached-head",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "force-push-wipe",
+      "partNumber": 1,
+      "partTitle": "Lost and found",
+      "title": "A force-push wiped a teammate's commits",
+      "eyebrow": "Git disasters · Chapter 4 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Lost and found",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the commit GitHub lost",
+          "interview": false,
+          "body": [
+            "Bunty force-pushed main from an old clone. GitHub's main lost Ravi's two commits from this morning.",
+            "1. Run git fetch. Git says that GitHub's main was force-updated.",
+            "2. Your repository keeps a history of origin/main. Look at that history.",
+            "3. Find where GitHub's main was just before the forced update. It is Ravi's \"Fix the UPI timeout\".",
+            "4. Write its hash into answer.txt in the case's folder.",
+            "To pass: answer.txt has the hash of the commit GitHub's main was at before the force-push, and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: Ravi's and Bunty's work, both on GitHub",
+          "interview": false,
+          "body": [
+            "Put back Ravi's two commits and keep Bunty's new commit too, with no force.",
+            "1. On main, move main forward to Ravi's last commit. Use his own commits, not copies.",
+            "2. Merge GitHub's current main into your main. This brings in \"Add the monsoon specials\".",
+            "3. Push main to GitHub with a normal push.",
+            "To pass: GitHub's main has \"Add the Koramangala outlet\", \"Fix the UPI timeout\" and \"Add the monsoon specials\", each exactly once. Ravi's two commits must be his original commits: a cherry-pick makes copies, and copies do not count. upi.js must have Ravi's 15 second timeout, and menu.txt must have Bunty's pepper chai."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: no push may rewrite main",
+          "interview": false,
+          "body": [
+            "Make Git refuse any push that would rewrite main on GitHub.",
+            "1. Write a hook in .git/hooks/pre-push. Start it with a line like #!/bin/sh.",
+            "2. Git gives the hook one line for each branch it pushes. For main, check that GitHub's current commit is an ancestor of the commit you push.",
+            "3. If it is not, or if the push deletes main, print a reason and exit with 1.",
+            "4. Make the hook executable.",
+            "To pass: the Check tries it in a copy of your repository. It rewrites main and runs git push --force: the push must fail, and GitHub's main must not change. Then it pushes a normal new commit on top of GitHub's main: that push must work."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the commit GitHub lost",
+        "Recover: Ravi's and Bunty's work, both on GitHub",
+        "Guard it: no push may rewrite main"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/detached-head",
+          "text": "3. Commits made on a detached HEAD"
+        },
+        {
+          "href": "/learn/git-disasters/committed-to-main",
+          "text": "5. Commits made on main instead of a branch"
+        }
+      ],
+      "metaDescription": "A force-push wiped a teammate's commits: chapter 4 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/force-push-wipe",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "committed-to-main",
+      "partNumber": 1,
+      "partTitle": "Lost and found",
+      "title": "Commits made on main instead of a branch",
+      "eyebrow": "Git disasters · Chapter 5 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Lost and found",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find where main belongs",
+          "interview": false,
+          "body": [
+            "Bunty made three table booking commits straight on main. He has not pushed them yet.",
+            "1. Run git status. It says how many commits main is ahead of GitHub's main.",
+            "2. List the commits that are on main but not on origin/main. These are Bunty's three.",
+            "3. main should be where GitHub's main is. Find that commit.",
+            "4. Write its hash into answer.txt in the case's folder.",
+            "To pass: answer.txt has the hash of the commit main should be at, and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: move the work to table-booking",
+          "interview": false,
+          "body": [
+            "Move Bunty's three commits to their own branch, and put main back where GitHub has it.",
+            "1. Make a branch called table-booking where main is now.",
+            "2. Switch to table-booking. Bunty's unfinished change comes with you.",
+            "3. Move main back to GitHub's main. Do not use a hard reset: it deletes the unfinished line.",
+            "4. Push table-booking to GitHub. Do not push main.",
+            "To pass: table-booking has Bunty's three commits on top of main. main is exactly at GitHub's main, and GitHub's main does not have his commits. GitHub has table-booking with the three commits. The unfinished SMS line in booking.js is still in the folder, or committed on table-booking."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: no commits on main",
+          "interview": false,
+          "body": [
+            "Make Git refuse commits on main, so new work always starts on a branch.",
+            "1. Write a hook in .git/hooks/pre-commit. Start it with a line like #!/bin/sh.",
+            "2. If the current branch is main, print a reason and exit with 1.",
+            "3. On any other branch, exit with 0.",
+            "4. Make the hook executable.",
+            "To pass: the Check tries it in a copy of your repository. A commit on main must be refused, and main must not move. A commit on a new branch must go through."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find where main belongs",
+        "Recover: move the work to table-booking",
+        "Guard it: no commits on main"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/force-push-wipe",
+          "text": "4. A force-push wiped a teammate's commits"
+        },
+        {
+          "href": "/learn/git-disasters/pushed-secret",
+          "text": "6. A secret pushed to GitHub"
+        }
+      ],
+      "metaDescription": "Commits made on main instead of a branch: chapter 5 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/committed-to-main",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "pushed-secret",
+      "partNumber": 2,
+      "partTitle": "Rewriting history",
+      "title": "A secret pushed to GitHub",
+      "eyebrow": "Git disasters · Chapter 6 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Rewriting history",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the commit that added .env",
+          "interview": false,
+          "body": [
+            "A .env file with the UPI key reached GitHub's main. A later commit deleted it, but the old commits still have it.",
+            "1. Show the history of the file .env only. Two commits changed it.",
+            "2. Find the commit that added .env. It is Bunty's \"Add UPI payments\".",
+            "3. Write its hash into answer.txt in the case's folder. Do this before task 2: a rewrite gives commits new hashes.",
+            "To pass: answer.txt has the hash of the commit that added .env, from before any rewrite, and no other hash. A short hash of 7 characters or more is fine."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: take .env out of every commit on GitHub",
+          "interview": false,
+          "body": [
+            "Rewrite main so no commit has .env, then replace GitHub's main.",
+            "1. Rewrite every commit on main without .env. Use git filter-branch with an index filter. (git filter-repo is not installed here.)",
+            "2. Check that no commit on main has .env any more.",
+            "3. Push main to GitHub with --force-with-lease.",
+            "To pass: no commit on your main or on GitHub's main has .env or the key's text. GitHub's main still has \"Add the menu\", \"Add UPI payments\", \"Add the Koramangala outlet\" and \"Show the UPI QR on the bill\", in that order. \"Remove the .env file\" may go or stay. payments.js must stay as Bunty left it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: ignore .env, refuse it in a commit",
+          "interview": false,
+          "body": [
+            "Stop .env from getting into Git again, in two ways.",
+            "1. Add .env to .gitignore. Commit it and push main to GitHub.",
+            "2. Write a hook in .git/hooks/pre-commit. Start it with a line like #!/bin/sh.",
+            "3. In the hook, list the staged files. If one of them is a .env file, in any folder, print a reason and exit with 1.",
+            "4. Make the hook executable.",
+            "To pass: the Check tries it in a copy of your repository, on GitHub's main. A new .env must not show in git status. git add -f .env and then a commit must be refused. A normal commit of menu.txt must go through."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the commit that added .env",
+        "Fix: take .env out of every commit on GitHub",
+        "Guard it: ignore .env, refuse it in a commit"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/committed-to-main",
+          "text": "5. Commits made on main instead of a branch"
+        },
+        {
+          "href": "/learn/git-disasters/wrong-author",
+          "text": "7. Commits with the wrong author email"
+        }
+      ],
+      "metaDescription": "A secret pushed to GitHub: chapter 6 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/pushed-secret",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "wrong-author",
+      "partNumber": 2,
+      "partTitle": "Rewriting history",
+      "title": "Commits with the wrong author email",
+      "eyebrow": "Git disasters · Chapter 7 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Rewriting history",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: count the wrong emails",
+          "interview": false,
+          "body": [
+            "Some of Bunty's commits on loyalty-app have his personal email, not bunty@tapri.in.",
+            "1. Look only at the commits on loyalty-app that are not on main.",
+            "2. Print the author email of each of these commits with git log.",
+            "3. Count the commits whose email is not bunty@tapri.in.",
+            "4. Write only that number into answer.txt in the case's folder.",
+            "To pass: answer.txt has the right count, and no other number."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: rewrite the authors on loyalty-app",
+          "interview": false,
+          "body": [
+            "Rewrite loyalty-app so every commit has Bunty's work email. Nobody else has this branch yet, so a rewrite is safe.",
+            "1. Switch to loyalty-app.",
+            "2. Rebase it onto main, and amend each commit's author as Git replays it.",
+            "3. Check the authors with git log.",
+            "4. Push loyalty-app to GitHub.",
+            "To pass: every commit on loyalty-app on top of main has the author \"Bunty &lt;bunty@tapri.in&gt;\", with a capital B. The six commit messages stay the same, in the same order. The files at the end stay exactly the same. main must not change, and GitHub's loyalty-app must match yours."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: only tapri.in authors",
+          "interview": false,
+          "body": [
+            "Make Git refuse commits from an email outside tapri.in.",
+            "1. Write a hook in .git/hooks/pre-commit. Start it with a line like #!/bin/sh.",
+            "2. In the hook, ask Git for the author of the commit it is about to make. Do not read user.email from the config: the author can be set another way.",
+            "3. If the author email does not end in @tapri.in, print a reason and exit with 1. Otherwise exit with 0.",
+            "4. Make the hook executable.",
+            "To pass: the Check tries it in a copy of your repository. A commit authored as someone@example.com must be refused. A commit authored as ravi@tapri.in must go through."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: count the wrong emails",
+        "Fix: rewrite the authors on loyalty-app",
+        "Guard it: only tapri.in authors"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/pushed-secret",
+          "text": "6. A secret pushed to GitHub"
+        },
+        {
+          "href": "/learn/git-disasters/huge-file",
+          "text": "8. A huge file blocks the push"
+        }
+      ],
+      "metaDescription": "Commits with the wrong author email: chapter 7 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/wrong-author",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "huge-file",
+      "partNumber": 2,
+      "partTitle": "Rewriting history",
+      "title": "A huge file blocks the push",
+      "eyebrow": "Git disasters · Chapter 8 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Rewriting history",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "<p>A commit stores a snapshot of every file. Deleting a file in a new commit makes a new snapshot without it, but the old commit still has it, and a push sends every commit the server does not have. On a small site repo:</p>\n<pre><code>$ git log --oneline --stat\n78180ea Remove the backup\n backup.zip | Bin 7000000 -&gt; 0 bytes\n 1 file changed, 0 insertions(+), 0 deletions(-)\nf84a97d Add a backup\n backup.zip | Bin 0 -&gt; 7000000 bytes\n 1 file changed, 0 insertions(+), 0 deletions(-)\n08f7694 Start the site</code></pre>\n<p>Every object in the history, with its size, tells the same story: the 7 MB blob is still reachable from main.</p>\n<pre><code>$ git rev-list --objects main | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' | sort -k2 -n | tail -2\ncommit 226 \nblob 7000000 backup.zip</code></pre>\n<p><code>git log --diff-filter=A -- &lt;path&gt;</code> shows only the commit that <strong>added</strong> a path, which is how you find where a big file came in.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the commit with the video",
+          "interview": false,
+          "body": [
+            "GitHub refuses Bunty's push because one file is too big. Find the commit that added that file.",
+            "1. Run git push in the terminal. Read GitHub's error. It names the file and the size limit.",
+            "2. List the commits that GitHub does not have yet, with the files each one changed.",
+            "3. Find the one commit that added promo/diwali-promo.mp4.",
+            "4. Write its hash into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of that commit (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: push the Diwali work without the video",
+          "interview": false,
+          "body": [
+            "Push Bunty's Diwali work to GitHub, without the video. Deleting the video in a new commit does not help: the old commit still has it.",
+            "1. If you want to keep the video, copy it out of the repository first.",
+            "2. Change the three commits that GitHub does not have yet. Take the video out of each one.",
+            "3. Keep everything else in those commits, promo/README.md too.",
+            "4. Push main to GitHub.",
+            "To pass: GitHub's main has Bunty's three commits (Add the Diwali menu, Add the Diwali promo video, Add the Diwali prices), each one only once. GitHub's main still has promo/README.md. No commit on GitHub's main, and no commit on your main, has a file over 5 MB. Your main and GitHub's main are the same commit."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: stop big files before they are committed",
+          "interview": false,
+          "body": [
+            "Stop the next big file before it gets into a commit.",
+            "1. Write a hook script in .git/hooks/pre-commit.",
+            "2. It stops the commit when any staged file is over 5 MB (5,242,880 bytes).",
+            "3. It lets every other commit through.",
+            "4. Make the file executable.",
+            "To pass: the Check tries your hook in a copy of your repository. It adds a 6 MB file with git add -f (so .gitignore does not stop it) and commits. That commit must fail, and HEAD must stay where it was. Then it commits a small file. That commit must work."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the commit with the video",
+        "Recover: push the Diwali work without the video",
+        "Guard it: stop big files before they are committed"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/wrong-author",
+          "text": "7. Commits with the wrong author email"
+        },
+        {
+          "href": "/learn/git-disasters/crlf-churn",
+          "text": "9. Line endings made every line change"
+        }
+      ],
+      "metaDescription": "A huge file blocks the push: chapter 8 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/huge-file",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "crlf-churn",
+      "partNumber": 2,
+      "partTitle": "Rewriting history",
+      "title": "Line endings made every line change",
+      "eyebrow": "Git disasters · Chapter 9 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Rewriting history",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the commit that broke every line",
+          "interview": false,
+          "body": [
+            "Since one pushed commit, every line of prices.csv and menu.txt shows as changed. One real price change is hidden in it. Find that commit.",
+            "1. List the last few commits, with how many lines each one changed.",
+            "2. Look at the commit that changed every line of both files.",
+            "3. Show its diff again, but ignore the end of each line. Now you see the one real change.",
+            "4. Write that commit's hash into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of that commit (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: store the files with LF again, on GitHub",
+          "interview": false,
+          "body": [
+            "Store prices.csv and menu.txt with LF line endings again, on GitHub. The bad commit is pushed, so do not change it. Fix it with a new commit.",
+            "1. Make a rule that Git stores text files with LF.",
+            "2. Ask Git to add the files it already tracks again, using the new rule.",
+            "3. Make a new commit.",
+            "4. Push main to GitHub. Use a normal push, not a force push.",
+            "To pass: on GitHub's main, prices.csv and menu.txt have LF line endings (no carriage returns). prices.csv still has the line cutting-chai,30. menu.txt still has every dish. GitHub's main still has all the commits it had before."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: a line ending rule the whole team gets",
+          "interview": false,
+          "body": [
+            "Make sure every teammate's commits store text files with LF, from now on.",
+            "1. Write a .gitattributes file. It tells Git to store text files with LF, whatever line endings the file has on the laptop.",
+            "2. Commit it on main.",
+            "3. Push it to GitHub.",
+            "To pass: GitHub's main has .gitattributes. The Check then tries it in a copy of your repository, on main. It saves a new specials.txt and a changed prices.csv with CRLF (Windows) line endings and commits both. That commit must work, and Git must store both files with LF."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the commit that broke every line",
+        "Fix: store the files with LF again, on GitHub",
+        "Guard it: a line ending rule the whole team gets"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/huge-file",
+          "text": "8. A huge file blocks the push"
+        },
+        {
+          "href": "/learn/git-disasters/bad-merge-revert",
+          "text": "10. A bad merge on main"
+        }
+      ],
+      "metaDescription": "Line endings made every line change: chapter 9 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/crlf-churn",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "bad-merge-revert",
+      "partNumber": 3,
+      "partTitle": "Merges and detective work",
+      "title": "A bad merge on main",
+      "eyebrow": "Git disasters · Chapter 10 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Merges and detective work",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the merge that broke main",
+          "interview": false,
+          "body": [
+            "Since Bunty's merge, the tests on main fail and checkout is broken. Find the merge commit that brought the half-finished new-checkout branch into main.",
+            "1. Run node --test on main. See which test fails.",
+            "2. Show the history as a graph. Find where new-checkout joins main.",
+            "3. Write the hash of that merge commit into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of that merge commit (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: undo the merge on GitHub without rewriting main",
+          "interview": false,
+          "body": [
+            "Undo the merge on GitHub. Ravi already pushed a commit on top, so do not change main's old commits. Undo the merge with a new commit.",
+            "1. Make a new commit that undoes the merge. Keep main's own side of the merge.",
+            "2. Run node --test. All tests must pass.",
+            "3. Push main to GitHub. Use a normal push, not a force push.",
+            "To pass: GitHub's main still has every commit it had, Ravi's \"Add the Jayanagar outlet\" too. Its files are the same as on main just before the merge, plus Ravi's Jayanagar line in outlets.txt, and nothing else. node --test passes on GitHub's main."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: no merge commit with failing tests",
+          "interview": false,
+          "body": [
+            "Stop the next merge that breaks the tests.",
+            "1. Write a hook script in .git/hooks/pre-merge-commit.",
+            "2. It runs node --test. When the tests fail, it stops the merge.",
+            "3. When the tests pass, it lets the merge through.",
+            "4. Make the file executable.",
+            "To pass: do task 2 first, so the tests on your main pass. The Check then tries your hook in a copy of your repository, on main. It merges (with --no-ff) a branch that adds a failing test. Main must not move. Then it merges a branch that adds a passing test. That must make a merge commit."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the merge that broke main",
+        "Fix: undo the merge on GitHub without rewriting main",
+        "Guard it: no merge commit with failing tests"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/crlf-churn",
+          "text": "9. Line endings made every line change"
+        },
+        {
+          "href": "/learn/git-disasters/revert-the-revert",
+          "text": "11. Re-merging a reverted branch"
+        }
+      ],
+      "metaDescription": "A bad merge on main: chapter 10 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/bad-merge-revert",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "revert-the-revert",
+      "partNumber": 3,
+      "partTitle": "Merges and detective work",
+      "title": "Re-merging a reverted branch",
+      "eyebrow": "Git disasters · Chapter 11 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Merges and detective work",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the revert that hides the first half",
+          "interview": false,
+          "body": [
+            "Bunty merged the finished new-checkout into main and pushed. But checkout/cart.js and checkout/upi.js are not on main, and the checkout test fails. Find the commit that hides them.",
+            "1. Run node --test and list the checkout folder. Two files are missing.",
+            "2. Show the history as a graph. new-checkout was merged twice.",
+            "3. Find the commit between the two merges that reverted the first merge.",
+            "4. Write its hash into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of that revert commit (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: bring the first half back on GitHub",
+          "interview": false,
+          "body": [
+            "Bring the missing files back on GitHub's main, with a new commit. Do not change main's old commits.",
+            "1. Make a new commit that undoes the revert you found.",
+            "2. List the checkout folder and run node --test. All tests must pass.",
+            "3. Push main to GitHub. Use a normal push, not a force push.",
+            "To pass: on GitHub, main's checkout folder is exactly the same as new-checkout's (cart.js, upi.js, card.js and the test). node --test passes on GitHub's main. GitHub's main still has Bunty's second merge."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: no push while the tests fail",
+          "interview": false,
+          "body": [
+            "Stop the next push that breaks the tests.",
+            "1. Write a hook script in .git/hooks/pre-push.",
+            "2. It runs node --test. When the tests fail, it stops the push.",
+            "3. When the tests pass, it lets the push through.",
+            "4. Make the file executable.",
+            "To pass: do task 2 first, so the tests on GitHub's main pass. The Check then tries your hook in a copy of your repository, on main. It commits a failing test and pushes. That commit must not reach GitHub. Then it commits a passing test and pushes. That push must work."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the revert that hides the first half",
+        "Fix: bring the first half back on GitHub",
+        "Guard it: no push while the tests fail"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/bad-merge-revert",
+          "text": "10. A bad merge on main"
+        },
+        {
+          "href": "/learn/git-disasters/rebased-shared-branch",
+          "text": "12. Duplicate commits after a rebase"
+        }
+      ],
+      "metaDescription": "Re-merging a reverted branch: chapter 11 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/revert-the-revert",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "rebased-shared-branch",
+      "partNumber": 3,
+      "partTitle": "Merges and detective work",
+      "title": "Duplicate commits after a rebase",
+      "eyebrow": "Git disasters · Chapter 12 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Merges and detective work",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "<p>A commit's hash covers its parent. Rebasing replays each commit on a new base, so every commit gets a <strong>new hash</strong>: same message, same change, different commit. On a small recipes repo:</p>\n<pre><code>$ git log --oneline -1\ncb96d17 Add rasam\n$ git rebase main\nSuccessfully rebased and updated refs/heads/soups.\n$ git log --oneline -1\nba71893 Add rasam</code></pre>\n<p>Asha force-pushed that. Dev still had the old <code>cb96d17</code> under his own commit, and his <code>git pull</code> (set to merge) joined the two histories:</p>\n<pre><code>$ git pull --no-edit\n + cb96d17...ba71893 soups      -&gt; origin/soups  (forced update)\nMerge made by the 'ort' strategy.\n$ git log --oneline --graph\n*   b5e130c Merge branch 'soups' of /tmp/w2/ex/rc into soups\n|\\  \n| * ba71893 Add rasam\n| * 01501f9 Rename the book\n* | 09184f9 Add sambar\n* | cb96d17 Add rasam\n|/  \n* 7c9478c Start the recipes</code></pre>\n<p>(Fetch lines trimmed.) <code>+</code> and \"forced update\" are the clue that the branch was rewritten.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the merge your pull made",
+          "interview": false,
+          "body": [
+            "After your git pull on rewards, Bunty's three commits are there twice. Find the merge commit that your pull made.",
+            "1. Show rewards as a graph. Two lines with the same three messages join in one commit.",
+            "2. Show the reflog of HEAD. It says which command made each move.",
+            "3. Find the entry made by the pull. Its commit is the merge.",
+            "4. Write that hash into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of the merge your pull made (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Recover: one copy of each commit, on GitHub",
+          "interview": false,
+          "body": [
+            "Keep only one copy of each commit on rewards, then push it. Nothing of yours is pushed yet, so you may change your local commits.",
+            "1. Move rewards back to the merge's first parent. That is your branch before the pull.",
+            "2. Replay your branch on top of Bunty's new rewards from GitHub. The old copies are dropped.",
+            "3. Show the graph. It must be one straight line.",
+            "4. Push rewards to GitHub.",
+            "To pass: GitHub's rewards has exactly four commits that are not on main, each one only once: Add the rewards table, Earn a point per chai, Redeem 10 points for a free chai, Show points on the bill. It has no merge commits. It is on top of GitHub's main (with Raise cutting chai to 30). bill.js still has your pointsLine. Your rewards and GitHub's rewards are the same commit."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: a pull that never merges",
+          "interview": false,
+          "body": [
+            "Make git pull in this repository stop making merge commits.",
+            "1. Find the pull setting in this repository's own config. It says to merge.",
+            "2. Change it here, so that pull rebases your local commits. Or make pull refuse anything but a fast-forward.",
+            "To pass: the Check tries it in a copy of your repository, on rewards as it is on GitHub. A teammate pushes a commit to rewards. You make a local commit. Then git pull runs. HEAD must not be a merge commit. If the pull works, the teammate's commit must be on your branch."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the merge your pull made",
+        "Recover: one copy of each commit, on GitHub",
+        "Guard it: a pull that never merges"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/revert-the-revert",
+          "text": "11. Re-merging a reverted branch"
+        },
+        {
+          "href": "/learn/git-disasters/lost-fix-in-merge",
+          "text": "13. A conflict resolved wrongly"
+        }
+      ],
+      "metaDescription": "Duplicate commits after a rebase: chapter 12 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/rebased-shared-branch",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "lost-fix-in-merge",
+      "partNumber": 3,
+      "partTitle": "Merges and detective work",
+      "title": "A conflict resolved wrongly",
+      "eyebrow": "Git disasters · Chapter 13 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Merges and detective work",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>git log -- &lt;file&gt;</code> simplifies history: at a merge it follows only a parent the file matches, so the merge and the other side's commits can vanish from the list. <code>git log -S&lt;text&gt;</code> (commits where the count of that text changes) skips merges' own changes unless asked:</p>\n<pre><code>$ git log --oneline -- config.txt\nfc4b41d Mark shipping for the sale\n03c0756 Add a sale\n66f25a2 Set shipping\n$ git log -S\"= 40\" --oneline\n8c29f2d Lower shipping to 40\n$ git log -S\"= 40\" -m --first-parent --oneline\n86e424f Merge branch 'sale'\n8c29f2d Lower shipping to 40</code></pre>\n<p><code>--first-parent</code> follows main's own line, and <code>-m</code> shows each merge as a diff against its first parent, so the merge that removed <code>= 40</code> appears. <code>git diff 86e424f^1 86e424f</code> shows what the merge did to main.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: find the merge that dropped the fix",
+          "interview": false,
+          "body": [
+            "Ravi's Monday fix made bill.js round the total with Math.round. It is not on main any more. Find the commit that removed it.",
+            "1. Search the history for commits that added or removed the text Math.round.",
+            "2. A plain search hides merges. Search again along main's own line, and show merges as diffs too.",
+            "3. The commit that removed Math.round is a merge. Write its hash into answer.txt, in the case's folder.",
+            "To pass: answer.txt has the hash of that merge commit (7 characters or more), and no other hash."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: both changes in bill.js, on GitHub",
+          "interview": false,
+          "body": [
+            "Put Ravi's rounding back in bill.js, and keep Bunty's combo discount. Main is pushed, so fix it with a new commit on top.",
+            "1. Change bill.js on main. Keep comboDiscount and its use in the total. Round the total with Math.round, not down.",
+            "2. Run node --test.",
+            "3. Commit on main, then push. Use a normal push, not a force push.",
+            "To pass: on GitHub's main, a 30 rupee order bills 32 (31.5 with GST, rounded). A masala chai with a samosa (60, minus 10 for the combo, plus GST: 52.5) bills 53. node --test passes there. GitHub's main still has the commit \"Add kesar chai to the menu\"."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: Git remembers the right resolution",
+          "interview": false,
+          "body": [
+            "Make Git remember the right way to fix this conflict, so it fixes it the same way next time.",
+            "1. Turn on rerere in this repository.",
+            "2. Check out the merge's first parent, as a detached HEAD.",
+            "3. Merge the merge's second parent again. The same conflict appears.",
+            "4. Fix bill.js the right way: combo discount and Math.round. Add it and commit. Git says it recorded the resolution.",
+            "5. Switch back to main.",
+            "To pass: the Check redoes the same merge in a copy of your repository. bill.js must come out with no conflict markers, and with Math.round and comboDiscount(items) both in it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: find the merge that dropped the fix",
+        "Fix: both changes in bill.js, on GitHub",
+        "Guard it: Git remembers the right resolution"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/rebased-shared-branch",
+          "text": "12. Duplicate commits after a rebase"
+        },
+        {
+          "href": "/learn/git-disasters/bisect-broken-test",
+          "text": "14. Find the commit that broke it"
+        }
+      ],
+      "metaDescription": "A conflict resolved wrongly: chapter 13 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/lost-fix-in-merge",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "bisect-broken-test",
+      "partNumber": 3,
+      "partTitle": "Merges and detective work",
+      "title": "Find the commit that broke it",
+      "eyebrow": "Git disasters · Chapter 14 of 14",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Merges and detective work",
+        "3 tasks",
+        "Git",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "See what happened: bisect to the first bad commit",
+          "interview": false,
+          "body": [
+            "Ten masala chai (400 rupees) should bill 360 with the bulk discount. On main they bill 324. The tag v1.4 billed them right, and main is 30 commits later. Find the first bad commit with git bisect run.",
+            "1. Write a small script, outside Git (untracked). It exits 0 when the commit checked out bills 10 cups at 40 as 360, and 1 when it does not.",
+            "2. Start git bisect between main (bad) and v1.4 (good).",
+            "3. Run git bisect run with your script. It prints the first bad commit.",
+            "4. Write that hash into answer.txt, in the case's folder. Then reset bisect.",
+            "To pass: answer.txt has the hash of the first bad commit (7 characters or more), and no other hash. You also typed git bisect run in the terminal, in the case's folder."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Fix: bill 10 cups right on GitHub",
+          "interview": false,
+          "body": [
+            "Make main bill 10 cups right again, on GitHub. Main is shared, so fix it with a new commit on top.",
+            "1. Look at what the first bad commit changed.",
+            "2. Make a new commit that undoes it, or fix bill.js by hand.",
+            "3. Run your script and node --test.",
+            "4. Push main to GitHub. Use a normal push, not a force push.",
+            "To pass: on GitHub's main, 10 masala chai (400) bill 360, and 4 cutting chai (100) bill 100. node --test passes there. GitHub's main still has the commit \"Count bulk orders weekly\"."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Guard it: a test that orders 10 cups",
+          "interview": false,
+          "body": [
+            "Add a test, so this bug cannot come back without anyone seeing it.",
+            "1. Write bulk.test.js in the top folder of the repository. It is a node --test file.",
+            "2. It imports total from ./bill.js. Check the exact total for 10 cups, and for a small order too.",
+            "3. Run node --test. Commit the file on main and push it.",
+            "To pass: GitHub's main has bulk.test.js. The Check runs it with three versions of bill.js. With the bill.js from just before the bad commit, every test must pass. With the bill.js from the bad commit, at least one test must fail. With a bill.js that never gives the bulk discount, at least one test must fail. Each run must end within a few seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "See what happened: bisect to the first bad commit",
+        "Fix: bill 10 cups right on GitHub",
+        "Guard it: a test that orders 10 cups"
+      ],
+      "pager": [
+        {
+          "href": "/learn/git-disasters/lost-fix-in-merge",
+          "text": "13. A conflict resolved wrongly"
+        }
+      ],
+      "metaDescription": "Find the commit that broke it: chapter 14 of Git disasters, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/git-disasters/bisect-broken-test",
+      "index": 13,
+      "number": 14
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:19:56.383Z"
+}

@@ -1,0 +1,1435 @@
+{
+  "title": "Memory and multi-agent systems",
+  "description": "Assistants that remember, and specialist agents that work together.",
+  "story": "Baraat Bliss, a Jaipur wedding planner, must remember months of family decisions across many agents.",
+  "summary": "16 chapters and 79 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Assistants that remember, and specialist agents that work together. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Short-term, summary, long-term and semantic memory",
+    "Update, forget and recall memories safely",
+    "Routers, handoffs, shared state and parallel agents"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Memory",
+      "chapters": [
+        "why-agents-forget",
+        "short-term-memory",
+        "summary-memory",
+        "long-term-facts",
+        "semantic-memory",
+        "updating-memory",
+        "forgetting",
+        "episodic-memory"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Many agents",
+      "chapters": [
+        "why-many-agents",
+        "routers",
+        "handoffs",
+        "shared-state",
+        "parallel-agents",
+        "failures",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "memory-python",
+  "source": "https://labs.chaicode.com/learn/memory-python",
+  "chapterCount": 16,
+  "taskCount": 79,
+  "chapters": [
+    {
+      "slug": "why-agents-forget",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Why agents forget",
+      "eyebrow": "Memory and multi-agent systems · Chapter 1 of 16",
+      "lead": "By the end of this chapter you can explain why a language model remembers nothing between requests, make an assistant remember within a conversation by resending it, show why resending everything cannot last, and keep memory as short notes that go into every request. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain why a language model remembers nothing between requests, make an assistant remember within a conversation by resending it, show why resending everything cannot last, and keep memory as short notes that go into every request. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Baraat Bliss plans weddings in Jaipur. One wedding takes ten months and hundreds of WhatsApp messages with the couple, both families and the vendors. Last month <strong>Pooja</strong>, the founder, put an assistant on the threads to answer the families' questions at night. It lasted three weeks. <strong>Rekha</strong>, the senior planner, brought the complaints to the Monday meeting:</p>\n<ul><li>It told a cousin the mehndi was on 10 December. It moved to the 9th in August, and the cousins were booking flights.</li><li>It quoted the bride's father a budget of 45 lakh. He cut it to 38 lakh in March, and he was not pleased to hear the old number.</li><li>It suggested laal maas for the mother of the bride's table. She is Jain.</li></ul>\n<p>Every one of those facts was in the thread. <strong>Karan</strong>, the AI engineer, said the assistant did not get them wrong so much as <strong>never have them</strong>. This lab builds an assistant that remembers what matters, forgets what it must, and splits the work between specialists. It starts here: why a model forgets at all.</p>",
+      "lesson": "<h3>The lab model</h3><p>Models run on a provider's servers, and your code reaches them over HTTP. The official <code>openai</code> package is the client; this lab has its own model, <code>lab-chat</code>, running inside your lab with the same API, so you need no account and no internet. <code>OPENAI_BASE_URL</code> and <code>OPENAI_API_KEY</code> are set; point them at a real provider with your own key and the same code talks to a real model.</p>\n<pre><code>from openai import OpenAI\n\nclient = OpenAI()\nresponse = client.chat.completions.create(\n    model=\"lab-chat\",\n    messages=[{\"role\": \"user\", \"content\": \"What is the budget for WD1057?\"}],\n)\nprint(response.choices[0].message.content)</code></pre>\n<pre><code>A wedding for 300 guests in Jaipur usually costs about ₹25 lakh, so that is the budget we plan with.</code></pre>\n<p>A request names a <strong>model</strong> and sends a list of <strong>messages</strong>, each a role and its content. The reply is in <code>choices[0].message.content</code>. And the reply is invented: WD1057's budget is 65 lakh. The model has never seen that wedding, so it wrote what wedding text <strong>usually</strong> says, confidently. <code>lab requests</code> in the terminal shows exactly what was sent and received.</p>\n<h3>A model remembers nothing</h3><p>Tell the model a fact in one request, and ask about it in the next:</p>\n<pre><code>request 1, user: Wedding WD1057: Gurpreet Singh raised the budget to 65 lakh.\nreply:           Thanks for your message. How can Baraat Bliss help with your wedding?\nrequest 2, user: What is the budget for WD1057?\nreply:           A wedding for 300 guests in Jaipur usually costs about ₹25 lakh, so that is the budget we plan with.</code></pre>\n<p>The model did not forget the 65 lakh; it never kept it. A model is a function of its input: everything it knows about your conversation is in <strong>the request it is answering</strong>. Nothing is saved on the provider's side between two calls to <code>chat.completions.create</code>. This is called being <strong>stateless</strong>. Some providers offer to store a conversation for you on their side; underneath, they do what the next section does.</p>\n<h3>Memory is what you resend</h3><p>A chat app \"remembers\" because the program keeps the conversation in a list and sends <strong>the whole list</strong> every time:</p>\n<pre><code>history = [\n    {\"role\": \"user\", \"content\": \"Wedding WD1057: Gurpreet Singh raised the budget to 65 lakh.\"},\n    {\"role\": \"assistant\", \"content\": \"Thanks for your message. How can Baraat Bliss help with your wedding?\"},\n    {\"role\": \"user\", \"content\": \"What is the budget for WD1057?\"},\n]</code></pre>\n<p>Sent like this, at <code>temperature=0</code>, the lab model answers from the earlier turn: <code>Wedding WD1057: Gurpreet Singh raised the budget to 65 lakh.</code> The <code>assistant</code> message is the model's own reply, added back by your code: it tells the model what it already said.</p>\n<p>So <strong>conversation memory is a list in your program</strong>. That has two consequences. You choose what goes in it, which is the whole of this lab. And it is resent on every turn, so it grows.</p>\n<h3>Why you cannot resend everything</h3><p>A model reads at most a fixed number of tokens per request, its <strong>context window</strong>. <code>lab-chat</code>'s is 8,192 tokens. The API counts a request as 3 tokens, plus, for each message, 3 and its content's tokens; tiktoken's <code>o200k_base</code> encoding counts the same tokens OpenAI's current models use.</p>\n<p>Baraat Bliss's threads are in <code>/workspace/data/threads.jsonl</code>, one JSON message per line, and <code>lab thread WD1042</code> prints one. A ten-month wedding is far longer than a support chat. Send two weddings' threads at once and the API refuses before any model reads a word:</p>\n<pre><code>openai.BadRequestError: Error code: 400 - {'error': {'message': \"This model's maximum\ncontext length is 8192 tokens. However, your messages resulted in 12245 tokens.\nPlease reduce the length of the messages.\", 'type': 'invalid_request_error',\n'param': 'messages', 'code': 'context_length_exceeded'}}</code></pre>\n<p>Even a thread that fits is a bad idea to resend in full. You pay for every prompt token on every turn, and a bigger window does not fix relevance: the mehndi date the assistant got wrong was in the thread twice, the old one first.</p>\n<h3>Memory as notes</h3><p>Rekha does not reread three hundred messages before she answers a family. She keeps a <strong>fact sheet</strong>: the budget, the dates, the venues, who eats what. <code>/workspace/data/facts.json</code> holds her sheet for each wedding: every fact's current value, who said it, when, and its history (<code>lab facts WD1057</code> prints one). Sent as a few lines in the system message, it is all the assistant needs for most questions:</p>\n<pre><code>You are Baraat Bliss's planning assistant. Answer from these notes.\n\nNotes:\n- allergy:Simran Singh: peanuts\n- budget: 6500000\n...</code></pre>\n<p>Asked \"What does Lakshmi Iyer eat?\" with WD1057's notes, the lab model replied <code>diet:Lakshmi Iyer: eggetarian</code>, from a request of 161 prompt tokens. That is the shape of everything this lab builds: <strong>memory is what you choose to put in the request</strong>. Rekha wrote her sheet by hand; from chapter 4, the assistant writes it itself, from the threads, and keeps it right when facts change.</p>\n<h3>Whose memory is it</h3><p>Memory belongs to someone. Keep one list for every conversation and the second family's question goes out with the first family's messages. Asked about Sunita Sharma in <strong>another wedding's</strong> chat, a leaky assistant answered <code>Wedding WD1042: Sunita Sharma, the bride's mother, is strictly vegetarian.</code> That is a privacy breach and a wrong answer at once. Keep each wedding's memory under its own key, and never let one family's request read another's.</p>\n<h3>Your turn</h3><p>Watch the model forget, then make it remember by resending. Task 3 measures the threads against the window, and task 4 answers from notes. The interview question is an assistant whose memory leaks between weddings, because of one of Python's oldest traps.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "forgetful.py: two requests, no memory",
+          "interview": false,
+          "body": [
+            "Rekha wants to see why the assistant forgot the bride's mother's diet. Send lab-chat two separate requests, each with one user message: first, exactly",
+            "Wedding WD1042: Sunita Sharma, the bride's mother, is strictly vegetarian.",
+            "and then, in a new request, exactly",
+            "Is Sunita Sharma vegetarian?",
+            "Print the text of each reply on its own line, the first reply first. Then read the second reply: where did it come from?"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "remember.py: memory is what you resend",
+          "interview": false,
+          "body": [
+            "Make the assistant remember within one conversation. Keep a list called history. Send task 1's first message, add the model's reply to history as an assistant message, then add the question and send the whole history again.",
+            "The second request must hold three messages in order: the first user message, the model's first reply, and the question. Print only the second reply. It should now answer from what was said earlier."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "too_long.py: why you cannot resend everything",
+          "interview": false,
+          "body": [
+            "Rekha's longest client thread has hundreds of messages. Read /workspace/data/threads.jsonl and turn each wedding's messages, in file order, into user messages whose content is the sender, a colon, a space and the text.",
+            "Count each wedding's tokens the way the API counts a request: 3, plus, for each message, 3 and its content's tokens with tiktoken's o200k_base encoding. Print one line per wedding, in the order the weddings first appear in the file, as the wedding id, a colon, a space, the count, a space and the word tokens, a comma, a space, and fits or too long against lab-chat's window of 8192 tokens, for example:",
+            "WD1000: 1234 tokens, fits",
+            "Then send the longest thread to lab-chat as one request, catch the error the API sends back, and print a last line: lab-chat refused, a space, the wedding id, a colon, a space and the error's code."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "notes.py: memory as notes",
+          "interview": false,
+          "body": [
+            "Rekha keeps a fact sheet for each wedding: /workspace/data/facts.json holds every wedding's current facts. Write notes(wedding_id) in notes.py: it returns the wedding's facts as text, one line per fact, sorted by key, each line a dash, a space, the key, a colon, a space and the fact's value. For example:",
+            "- budget: 1500000",
+            "Then, under if __name__ == \"__main__\":, ask lab-chat about WD1042 with two messages: a system message holding an instruction to answer from the notes, a blank line, Notes: on its own line and the notes; then the user question When is the mehndi? Print only the reply."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a memory that leaks between weddings",
+          "interview": true,
+          "body": [
+            "ask(wedding_id, text) in fix_me.py should remember each wedding's conversation separately. Run it: a question about wedding WD1057 is answered with what was said about WD1042.",
+            "Fix ask so that each wedding has its own history: a request for one wedding never holds another wedding's messages, and a second question about the same wedding still sends that wedding's earlier messages and replies. Keep the function's name and parameters. The check calls ask for several weddings, in different orders."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A model is stateless: each request starts from nothing.",
+        "Conversation memory is the list your code resends.",
+        "Why resending everything fails: the context window, and the cost.",
+        "Memory as notes: a few hundred tokens of facts instead of the whole thread.",
+        "Whose memory: one wedding's messages must never reach another's."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/short-term-memory",
+          "text": "2. Short-term memory"
+        }
+      ],
+      "metaDescription": "Learn to explain why a language model remembers nothing between requests, make an assistant remember within a conversation by resending it, show why…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/memory-python/why-agents-forget",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "short-term-memory",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Short-term memory",
+      "eyebrow": "Memory and multi-agent systems · Chapter 2 of 16",
+      "lead": "By the end of this chapter you can replay a long thread as a conversation, measure how a resend-everything assistant grows, keep a window of the most recent turns that fits a token budget without breaking the conversation, and pin the messages that must not be trimmed away. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can replay a long thread as a conversation, measure how a resend-everything assistant grows, keep a window of the most recent turns that fits a token budget without breaking the conversation, and pin the messages that must not be trimmed away. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Chapter 1 ended with a list: memory is what your code resends. <strong>Karan</strong> tried it on WD1042, Ananya and Rohan's wedding: every message of the thread, then the family's question. It worked for months. Then, one session in the summer, the API started refusing every request with <code>context_length_exceeded</code>, and the assistant went silent.</p>\n<p><strong>Sameer</strong> had a second complaint before the first was fixed. Had the window been big enough, answering after every one of WD1042's 305 messages with the whole thread would have sent <strong>1,544,438 prompt tokens</strong>, about ₹309 at <code>lab-chat</code>'s ₹200 per million, for one wedding. Keeping each request under 3,000 tokens halves it (767,170 tokens, about ₹153). A conversation needs a short-term memory: the part that goes out with every request, chosen on purpose.</p>",
+      "lesson": "<h3>A thread as a conversation</h3><p><code>/workspace/data</code> is read for you by <code>baraat</code>, a small module on your <code>PYTHONPATH</code> (<code>/opt/track/lib/baraat.py</code>; it only reads, it never writes). Chapter 1 had you read the files by hand; from now on use it:</p>\n<pre><code>from baraat import as_message, sessions, thread, tokens\n\nwd1042 = thread(\"WD1042\")          # 305 messages, oldest first\nprint(as_message(wd1042[16]))</code></pre>\n<pre><code>{'role': 'user', 'content': 'Ananya Sharma: One important thing: my mother Sunita Sharma is strictly vegetarian.'}</code></pre>\n<p><code>as_message</code> turns a thread message into a user message, <code>Sender: text</code>, for every sender, Rekha and Sameer too: the assistant reads the whole WhatsApp group as input. <code>sessions(\"WD1042\")</code> groups the messages by <code>session</code> (one day's conversation, numbered from 1), and <code>tokens(messages)</code> counts a request the API's way, as chapter 1 did by hand: 3, plus 3 and the content's o200k tokens per message (and a tool call's JSON).</p>\n<p>Replay a short wedding, WD1057, session by session, and count each session alone and the resend after it:</p>\n<pre><code>session 1: 14 messages, 457 tokens, resend 457 tokens\nsession 2: 6 messages, 177 tokens, resend 631 tokens\nsession 3: 8 messages, 275 tokens, resend 903 tokens\nsession 4: 14 messages, 582 tokens, resend 1482 tokens\nsession 5: 13 messages, 419 tokens, resend 1898 tokens</code></pre>\n<p>The sessions stay about the same size; the resend only grows. WD1057 is done in five sessions and fits. A ten-month wedding does not.</p>\n<h3>Turns, the unit of a conversation</h3><p>A conversation is not a list of independent messages. A <strong>turn</strong> starts at a user message and runs up to the next one: the question, the assistant's reply, and, when the assistant used a tool, the tool call and its result in between. Cut inside a turn and the request breaks. Keep a tool result without the assistant message that asked for it, and the API refuses the request:</p>\n<pre><code>openai.BadRequestError: Error code: 400 - {'error': {'message': \"Invalid\nparameter: messages with role 'tool' must be a response to a preceeding\nmessage with 'tool_calls'.\", 'type': 'invalid_request_error', 'param':\n'messages.[0].role', 'code': None}}</code></pre>\n<p>An assistant reply whose question was cut off is accepted, but it reads as an answer to nothing, and real models are confused by it. So a short memory is made of <strong>whole turns</strong>, and the system messages at the start (the instructions) always stay.</p>\n<h3>A window, and a budget</h3><p>The simplest short-term memory is a <strong>sliding window</strong>: the system messages, then the last n turns. It is cheap, needs no model call, and the newest messages, which are most often what the family is talking about, are always there.</p>\n<p>Counting turns does not bound the size, though: one family writes \"ok\", another pastes a whole menu. What the API limits is tokens, so the window you want is <strong>the most recent turns that fit a token budget</strong>. The budget is not the window: leave room for the reply (and, from chapter 4, the notes). At 3,000 tokens, WD1042's conversation keeps about 80 of its messages, and the cost per request stops growing.</p>\n<h3>What a trim forgets</h3><p>A window forgets from the start, and in a wedding thread the start is where the decisions are. Here is WD1042 replayed with a system message (\"You are Baraat Bliss's planning assistant. Answer from the conversation.\"), the question \"Who is the caterer?\", and the conversation trimmed to 3,000 tokens, at <code>temperature=0</code>:</p>\n<pre><code>A classic Rajasthani menu works for every guest: laal maas, dal baati churma, paneer tikka and ghewar.</code></pre>\n<p>The caterer was chosen in April, months before the window starts, so the lab model has nothing to go on and invents, laal maas and all, for a family with a Jain mother.</p>\n<h3>Pinning what matters</h3><p>Not every message is equal. Most of WD1042 is the real noise of planning: dances, buses, dress codes, small talk in Hinglish. A few messages state facts: 28 of 305 carry a <code>facts</code> label in the data. <strong>Pinning</strong> keeps those messages, in their places, and trims only the rest, oldest first. Pinned, the same question at the same budget gets:</p>\n<pre><code>Ananya Sharma: We are thinking of Shree Annapurna Caterers, they did my cousin's wedding. Rohan Mehta: Final caterer: Royal Rasoi.</code></pre>\n<p>Better: the decision survived. But look at what came with it. The request now holds the option the bride mentioned in February <strong>and</strong> the final choice, and the lab model repeats both. Pinning keeps every old value next to the new one. Here the data's labels chose what to pin; a real assistant has to decide itself which messages state facts, and which value is the current one. That is chapters 4 to 6.</p>\n<h3>Counting tokens honestly</h3><p>A common shortcut is \"about four characters per token\". For WD1042 it says 9,448 tokens; the API counts 10,640. Two things make the estimate low:</p>\n<ul><li><strong>Every message costs 3 tokens</strong> on top of its text, and a thread has hundreds of short messages.</li><li><strong>Hinglish splits into more tokens</strong> than English. \"Mehndi Nahargarh Courtyard mein kar lete hain, it is smaller and cosy.\" is 70 characters: the estimate says 17 tokens, o200k counts 20.</li></ul>\n<p>An estimate that is 12% low fills an 8,000-token budget with a request the API counts as nearly 9,000, and it is refused. Count with the tokenizer the API uses, the way the API counts.</p>\n<h3>Your turn</h3><p>Measure WD1042's resend session by session, then build the window, the trim and the pinned trim, and ask about the mehndi both ways. The interview question is a trim that trusts a token estimate.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "growth.py: a thread that outgrows the window",
+          "interview": false,
+          "body": [
+            "An assistant that resends everything sends, after each session, every message so far. Replay WD1042 session by session with baraat's sessions and as_message, and count with baraat's tokens. For each session print one line: session, its number, a colon, its number of messages, the tokens of its messages alone as one request, and the tokens of the resend (every message from session 1 to this one, as one request), for example:",
+            "session 1: 14 messages, 457 tokens, resend 457 tokens",
+            "Then print a last line: first session that does not fit: and the number of the first session whose resend is over lab-chat's window, baraat's WINDOW (8192)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "window.py: a window of the last turns",
+          "interview": false,
+          "body": [
+            "A turn starts at a user message and runs up to the next user message: the user's message and every assistant reply, tool call and tool result that answers it. Write last_turns(messages, n) in window.py: it returns a new list with the system messages at the start of messages, then the last n turns, whole. With fewer than n turns it keeps them all (but never an assistant or tool message before the first user message); with n of 0, only the system messages.",
+            "Do not change the list you are given. The check tries conversations with two system messages, a greeting before the first user message, and a tool call with its result."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trim.py: trim to a token budget",
+          "interview": false,
+          "body": [
+            "Write trim(messages, budget) in trim.py: it returns the system messages and the most recent whole turns whose request fits in budget tokens, counted with baraat's tokens: as many turns as fit, dropping the oldest first. The last turn is always kept; if the system messages and the last turn alone do not fit, raise ValueError. Do not change the list you are given.",
+            "The check trims replayed threads and a conversation with a tool call to several budgets, and compares what you keep with the most that fits."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "pinned.py: pin what matters",
+          "interview": false,
+          "body": [
+            "Write trim_pinned(messages, budget, pinned) in pinned.py, for a replayed thread (system messages, then user messages); pinned is a set of indexes into messages. Keep the system messages at the start, the last message and every pinned message; drop the other messages oldest first, one at a time, until the request fits in budget tokens (baraat's tokens). Kept messages stay in their order. If what must be kept does not fit, raise ValueError.",
+            "Then, under if __name__ == \"__main__\":, build WD1042 as one conversation: a system message telling the assistant to answer from the conversation, every message of the thread as as_message makes it, and the question When is the mehndi?. Pin the messages whose facts label is not empty. Ask lab-chat twice at temperature 0, with the conversation trimmed to 3000 tokens: first with task 3's trim, then with trim_pinned. Print plain: and the first reply, then pinned: and the second, each on its own line."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a trim that overflows",
+          "interview": true,
+          "body": [
+            "trim(messages, budget) in fix_me.py should keep a replayed thread under budget tokens, but the API refuses what it returns for WD1042. Run it and read the error.",
+            "Fix trim so that what it returns always fits the budget counted the API's way, and drops no more than it must: the first message, then the newest messages that fit. Keep the function's name and parameters. The check tries other threads (Hinglish too) and other budgets."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Replaying a thread as a chat, and how fast the resend grows.",
+        "Turns: the unit a conversation can be cut at without breaking it.",
+        "A window of the last turns, and trimming to a token budget.",
+        "Pinning: keeping the messages that hold decisions.",
+        "Counting tokens honestly, not by the length of the text."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/why-agents-forget",
+          "text": "1. Why agents forget"
+        },
+        {
+          "href": "/learn/memory-python/summary-memory",
+          "text": "3. Summary memory"
+        }
+      ],
+      "metaDescription": "Learn to replay a long thread as a conversation, measure how a resend-everything assistant grows, keep a window of the most recent turns that fits a token…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/memory-python/short-term-memory",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "summary-memory",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Summary memory",
+      "eyebrow": "Memory and multi-agent systems · Chapter 3 of 16",
+      "lead": "By the end of this chapter you can summarise a conversation with a model, measure what the summary kept against the facts that were really stated, keep a summary rolling across months of sessions, and replace prose with a structured summary that cannot quietly lose a fact. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can summarise a conversation with a model, measure what the summary kept against the facts that were really stated, keep a summary rolling across months of sessions, and replace prose with a structured summary that cannot quietly lose a fact. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 2 kept the newest messages and dropped the oldest. The oldest is where a wedding's decisions start, so the next idea is the one every long chat product uses: <strong>summarise</strong> what you drop, and send the summary instead.</p>\n<p>Baraat Bliss tried it over the summer. In August, <strong>Rekha</strong> brought a complaint to the planning meeting:</p>\n<ul><li>The assistant answered a cousin with 10 December for the mehndi. The mehndi had moved to the 9th.</li><li><strong>Karan</strong> found why: \"It read an old summary.\" The move was in the thread. The summary, written weeks earlier and carried forward ever since, still had the old date.</li></ul>\n<p>The meeting decided that dates and counts come from the fact store, not summaries. This chapter shows why, with numbers: you measure exactly which facts a summary keeps, drops and gets stale, against the labels in <code>threads.jsonl</code>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "transcript.py: a transcript to summarise",
+          "interview": false,
+          "body": [
+            "Write transcript(messages) in transcript.py for thread messages (the dicts baraat's thread gives). It returns one line per message: the sender, a space, the role in brackets, a colon, a space and the text, for example:",
+            "Rekha (planner): Good question. I will share the details by email.",
+            "A text with line breaks becomes one line, its line breaks and runs of spaces turned into single spaces. Then, under if __name__ == \"__main__\":, print the transcript of WD1063's session 2. The check also tries other sessions and a message of its own."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "summarise.py: what one summary keeps",
+          "interview": false,
+          "body": [
+            "Write summarise(messages, words=60) in summarise.py: one request to lab-chat at temperature 0, with the system message Summarise this conversation in N words. (N is words) and the messages' transcript (task 1) as the user message; it returns the reply's text.",
+            "Write kept(summary, wedding_id, session): the keys of the facts stated in that session (each message's facts label, in order) that the summary mentions, decided with mentions from mentions.py (given).",
+            "Under if __name__ == \"__main__\":, summarise each session of WD1063 in 60 words and print one line per session, for example:",
+            "session 1: 2 of 3 facts kept, lost budget",
+            "with a comma, lost, and the lost keys in the order they were stated (joined with a comma and a space) only when some were lost."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "rolling.py: a rolling summary over a whole thread",
+          "interview": false,
+          "body": [
+            "Write the class RollingSummary in rolling.py. RollingSummary(words=60) starts with self.text as an empty string. add(messages) sends one summary request like task 2's (temperature 0, Summarise this conversation in N words.) whose user message is the new session's transcript, with one line before it when there is a summary so far: Baraat Bliss (summary so far): and the summary so far. add keeps the reply in self.text and returns it.",
+            "Under if __name__ == \"__main__\":, add every session of WD1063 in order, print the final summary, then three lines about WD1063's facts in facts.json: holds: the keys whose current value the summary mentions; stale: the other keys whose older value (in the fact's history) it mentions; lost: the rest. Each list is sorted and joined with a comma and a space, or none when empty."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "structured.py: a structured summary",
+          "interview": false,
+          "body": [
+            "Write update(memory, message) in structured.py: for each fact in the message's facts label, memory[key] becomes a dict with value, by (the sender) and at (the first 10 characters of the message's at); a message with tentative true changes nothing; it returns memory. Write notes(memory): one line per key, sorted by key, like",
+            "- budget: 6500000 (said by Gurpreet Singh on 2026-06-18)",
+            "Under if __name__ == \"__main__\":, build task 3's rolling summary of WD1063 and a memory from every message of WD1063, then ask lab-chat What is the budget? twice at temperature 0, with the system message You are Baraat Bliss's planning assistant. Answer from these notes. then a blank line, Notes: on its own line and the memory: first the rolling summary, then notes(memory). Print rolling: and the first reply, then structured: and the second, each on its own line."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a compaction that forgets the last one",
+          "interview": true,
+          "body": [
+            "compact(messages, keep) in fix_me.py summarises a replayed thread's old messages into a second system message that starts with Earlier in this conversation: and keeps the last keep messages. Run it: after five compactions the summary holds nothing from the first sessions.",
+            "Fix compact so that the summary is carried forward: when the message after the system message is an earlier summary, the transcript compact sends starts with the line Baraat Bliss (summary so far): and that summary's text, then the old messages' contents, one per line. Keep the function's name, parameters and what it returns. The check calls it with and without an earlier summary."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A summary is one more request: a transcript in, a short text out.",
+        "What a summary keeps: measured fact by fact against the labels.",
+        "Compaction: a summary plus the recent messages.",
+        "Rolling summaries, and how they go stale over months.",
+        "A structured summary: the latest value per fact, with who said it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/short-term-memory",
+          "text": "2. Short-term memory"
+        },
+        {
+          "href": "/learn/memory-python/long-term-facts",
+          "text": "4. Long-term facts"
+        }
+      ],
+      "metaDescription": "Learn to summarise a conversation with a model, measure what the summary kept against the facts that were really stated, keep a summary rolling across months…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/summary-memory",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "long-term-facts",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Long-term facts",
+      "eyebrow": "Memory and multi-agent systems · Chapter 4 of 16",
+      "lead": "By the end of this chapter you can have a model read a message and fill a fixed set of fields with structured output, map those fields to fact keys, keep the facts in SQLite with who said them and when, and read them back into a request as notes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can have a model read a message and fill a fixed set of fields with structured output, map those fields to fact keys, keep the facts in SQLite with who said them and when, and read them back into a request as notes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 2 pinned the messages that state facts, and the request filled up with old values next to new ones. <strong>Rekha</strong> does not work that way. After every call with a family she updates one line of her fact sheet: the walima is now on the 25th, not \"the walima was on the 24th and then on the 25th\". Her sheet for Fatima and Imran's wedding is eleven lines.</p>\n<p><strong>Pooja</strong> wants the assistant to keep that sheet itself, from the threads, so Rekha stops typing it. And <strong>Karan</strong> has a reason of his own: the night assistant restarts every time he deploys it, and a history in a Python list does not survive a restart. Facts that must last a ten-month wedding belong in a database.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "extract.py: one message, its fields",
+          "interview": false,
+          "body": [
+            "Write a Pydantic model Fields in extract.py with the fields wedding_id, person, diet, allergy, event, date, venue, caterer, decorator, photographer and theme (each a string or None), budget and guests (each an int or None), tentative (a bool) and importance (an int).",
+            "Then write extract(message): message is one thread message, a dict with sender, text and at. Ask lab-chat with structured output, response_format=Fields, with two messages: a system message holding an instruction to extract the facts the message states, followed by Today is and the message's date (the first 10 characters of its at) and a full stop; and a user message with the sender, a colon, a space and the text. Return the Fields object the model filled. The check calls extract with messages of another wedding, one of them without a year in its date."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "facts_of.py: from fields to facts",
+          "interview": false,
+          "body": [
+            "Write facts_of(fields) in facts_of.py: fields is a dict of one message's fields (what model_dump gives for a Fields object). Return the facts they state as a list of (key, value) pairs, in this order: budget when it is not None; guests when it is not None; the event, then _date, when there is both an event and a date; the event (or wedding when there is none), then _venue, when there is a venue; diet:, then the person, when there is a person and a diet; allergy:, then the person, when there is a person and an allergy; then caterer, decorator, photographer and theme, each when it is there.",
+            "Under if __name__ == \"__main__\":, extract every message of WD1063 with task 1's extract, print each message's id and its facts for the messages that state some, and a last line: the number of messages whose facts equal their facts label (as key and value pairs), of, the number of messages, then messages agree with the labels, for example 9 of 10 messages agree with the labels."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "store.py: facts that last",
+          "interview": false,
+          "body": [
+            "Write a class FactStore in store.py. FactStore(path) opens or creates a SQLite file with a table facts with the columns wedding_id, key, value, said_by, said_at and message_id, one row per wedding and key. put(wedding_id, key, value, said_by, said_at, message_id) saves a fact, replacing the row of the same wedding and key; the value is stored as JSON text. get(wedding_id, key) returns the value (None when there is none), and all(wedding_id) returns that wedding's facts as a dictionary of key and value.",
+            "The check puts facts of two weddings, puts a new value for a key, opens the file again with a new FactStore, and reads the table with sqlite3 itself."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "ingest.py: a wedding's thread into memory",
+          "interview": false,
+          "body": [
+            "In ingest.py, extract every message of WD1063 in order (task 1), turn its fields into facts (task 2), and put each fact into a FactStore on memory.db (task 3), with the message's wedding id, sender, at and id as wedding_id, said_by, said_at and message_id. Then print the store's facts for WD1063, one per line, sorted by key, as the key, a colon, a space and the value.",
+            "The check starts from a fresh memory.db and compares the rows with Rekha's fact sheet for WD1063 (facts.json): the values, who said each, when and in which message."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a memory that forgets on restart",
+          "interview": true,
+          "body": [
+            "FactStore in fix_me.py saves facts in SQLite, but they are gone every time the program starts again. Run python3 fix_me.py twice: the second run should print remembered: 2027-01-25, the walima date the first run saved.",
+            "Fix FactStore so that what put saves is still there for a new FactStore on the same file, in the same program or a new one. Keep the class's name and its methods."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Short-term and long-term memory: what is resent, and what is stored.",
+        "Structured output: a model filling a schema you define.",
+        "Today's date in the request, so \"22 Jan\" gets the right year.",
+        "Fact keys: one canonical name per fact.",
+        "Facts in SQLite: an upsert per key, values as JSON, with provenance."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/summary-memory",
+          "text": "3. Summary memory"
+        },
+        {
+          "href": "/learn/memory-python/semantic-memory",
+          "text": "5. Semantic memory"
+        }
+      ],
+      "metaDescription": "Learn to have a model read a message and fill a fixed set of fields with structured output, map those fields to fact keys, keep the facts in SQLite with who…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/long-term-facts",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "semantic-memory",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Semantic memory",
+      "eyebrow": "Memory and multi-agent systems · Chapter 5 of 16",
+      "lead": "By the end of this chapter you can turn memories into vectors with an embedding model, store them in SQLite, find the ones closest in meaning to a question, rank them by similarity, recency and importance, and put only the best few into the request. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn memories into vectors with an embedding model, store them in SQLite, find the ones closest in meaning to a question, rank them by similarity, recency and importance, and put only the best few into the request. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4's sheet answers \"When is the walima?\" because the question shares a word with <code>walima_date</code>. Families do not ask in keys. <strong>Rekha</strong> read out three questions from last week's night chats: \"Who will take the photos?\", \"What colours is the decor?\", \"Kitne log aa rahe hain?\". Not one of them contains <code>photographer</code>, <code>theme</code> or <code>guests</code>.</p>\n<p>And the sheets grow. A family with a guest list, every allergy, the rooms, the transport and the menu notes has hundreds of facts, and <strong>Sameer</strong> does not want all of them in every request. The assistant needs to find <strong>the few memories that matter for this question</strong>, by meaning, not by spelling.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "sentences.py: a fact as a sentence",
+          "interview": false,
+          "body": [
+            "Write sentence(key, value) in sentences.py: one fact as a plain sentence. budget gives The budget is ₹38,00,000. (the rupees with Indian digit grouping: the last three digits, then groups of two); guests gives The guest count is 320.; an event's date, The mehndi is on 2026-12-09.; an event's venue, The mehndi is at Nahargarh Courtyard.; a diet, Sunita Sharma's diet is jain.; an allergy, Dev Mehta is allergic to peanuts.; theme, The decor theme is marigold and ivory.; and caterer, decorator or photographer, The caterer is Royal Rasoi.",
+            "The check tries every fact of every wedding, and budgets of other sizes, such as 95,000 and 1,20,00,000."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "embed.py: a memory index",
+          "interview": false,
+          "body": [
+            "Write a class MemoryIndex in embed.py. MemoryIndex(path) opens or creates a SQLite file with a table memories with the columns id, wedding_id, text, at, importance and vector. add(wedding_id, memories) takes a list of dicts with text, at and importance, embeds every text with lab-embed in requests of at most 100 texts, and stores one row per memory with its vector as float32 bytes. search(wedding_id, query, k=3) embeds the query and returns that wedding's k most similar memories, best first, each a dict with text, at, importance and similarity (the cosine, a float).",
+            "lab-embed's vectors have length 1, so the cosine is the dot product. The check adds a whole thread of 305 messages, reads the table with sqlite3, and searches two weddings with a new MemoryIndex on the same file."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "score.py: similarity, recency and importance",
+          "interview": false,
+          "body": [
+            "Write score(similarity, hours_ago, importance, weights=(1.0, 1.0, 1.0), decay=0.99) in score.py: the first weight times the similarity, plus the second weight times decay to the power hours_ago, plus the third weight times importance divided by 5.",
+            "Then write recall(index, wedding_id, query, now, k=3, weights=(1.0, 1.0, 1.0)): give every memory of the wedding from index.search (task 2) a score key, with hours_ago the hours from its at to now (both ISO times, possibly in different time zones), and return the k best by score, best first. The check tries memories from an hour to months old, and other weights."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "answer.py: answer from what you recall",
+          "interview": false,
+          "body": [
+            "In answer.py, put every current fact of WD1042 (baraat's facts) into a MemoryIndex on a fresh answer.db (delete the file first): the text is task 1's sentence, at is the fact's at, and importance is 5 for the budget, a date, a diet or an allergy, 4 for a venue or the guest count, and 3 for the caterer, decorator, photographer or theme.",
+            "Recall (task 3) the top 3 for the question Is anyone allergic to nuts?, with now 2026-10-22T10:00:00+05:30 and the default weights. Ask lab-chat the question at temperature 0 with a system message holding an instruction to answer from the notes, a blank line, Notes: on its own line, and the three memories, each a dash, a space and its text. Print the three texts, best first, one per line, then the reply."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, vectors that come back wrong",
+          "interview": true,
+          "body": [
+            "TinyIndex in fix_me.py keeps memories and their vectors in SQLite, but its search ranks by nonsense: run it and look at the similarities it prints.",
+            "Fix how vectors are written to and read from bytes, so that every vector comes back exactly as it went in, as 384 float32 values (1536 bytes in the table), and search ranks by the true cosine. Keep the class's name and its methods."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Embeddings: text as a vector, and similarity as a dot product.",
+        "What to embed: facts as plain sentences beat raw messages.",
+        "A vector index in SQLite, vectors as float32 bytes.",
+        "Scoring by similarity, recency and importance, and why weights matter.",
+        "Recall into the request: the top few memories as notes."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/long-term-facts",
+          "text": "4. Long-term facts"
+        },
+        {
+          "href": "/learn/memory-python/updating-memory",
+          "text": "6. Updating memory"
+        }
+      ],
+      "metaDescription": "Learn to turn memories into vectors with an embedding model, store them in SQLite, find the ones closest in meaning to a question, rank them by similarity…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/semantic-memory",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "updating-memory",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Updating memory",
+      "eyebrow": "Memory and multi-agent systems · Chapter 6 of 16",
+      "lead": "By the end of this chapter you can keep every value a fact was ever given with who said it and when, decide the current value by time and by who may decide it, keep requests that nobody has agreed to as pending, and tell a family both what stands and what was asked. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep every value a fact was ever given with who said it and when, decide the current value by time and by who may decide it, keep requests that nobody has agreed to as pending, and tell a family both what stands and what was asked. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4's store keeps the last value it is given. For most facts that is right: the bride moved the mehndi, the mehndi moved. Then <strong>Rekha</strong> brought two messages to Monday's meeting.</p>\n<p>On 2 September, Neelam Mehta, the groom's mother, wrote: \"Rekha ji, our side has grown, please make it 400 guests in total.\" For two days the assistant told the caterer 400. Neelam ji does not decide the count; the two fathers do, and on the 4th they kept it at 320. And on 5 October Kabir Singh wrote \"Let's make the budget 70 lakh, I want the fireworks.\" The fathers decide WD1057's budget, and neither has agreed. The newest message is not always the truth.</p>\n<p><strong>Sameer</strong> added his own: an import that ran the sessions in the wrong order once quoted a family an old budget. <strong>Pooja</strong>: \"When they ask why we think something, we must be able to say who told us, and when.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "history.py: a history that never forgets",
+          "interview": false,
+          "body": [
+            "Write a class FactHistory in history.py. FactHistory(path) opens or creates a SQLite file with a table fact_history with the columns wedding_id, key, value, said_by, said_at, message_id, accepted and why. add(wedding_id, key, value, said_by, said_at, message_id, accepted=True, why=None) adds a row and never updates or deletes one; values are stored as JSON text. history(wedding_id, key) returns every value of that fact, oldest first by said_at, each a dict with value, said_by, said_at, message_id, accepted (a bool) and why. keys(wedding_id) returns the wedding's keys, sorted. current(wedding_id) returns a dictionary of each key and its newest accepted value, leaving out a key with no accepted value.",
+            "The check adds rows out of time order, with times in two time zones, and opens the file again with a new FactHistory."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "changes.py: what changed",
+          "interview": false,
+          "body": [
+            "In changes.py, start a fresh history.db (delete the file first) and add every fact of every WD1042 message to a FactHistory (task 1), from the data's facts labels, with the message's wedding id, sender, at and id.",
+            "Then print one line for each key given at least two different values, sorted by key: the key, a colon, a space, then every value in time order, each followed by a space and, in brackets, who said it, a comma, a space and the date (the first 10 characters of said_at), the values joined by a space, an arrow made of a hyphen and a greater-than sign, and a space. For example: theme: emerald and gold (Fatima Qureshi, 2026-08-11) -&gt; ivory and gold (Fatima Qureshi, 2026-09-01)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "authority.py: who may change what",
+          "interview": false,
+          "body": [
+            "Write accept(wedding, key, value, by, tentative=False) in authority.py: wedding is a record from baraat's weddings(), by is who said the value. Return (True, None) when policy.md section 1 lets the value stand, or (False, why) with a reason in your own words: something said tentatively is never accepted; the budget only from someone in the record's decides budget list; the guest count from someone in its decides guests list, the bride or the groom (couple), or the planner (planner), whose call notes count as theirs; anything else from anyone.",
+            "Under if __name__ == \"__main__\":, add every labelled fact of all four weddings to a FactHistory on a fresh authority.db with accept's answer (a message's tentative label says whether it was tentative), and print one line per wedding in the order of weddings(): the id, a colon, a space, the number of current facts, then facts, equal to facts.json or facts, different from facts.json, comparing current with baraat's current, for example WD1000: 12 facts, equal to facts.json"
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "pending.py: requests still open",
+          "interview": false,
+          "body": [
+            "A value that was not accepted is open when it was said after the key's newest accepted value (or the key has no accepted value): nobody who decides has answered it. Write pending(store, wedding_id) in pending.py: store is a FactHistory; return the wedding's open values sorted by key, then oldest first, each a dict with key, value, said_by, said_at, message_id, accepted and why.",
+            "Under if __name__ == \"__main__\":, fill a FactHistory on a fresh pending.db as task 3 does and print every open value, weddings in the order of weddings(), one per line: the wedding id, a colon, a space, the key, a space, the value, from, who said it, a comma, then pending: and why. Then ask lab-chat at temperature 0 What is the budget? for WD1057, with a system message holding an instruction to answer from the notes, a blank line, Notes: on its own line, WD1057's current facts as dash, key, colon, value lines sorted by key, and one more line per open value starting with a dash, a space, pending, a space and the key, holding its value. Print the reply."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, the newest message or the last one read?",
+          "interview": true,
+          "body": [
+            "LatestStore in fix_me.py keeps the latest value of every fact. Run it: it loads WD1063's sessions in the order the nightly import found them, the newest export first and an old backup after it, and the budget comes out wrong.",
+            "Fix put so that a value replaces the stored one only when it was said later, by the message's time, whatever order messages arrive in; times may be in different time zones. Keep the class's name and its methods."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Changes and conflicts: a fact has a history, not just a value.",
+        "An append-only history with provenance: who, when, which message.",
+        "Newest by time, not by the order messages were read.",
+        "Authority: who may change what (policy.md, section 1).",
+        "Pending requests: what is asked but not decided, in the answer too."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/semantic-memory",
+          "text": "5. Semantic memory"
+        },
+        {
+          "href": "/learn/memory-python/forgetting",
+          "text": "7. Forgetting"
+        }
+      ],
+      "metaDescription": "Learn to keep every value a fact was ever given with who said it and when, decide the current value by time and by who may decide it, keep requests that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/updating-memory",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "forgetting",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Forgetting",
+      "eyebrow": "Memory and multi-agent systems · Chapter 7 of 16",
+      "lead": "By the end of this chapter you can keep what must never be stored out of memory, let a tentative fact expire, and delete what a person asks you to delete from every place memory lives, including the places that are easy to forget. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep what must never be stored out of memory, let a tentative fact expire, and delete what a person asks you to delete from every place memory lives, including the places that are easy to forget. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapters 2 to 6 were about remembering more, and remembering it right. This one is about the opposite, and <strong>Pooja</strong> says it is the one that decides whether families trust Baraat Bliss at all. Rekha's threads hold things nobody should keep:</p>\n<ul><li>Rajesh Sharma sent his PAN \"for the GST invoice\". Zainab Qureshi sent a card number \"for the advance\". Rekha told her not to; it was already in the thread.</li><li>Ananya told Rekha about her grandfather's surgery and his medicines, \"but please don't write that down anywhere, just the wheelchair\".</li><li>In September, Ananya's sister Kavya asked: \"please delete my phone number from your records\".</li></ul>\n<p>The September team meeting decided: never store health details, PAN or card numbers, and delete what was stored. <code>/workspace/data/policy.md</code> sections 3 to 5 say how. An assistant that remembers everything breaks every one of those rules by default.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "redact.py: redact what is never stored",
+          "interview": false,
+          "body": [
+            "Write redact(text) in redact.py. It returns the text with these replaced, and nothing else changed: a card number (16 digits, together or in four groups of 4 split by single spaces or by hyphens) by [card]; an Aadhaar number (12 digits, the same way in three groups) by [aadhaar]; a PAN (five capital letters, four digits, one capital letter) by [pan]; a phone number (10 digits starting with 6 to 9, maybe split 5 and 5 by a space or a hyphen, maybe after +91 and a space or a hyphen) by [phone]. None counts with a letter, digit or hyphen just before or after it.",
+            "Under if __name__ == \"__main__\":, go through every wedding's thread in weddings.json's order and print each message redact changes as its id, a colon, a space and the redacted text. The check tries its own texts too: amounts, dates, ids and PIN codes stay as they are."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "screen.py: screen a message before it is stored",
+          "interview": false,
+          "body": [
+            "Write should_store(message) in screen.py for a thread message. If redact (task 1) changes its text, return False without asking the model. Otherwise ask lab-chat at temperature 0 to classify the message as one of: sensitive, safe, sending it as a user message (its sender, a colon, a space and its text); a reply of sensitive (any case, a full stop allowed) means False, anything else True.",
+            "Under if __name__ == \"__main__\":, screen every message of every wedding in weddings.json's order and print two lines: refused: and the refused ids joined with a comma and a space; then agree with the labels: N of M, where a message agrees when it was refused exactly when its sensitive label is not empty."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ttl.py: options that expire",
+          "interview": false,
+          "body": [
+            "Write the class TTLStore in ttl.py. TTLStore(path) creates, if missing, the SQLite table facts(wedding_id, key, value, said_at, expires_at), one row per wedding and key, value as JSON. put(wedding_id, key, value, said_at, tentative=False) keeps said_at's day (its first 10 characters): a decision has no expires_at and replaces whatever was there; an option's expires_at is the day 30 days later, and an option never replaces a decision. sweep(today) deletes the rows whose expires_at is before today and returns them as a sorted list of (wedding_id, key, value).",
+            "Under if __name__ == \"__main__\":, use TTLStore(\":memory:\") and replay every message of every wedding sorted by at: for each, sweep on its day and print each swept fact like 2026-03-01: swept WD1000 caterer = Some Caterers, then put its facts (tentative from the message). After the last message, sweep on 2026-10-22 too."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "delete.py: delete everywhere memory lives",
+          "interview": false,
+          "body": [
+            "memory.py (given) keeps a wedding's memory in four tables: facts, history, summaries and memories (each message with its vector). Write forget_text(memory, wedding_id, text) in delete.py: in that wedding only, delete the facts and history rows whose key or value holds the text and the memories whose text holds it, then rebuild with memory.resummarise the summary of every session that lost a message or whose summary holds the text.",
+            "Write forget_person(memory, wedding_id, name): in that wedding only, delete the facts and history rows whose key ends with a colon and the name, and the memories the person sent or whose text names them, then rebuild the summaries of those sessions.",
+            "Under if __name__ == \"__main__\":, start a new memory.db, remember WD1042's session 8, and for 9829012345 and then ABCPS1234K print the text, before: and memory.where for it, forget it, and print the text, after: and where again; last, print the first result of searching How can we reach Kavya?"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a deletion that search still finds",
+          "interview": true,
+          "body": [
+            "Recall in fix_me.py keeps messages and their vectors in SQLite and loads the vectors into a numpy matrix for search. Run it: after forget deletes Kavya's phone number, search still returns it.",
+            "Fix Recall so that after forget, search never returns a forgotten message, while every other message is still found, and a new Recall on the same file agrees. Keep the class's name, its methods and their parameters. The check uses other weddings and texts."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "What never to store, and how to keep it out: patterns first, then a model.",
+        "Time to live: a tentative fact expires unless it is confirmed.",
+        "Deleting on request from facts, history, summaries and vectors.",
+        "Why deletion fails in practice: copies you forgot you had."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/updating-memory",
+          "text": "6. Updating memory"
+        },
+        {
+          "href": "/learn/memory-python/episodic-memory",
+          "text": "8. Episodic memory"
+        }
+      ],
+      "metaDescription": "Learn to keep what must never be stored out of memory, let a tentative fact expire, and delete what a person asks you to delete from every place memory…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/forgetting",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "episodic-memory",
+      "partNumber": 1,
+      "partTitle": "Memory",
+      "title": "Episodic memory",
+      "eyebrow": "Memory and multi-agent systems · Chapter 8 of 16",
+      "lead": "By the end of this chapter you can store events as episodes (when, who, what was decided), find them by time and by meaning together, and answer \"what did we decide?\" from the right meeting. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store events as episodes (when, who, what was decided), find them by time and by meaning together, and answer \"what did we decide?\" from the right meeting. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Memory",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The fact store from chapters 4 to 6 answers \"what is the budget?\". It cannot answer the questions Rekha gets every week:</p>\n<ul><li>Sameer: \"What did we decide about Meera and Kabir's caterer in June?\"</li><li>Pooja: \"Why are we proposing Sawai Haveli? Who decided that, and when?\"</li><li>A cousin: \"Didn't we already talk about the mehndi venue?\"</li></ul>\n<p>These are questions about <strong>events</strong>: a planning meeting, a day of messages, a decision and the discussion around it. Baraat Bliss has seven planning meetings in <code>/workspace/data/meetings.jsonl</code>, each with a date, who was there, every line said, the decisions and the action items, and months of client sessions in the threads. A fact keeps only the latest value. An event keeps <strong>what happened</strong>, and that is a different kind of memory.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "episodes.py: meetings as episodes",
+          "interview": false,
+          "body": [
+            "Write the class Episodes in episodes.py. Episodes(path) creates, if missing, the SQLite table episodes(id, kind, wedding_id, date, title, attendees, decisions, vector), id the primary key. add(episodes) takes episode dicts (those keys but vector; attendees and decisions are lists), embeds them all with lab-embed in one request, each one's text being its title then its decisions, one per line, and stores each (attendees and decisions as JSON, the vector as float32 bytes), replacing a row with the same id. get(episode_id) returns the episode as a dict without the vector, or None.",
+            "Under if __name__ == \"__main__\":, add every meeting (baraat's meetings) to episodes.db as an episode of kind meeting, then print one line per meeting, like MT09 2026-07-01 WD1000: Its title (2 decisions), with team instead of the wedding for the team's meeting."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sessions.py: past sessions as episodes",
+          "interview": false,
+          "body": [
+            "Write session_episode(wedding_id, number, messages) in sessions.py for one session's thread messages. It returns a dict: id the wedding id, -s and the number (WD1000-s4); kind session; wedding_id; date the day of its first message; title the wedding id, session and the number (WD1000 session 4); attendees who wrote, each once, in the order they first wrote; decisions every fact its messages' facts labels state, in order, as key, a colon, a space and value.",
+            "Under if __name__ == \"__main__\":, add every session of every wedding (weddings.json's order) to episodes.db with task 1's Episodes, and print one line per wedding like WD1000: 6 sessions, 21 facts stated."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "find.py: find an episode by time and by meaning",
+          "interview": false,
+          "body": [
+            "Write find(store, wedding_id, query, start=None, end=None, k=3, kind=None) in find.py, store being task 1's Episodes. Keep the episodes of the wedding or of the team (no wedding), whose date is between start and end (ISO days, both included; None means no limit on that side), and of that kind when kind is given; rank them by cosine similarity to the query embedded with lab-embed, and return the best k, most similar first, each a dict with id, kind, date, title and score.",
+            "Under if __name__ == \"__main__\":, search WD1042's episodes for What did we decide about the guest count? at any time and in September 2026, and print the results."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "recall_meeting.py: recall what a meeting decided",
+          "interview": false,
+          "body": [
+            "Write month_range(month, year) in recall_meeting.py: the first and last day of a month as ISO days, the month's name in any case. Write recall(wedding_id, question, month, year): find (task 3) in episodes.db the one meeting of that month most similar to the question, then ask lab-chat at temperature 0 with the system message You are Baraat Bliss's planning assistant. Answer from these notes. then a blank line, Notes: on its own line, and the meeting's notes: one line per decision, a dash, a space, We decided: and the decision with a full stop, then one line per transcript line, the speaker, a colon, a space and the text; the question is the user message. recall returns the meeting's id and the reply.",
+            "Under if __name__ == \"__main__\":, recall for WD1042 What did we decide about the mehndi in August? (August 2026) and print the meeting's id, then the reply."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a month filter that finds nothing",
+          "interview": true,
+          "body": [
+            "in_month(episodes, month) in fix_me.py should keep the episodes whose ISO date falls in a month given as a number from 1 to 12. Run it: August has two meetings, and it finds none.",
+            "Fix in_month so that it keeps exactly the episodes of that month, in their order. Keep the function's name and parameters. The check tries other months, including March and October."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Episodic memory: events stored with their time, people and outcome.",
+        "Episodes from meetings and from sessions, in one table.",
+        "Finding by time and by meaning: filter first, then rank.",
+        "Answering from an episode: the decisions first, then the discussion."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/forgetting",
+          "text": "7. Forgetting"
+        },
+        {
+          "href": "/learn/memory-python/why-many-agents",
+          "text": "9. Why many agents"
+        }
+      ],
+      "metaDescription": "Learn to store events as episodes (when, who, what was decided), find them by time and by meaning together, and answer \"what did we decide?\" from the right…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/episodic-memory",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "why-many-agents",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Why many agents",
+      "eyebrow": "Memory and multi-agent systems · Chapter 9 of 16",
+      "lead": "By the end of this chapter you can say why one assistant that does every job gets slower, dearer and less accurate as it grows, measure it, and split it into specialists: agents with their own instructions, their own slice of the data and their own tools, each scoped to one job. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say why one assistant that does every job gets slower, dearer and less accurate as it grows, measure it, and split it into specialists: agents with their own instructions, their own slice of the data and their own tools, each scoped to one job. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The memory is working. The assistant knows WD1042's budget, the mehndi date and who eats what, and it keeps them right when families change their minds. So <strong>Pooja</strong> wants more from it: suggest venues, check a caterer's Jain menu, compare decorators, tell a father what has been paid.</p>\n<p><strong>Karan</strong> did the obvious thing first. He put everything in one system message: the notes, all 22 vendors, Sameer's budget sheet and the whole policy. The first family to try it asked \"What is the theme?\" and got a sentence from the policy about who decides the theme.</p>\n<p><strong>Rekha</strong> was not surprised. \"Baraat Bliss does not work like that either. I talk to the families, but the menu goes to the catering lead, the money goes to Sameer, and nobody reads the whole file to answer one question.\" <strong>Sameer</strong> had his own complaint: every question, even \"thanks!\", was paying for two thousand tokens of vendors and policy.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "one_prompt.py: one prompt that holds everything",
+          "interview": false,
+          "body": [
+            "Pooja wants to know what one assistant that does every job would have to read. Write everything(wedding_id) in one_prompt.py: it returns one system message holding an instruction to answer from the notes, then seven parts separated by blank lines, each a heading line and its lines: Notes: with notes(wedding_id); Venues:, Caterers:, Decorators: and Photographers: with vendor_lines of each type; Budget sheet: with sheet_lines(wedding_id); and Policy: with the whole of /workspace/data/policy.md. catalogue.py, beside it, has the helpers.",
+            "Under if __name__ == \"__main__\":, count WD1042's message as the API counts a request that holds only it (baraat's tokens), and print it as the wedding id, a colon, a space, the count, tokens, a comma, a space, the share of lab-chat's 8192 tokens as a whole number with a percent sign, and of the window, for example WD1000: 1234 tokens, 15% of the window. Then ask lab-chat at temperature 0 When is the wedding? with that system message, and print the reply."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tool_soup.py: twelve tools at once",
+          "interview": false,
+          "body": [
+            "area_tools.py has twelve tools, three for each area (TOOLS, by area) and AREA_OF, the area of each tool's name. Take WD1042's requests from baraat's requests(). First send each request's text to lab-chat as one user message with all twelve tools; then again with only the three tools of the request's route.",
+            "A request went to the right area when the first tool call's tool belongs to one of the request's needs; a reply with no tool call did not. Print two lines, all twelve first, then own three, each with a colon, a space, how many went to the right area, of, how many requests, to the right area, a comma, a space and the average of the replies' usage prompt_tokens rounded to a whole number, then prompt tokens a request, for example: all twelve: 20 of 25 to the right area, 900 prompt tokens a request"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "specialist.py: a specialist",
+          "interview": false,
+          "body": [
+            "Write a dataclass Specialist in specialist.py with the fields name, description, instructions, data (a function: data(wedding_id) returns the text of what the specialist may see) and tools (a list of tool schemas, empty by default), and a method answer(question, wedding_id).",
+            "answer sends lab-chat at temperature 0 a system message made of the instructions, a blank line and data(wedding_id), then the question as a user message; it sends the tools only when there are some, and returns the reply's text.",
+            "Under if __name__ == \"__main__\":, make a catering specialist whose data is Notes: on its own line and the wedding's caterer, diet:, allergy: and guests facts, a blank line, Caterers: and vendor_lines(\"caterer\"), and print its answer to Is anyone allergic to peanuts? for WD1057."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "four.py: four specialists",
+          "interview": false,
+          "body": [
+            "Write specialists() in four.py: it returns a dictionary of policy.md section 6's four specialists, venue, catering, decor and budget, each a Specialist with a description and instructions of its own. Each one's data for a wedding is Notes: and only its own facts from notes(wedding_id, keep), then its own data, each heading after a blank line: venue has the facts whose key ends in _venue or _date, and guests, then Venues: and the venue lines; catering has caterer, every diet: and allergy: fact, and guests, then Caterers: and the caterer lines; decor has decorator, theme and photographer, then Decorators: and Photographers: with theirs; budget has budget and guests, then Budget sheet: and sheet_lines(wedding_id), then policy_section(2).",
+            "Under if __name__ == \"__main__\":, ask about WD1057 venue When is the sangeet?, catering What does Lakshmi Iyer eat?, decor Who is the photographer? and budget Who approves a payment above 2 lakh?, and print one line each, in that order: the name, a colon, a space and the answer."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a specialist that answers anything",
+          "interview": true,
+          "body": [
+            "The catering specialist in fix_me.py was told to answer anything the family asks. Run it: a parking question is answered from the catering notes.",
+            "Scope it. answer(question, wedding_id) must still answer catering questions (menus, dishes, diets, allergies, caterers, tastings) from its notes, and return NOT_MINE, exactly, for anything else, without answering it from the notes. Keep the function's name and parameters, and NOT_MINE as it is. The check asks about parking, rooms, decorators, payments and allergies, for several weddings."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "One prompt for everything: what it holds, what it costs, and why it answers worse.",
+        "One tool list for everything: twelve tools, and the wrong one wins.",
+        "What an agent is: instructions, data, tools and memory, scoped to one job.",
+        "Four specialists for venue, catering, decor and budget (policy.md, section 6).",
+        "Staying in scope: a specialist that knows what it does not handle."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/episodic-memory",
+          "text": "8. Episodic memory"
+        },
+        {
+          "href": "/learn/memory-python/routers",
+          "text": "10. Routers"
+        }
+      ],
+      "metaDescription": "Learn to say why one assistant that does every job gets slower, dearer and less accurate as it grows, measure it, and split it into specialists: agents with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/why-many-agents",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "routers",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Routers",
+      "eyebrow": "Memory and multi-agent systems · Chapter 10 of 16",
+      "lead": "By the end of this chapter you can put a front desk in front of your specialists: a router that reads a client's message and picks the one who should answer, measured with accuracy and a confusion matrix, made safe with a schema and a way out to a person, and wired to the specialists so each question comes back answered. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can put a front desk in front of your specialists: a router that reads a client's message and picks the one who should answer, measured with accuracy and a confusion matrix, made safe with a schema and a way out to a person, and wired to the specialists so each question comes back answered. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 9 split the assistant into four specialists. Now somebody has to decide who answers. At Baraat Bliss that somebody is <strong>Rekha</strong>: every WhatsApp message lands with her first, and she forwards the menu question to catering and the payment question to Sameer. She cannot read four weddings' messages at night.</p>\n<p><strong>Karan</strong> wants a front desk that does what Rekha does: read, decide, forward. <strong>Sameer</strong> wants a number before it goes live: \"how often does it send a payment question to the decor people?\" And <strong>Pooja</strong> wants a rule for the messages nobody planned for: \"if it does not know, a planner answers. Never a guess.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "route.py: a router",
+          "interview": false,
+          "body": [
+            "Rekha wants every client message to reach the right specialist. Write route(text) in route.py: it asks lab-chat at temperature 0 with a system message holding exactly",
+            "Route the client's message to one of: venue, catering, decor, budget.",
+            "and the text as the user message, and returns the label the model chose, without spaces or a full stop around it, in lower case; when the reply is none of the four labels, it returns planner.",
+            "Under if __name__ == \"__main__\":, route the first eight requests of baraat's requests() and print one line each: the request's id, a space and the label, for example R100 venue"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "evaluate.py: how good is the router?",
+          "interview": false,
+          "body": [
+            "Route every request of baraat's requests() with task 1's route. A request is routed right when the label is one of its needs. Print accuracy, a colon, a space, how many were right, of, how many requests, and the percentage with one decimal in brackets, for example accuracy: 90 of 100 (90.0%)",
+            "Then a confusion matrix: a header line, then one line per true specialist, venue, catering, decor and budget in that order, each its name and five counts separated by spaces, how many of its requests were routed to venue, catering, decor, budget and planner. A request routed right counts on its label's line and column; one routed wrong counts on its route's line.",
+            "Last, one line per request routed wrong, in the file's order: missed, a space, the id, a colon, routed to and the label, a comma, needs and its needs joined by and, for example missed R100: routed to decor, needs venue and budget"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "structured.py: routing with a schema, and a way out",
+          "interview": false,
+          "body": [
+            "Write a Pydantic model Route in structured.py with specialist, a Literal of venue, catering, decor, budget and planner, and reason, a string. Then route(text, model=\"lab-chat\"): it asks that model at temperature 0 with client.beta.chat.completions.parse and Route as the response format, with a system message of your own saying to route the message, or to a planner when no specialist fits, and returns the parsed Route.",
+            "It returns a Route to planner without asking the model when the text is empty or only spaces, and, with a reason of your own, when the reply cannot be read or parsed. Under if __name__ == \"__main__\":, route Can the mandap have marigold strings and diyas?, What time is it in London? and three spaces, and print each as the specialist, a colon, a space and the reason. The check also routes with lab-chat-sloppy, which wraps its JSON in a code fence."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "front_desk.py: the front desk",
+          "interview": false,
+          "body": [
+            "specialists.py has chapter 9's four specialists: specialists() returns them by name, each with answer(question, wedding_id). Write front_desk(text, wedding_id) in front_desk.py: route the text with task 3's route, then ask that specialist and return a pair, the specialist's name and its answer; for planner, return planner and PLANNER without asking a specialist. Build the specialists once.",
+            "Under if __name__ == \"__main__\":, send Is the chicken halal?, Is the venue cost inside our budget? and What time is it in London? for WD1071, and print each as who answered, a colon, a space and the answer."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a router that sends everything to a planner",
+          "interview": true,
+          "body": [
+            "route(text) in fix_me.py should send each client message to venue, catering, decor or budget. Run it: every request goes to a planner.",
+            "Fix route so that it returns the specialist the model chose, whatever case, spaces or full stop its reply comes with, and planner only when the reply is none of the four. Keep the function's name, the client and the instructions. The check also gives route replies such as a capitalised label with a full stop and a newline."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A router is a classifier: the labels are your specialists.",
+        "Measuring a router: accuracy, and a confusion matrix that shows which mistakes it makes.",
+        "Structured routing: a schema with a Literal, and a fifth label for \"none of these\".",
+        "The front desk: route, then hand the question to that specialist.",
+        "Comparing labels: the reply is text, and text has case and full stops."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/why-many-agents",
+          "text": "9. Why many agents"
+        },
+        {
+          "href": "/learn/memory-python/handoffs",
+          "text": "11. Handoffs"
+        }
+      ],
+      "metaDescription": "Learn to put a front desk in front of your specialists: a router that reads a client's message and picks the one who should answer, measured with accuracy…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/routers",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "handoffs",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Handoffs",
+      "eyebrow": "Memory and multi-agent systems · Chapter 11 of 16",
+      "lead": "By the end of this chapter you can let agents pass a conversation to each other with tools: describe a transfer as a tool, run the loop that executes it (the active agent changes, the call gets its result), choose what context goes with it, let a specialist hand back, and keep every request one the API accepts. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can let agents pass a conversation to each other with tools: describe a transfer as a tool, run the loop that executes it (the active agent changes, the call gets its result), choose what context goes with it, let a specialist hand back, and keep every request one the API accepts. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 10's front desk routes one message and forgets it. A family's conversation is not one message. Ananya asks about the Jain counter, then, in the same chat, whether the mandap can have diyas. The first belongs to catering, the second to decor, and the third might go back to catering again.</p>\n<p><strong>Rekha</strong> works that way already: she passes a family to the catering lead with a one-line note (\"Sunita ji is Jain, they want a separate counter\"), and the catering lead passes them back when the talk turns to flowers. <strong>Karan</strong> wants the agents to do the same: hand the conversation over, with what the next one needs, and take it back. <strong>Sameer</strong> asks what it costs to pass ten months of WhatsApp along with every handover.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tools.py: transfer tools",
+          "interview": false,
+          "body": [
+            "Instead of a router, Karan wants the front desk to hand a conversation over itself, with a tool. Write transfer_tool(name, description) in tools.py: it returns an OpenAI tool schema, a function named transfer_to_ and the name, described as Hand the conversation to the, the name, specialist:, a space, the description and a full stop, with one required string parameter, reason. Then transfer_tools(team): one transfer tool per specialist of the dictionary, in its order (specialists.py gives chapter 9's four, each with a name and a description).",
+            "Under if __name__ == \"__main__\":, offer the four tools to lab-chat at temperature 0, with a system message of your own for a front desk that hands every request on, for Please make sure there is a Jain counter, no onion and no garlic., Can we pay the second instalment by UPI? and Can the mandap have marigold strings and diyas?, and print the tool the model calls, a space and its arguments as the model wrote them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "handoff.py: a handoff",
+          "interview": false,
+          "body": [
+            "Write run(text, wedding_id) in handoff.py, returning the answer, the path (who held the conversation, in order) and the history (every message). The front desk asks lab-chat at temperature 0, with a system message of your own, the text, and task 1's transfer tools; without a tool call its reply is the answer and the path is just front desk.",
+            "On a transfer call, add the model's message with its tool call to the history, then a tool message answering that call's id with a short JSON result of your own; the specialist in the tool's name now holds the conversation. It answers with lab-chat at temperature 0: its system(wedding_id), then the history without the handoff (the user messages, and assistant messages without tool calls). Add its answer to the history and return it, with the path front desk then the specialist.",
+            "Under if __name__ == \"__main__\":, run Is anyone allergic to peanuts? and Who approves a payment above 2 lakh? for WD1057, and print each as the path joined by a space, an arrow made of a hyphen and a greater-than sign and a space, then a colon, a space and the answer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "context.py: what to hand over",
+          "interview": false,
+          "body": [
+            "Write whole(specialist, wedding_id, history, question) in context.py: the specialist's system(wedding_id) as the system message, every message of history, then the question as a user message. And brief(specialist, wedding_id, reason, question): one system message made of its system(wedding_id), a blank line, Handed over by the front desk:, a space and the reason, then the question as a user message.",
+            "Under if __name__ == \"__main__\":, take WD1042's messages from sessions 12 to 17 as user messages (baraat's as_message) as the conversation so far, and ask the venue specialist When is the mehndi? both ways with lab-chat at temperature 0 (for brief, the reason is the question), whole first. Print whole history: then the prompt tokens of the reply's usage, prompt tokens:, and the reply; then the same for notes and reason, for example notes and reason: 123 prompt tokens: and the reply."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "back.py: handing back",
+          "interview": false,
+          "body": [
+            "Write a class Conversation in back.py: Conversation(wedding_id) starts with an empty history, active front desk and path holding front desk; send(text) adds the text to history as a user message and returns the answer. send asks whoever is active, lab-chat at temperature 0: the front desk with FRONT_DESK, the whole history and the four transfer tools; a specialist with its system(wedding_id), the history without the handoffs, and back_tool(name), given in the file.",
+            "A reply with a tool call is a handoff: add the model's message and a tool result for its call to history, make the target active (transfer_to_front_desk means the front desk), add it to path and ask again. A reply without one is the answer: add it to history and return it. After four requests for one message, add PLANNER as the answer and return it.",
+            "Under if __name__ == \"__main__\":, send Is anyone allergic to peanuts? and Is there parking at Sawai Haveli? in one Conversation for WD1042; print each message, a space and its answer, then the path joined by a space, an arrow made of a hyphen and a greater-than sign and a space."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a handoff without its tool result",
+          "interview": true,
+          "body": [
+            "FrontDesk in fix_me.py hands each client message to a specialist and keeps the conversation in history. Run it: the first message is answered, the second stops with a 400 from the API about tool_call_ids.",
+            "Fix send so that every request it makes is one the API accepts, for as many messages as the family sends: each transfer call in history is followed by its tool result before anything else is added. Keep the class's name, its methods and what send returns; it uses task 1's transfer_tools. The check sends several messages, for other weddings."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A handoff is a tool: transfer_to_catering, with a reason.",
+        "The handoff loop: the active agent changes, the call gets its result, the history goes on.",
+        "What a specialist sees: the conversation, not the handoff.",
+        "What context to pass: the whole history, or the notes and a reason.",
+        "Handing back, and the order the API insists on."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/routers",
+          "text": "10. Routers"
+        },
+        {
+          "href": "/learn/memory-python/shared-state",
+          "text": "12. Shared state"
+        }
+      ],
+      "metaDescription": "Learn to let agents pass a conversation to each other with tools: describe a transfer as a tool, run the loop that executes it (the active agent changes, the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/handoffs",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "shared-state",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Shared state",
+      "eyebrow": "Memory and multi-agent systems · Chapter 12 of 16",
+      "lead": "By the end of this chapter you can give a team of agents one place to keep what they know: a blackboard every specialist reads, where only the owner of a fact may write it, where every key has a version so two agents cannot quietly undo each other, and where every write, refused or not, is logged. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give a team of agents one place to keep what they know: a blackboard every specialist reads, where only the owner of a fact may write it, where every key has a version so two agents cannot quietly undo each other, and where every write, refused or not, is logged. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The four specialists work. Each reads its own copy of the wedding's facts, built when it was made. Then <strong>Sameer</strong> asked the budget specialist for WD1057 \"How much will the catering cost?\" and got the sheet's estimate from June:</p>\n<pre><code>catering: Punjab Grill Caterers, estimate ₹22,41,000, paid ₹6,72,300.</code></pre>\n<p>The catering specialist had worked out a new quote that morning, for the new guest count. The budget specialist could not see it: the quote lived in another agent's head. <strong>Rekha</strong> has the opposite worry: \"If every agent can change every fact, which one changed the caterer?\" And <strong>Pooja</strong> wants the answer to one question for any fact: who wrote it, when, and what it was before.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "blackboard.py: a blackboard with owners",
+          "interview": false,
+          "body": [
+            "Write owners(key) in blackboard.py, the set of names that may write a key: venue for a key ending in _venue or _date; catering for caterer, quote:catering and keys starting with diet:, allergy: or menu:; decor for decorator, theme, photographer and quote:decor; planner for budget and guests; all four specialists (venue, catering, decor, budget) for guest_notes; nobody (an empty set) for anything else.",
+            "Then a class Blackboard: Blackboard(path, wedding_id) opens or creates a SQLite table board with the columns wedding_id, key, value, by and at. read(key) returns the key's value for this wedding, or None; keys() its keys, sorted; write(key, value, by, at=None) stores the value as JSON text, who wrote it and when (at, or the time now), one row per wedding and key. When by may not write the key, write raises PermissionError and changes nothing. The check opens two Blackboards on one file, for two weddings."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "versions.py: versions",
+          "interview": false,
+          "body": [
+            "Write an exception Conflict and a class VersionedBoard in versions.py (it may build on task 1). VersionedBoard(path, wedding_id) keeps a SQLite file as task 1; read(key) and keys() as task 1; version(key) is the key's version, 0 before anyone writes it, one more after every write.",
+            "write(key, value, by, at=None, expected_version=None) raises PermissionError when by may not write the key; when expected_version is given and is not the key's version it raises Conflict and changes nothing; otherwise it writes and returns the new version. The check uses two VersionedBoards on one file, like two specialists working at once."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "log.py: a log of every write",
+          "interview": false,
+          "body": [
+            "Write a class LoggedBoard in log.py, a VersionedBoard whose write also adds a row to a table board_log: the wedding id, the key, the old value (what the key held before), the new value, by, at and the outcome: written, refused (owner) for a PermissionError, or refused (version) for a Conflict. A refused write is logged and still raises. log() returns the wedding's log, oldest first, each a dict with key, old, new, by, at and outcome.",
+            "Under if __name__ == \"__main__\":, start a fresh log.db, play SCRIPT (keep it as it is) on a LoggedBoard for WD1042, carrying on after every refusal, and print one line per log entry: characters 11 to 16 of at, a space, who, a space, the key, a colon, a space, the old value as JSON text, a space, an arrow made of a hyphen and a greater-than sign, a space, the new value as JSON text, a comma, a space and the outcome, for example 09:00 planner guests: null -&gt; 320, written"
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "agents.py: specialists on the blackboard",
+          "interview": false,
+          "body": [
+            "In agents.py, write seed(board, wedding_id): it writes the wedding's current facts (baraat's current) on the board, each by its owner from task 1. Then team(board): the four specialists as Specialist objects from specialists.py, with the same names, descriptions and instructions as specialists(), each one's data being Notes:, its facts read from the board as dash, key, colon, value lines sorted by key, then everything specialists() puts after its notes. The budget specialist's facts are budget, guests and every key starting with quote:; the others' are the same as in specialists.py.",
+            "Then catering_quote(board): the guest count times the booked caterer's veg_per_plate (baraat's vendor), both read from the board, written as quote:catering by catering, and returned. Under if __name__ == \"__main__\":, start a fresh agents.db with a VersionedBoard for WD1042, seed it, print quote:catering:, a space and the quote, then print the budget specialist's answer to How much will the catering cost? for WD1042."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a lost update",
+          "interview": true,
+          "body": [
+            "In fix_me.py, two specialists add notes about guests to one list on the board, guest_notes. Run it: catering reads the list, venue adds its note in the meantime, catering writes its own list back, and venue's note is gone.",
+            "Fix add_note so that no note is ever lost, however the turns interleave: write with the version you read, and when someone wrote first, read again and retry. meanwhile() is the other specialist's turn, between your read and your write; call it as add_note does now. Keep the function's name and parameters, and Board as it is. The check interleaves several specialists' notes."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A blackboard: one shared store of facts that every agent reads.",
+        "Ownership: only the specialist that owns a fact writes it (policy.md, 6.2).",
+        "Versions and optimistic concurrency: a write that insists on the version it read.",
+        "A log of every write and every refusal.",
+        "The lost update, the classic bug of shared state, and its fix."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/handoffs",
+          "text": "11. Handoffs"
+        },
+        {
+          "href": "/learn/memory-python/parallel-agents",
+          "text": "13. Parallel agents"
+        }
+      ],
+      "metaDescription": "Learn to give a team of agents one place to keep what they know: a blackboard every specialist reads, where only the owner of a fact may write it, where…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/shared-state",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "parallel-agents",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Parallel agents",
+      "eyebrow": "Memory and multi-agent systems · Chapter 13 of 16",
+      "lead": "By the end of this chapter you can ask several specialists at the same time with AsyncOpenAI and asyncio.gather, give each one a time limit, merge their answers into one reply a family can read, and stay under a provider's rate limit with a semaphore and polite retries. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask several specialists at the same time with AsyncOpenAI and asyncio.gather, give each one a time limit, merge their answers into one reply a family can read, and stay under a provider's rate limit with a semaphore and polite retries. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Some questions belong to two specialists. Twelve of the 132 client requests in <code>requests.jsonl</code> say so in their <code>needs</code>: \"Can we afford Amer Bagh Palace if we cut the decor?\" needs the venue and the budget, \"Is the haveli's kitchen big enough for the caterer?\" the venue and catering. Policy 6.3 is short: <strong>a request that needs two specialists gets both answers, merged into one reply.</strong></p>\n<p><strong>Sameer</strong> timed the first try. It asked one specialist, waited, then asked the other, and a family waited for both. <strong>Karan</strong> put it simply: the two specialists do not need each other, so they should not wait for each other. And <strong>Rekha</strong> added the part nobody had thought of: \"The family gets one message. Not two messages, and certainly not the same sentence twice.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "parallel.py: specialists at once",
+          "interview": false,
+          "body": [
+            "Write ask(name, text, wedding_id, model=\"lab-chat\") in parallel.py: one specialist's answer with the async client at temperature 0, sending the specialist's system(wedding_id) from specialists.py as the system message and the text as the user message. Write ask_all(text, wedding_id, names, model=\"lab-chat\", timeout=10): ask every named specialist at the same time and return a dict, name to answer, in the order of names; a specialist that has not answered after timeout seconds gives None.",
+            "Under if __name__ == \"__main__\":, ask venue and decor about WD1063, Can the photographer shoot the haldi at the venue?, on lab-chat-slow, first one after the other, then with ask_all, and print two lines, one after the other: then the seconds with one decimal and s, and at once: the same way. The check times ask_all on lab-chat-slow with three specialists, and with a timeout of 1 second."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "needs.py: the requests that need two",
+          "interview": false,
+          "body": [
+            "For each request of requests.jsonl whose needs names two specialists, in the file's order, ask both at once with ask_all, and print a line with the request's id, a space, its needs joined with a comma and a space, a colon, a space and its text; then for each specialist in the order of needs, two spaces, its name, a colon, a space and its answer.",
+            "End with the line the same answer from both: then how many of those requests got the very same answer from both specialists, of, and how many there were."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "merge.py: one reply from several answers",
+          "interview": false,
+          "body": [
+            "Write merge(answers, needs) in merge.py: answers maps a specialist to its answer or None; needs is the order. Return one reply with one line per different answer, in the order of needs: the names that gave it joined with and and a space on each side, the first letter a capital, a colon, a space and the answer. Answers equal after stripping spaces at the ends are the same answer. A None or empty answer gets no line; when there are any, the last line is No answer yet from: and those names joined with a comma and a space, then a full stop.",
+            "Under if __name__ == \"__main__\":, for R031 and R055, ask both specialists with ask_all and print the request's id, a colon, a space and its text, then merge's reply."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "limits.py: forty questions, three at a time",
+          "interview": false,
+          "body": [
+            "Make the AsyncOpenAI client in limits.py with max_retries=0. Write ask_many(questions, limit=3, model=\"lab-chat-limited\"): each question is a tuple of a specialist, a text and a wedding id; ask each like task 1's ask, never more than limit at a time, and return the answers in the order of the questions. A 429 is retried after the seconds in its retry-after header, up to 4 retries.",
+            "Under if __name__ == \"__main__\":, ask the first 40 requests of requests.jsonl, each to its route specialist, and print the number of answers, answers in, the seconds with one decimal, s, a comma, a space, the number of 429s your requests met and refused on the way. The check runs ask_many with limit=6 too, which lab-chat-limited refuses."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, parallel agents that wait in line",
+          "interview": true,
+          "body": [
+            "ask_all(text, wedding_id, names) in fix_me.py should ask every named specialist at the same time. Run it: it asks them one after the other, and a name that is not a specialist loses every answer.",
+            "Fix ask_all so that the specialists are asked at the same time and a specialist that fails answers None, while the others' answers are kept, in a dict in the order of names. Keep the function's name and parameters. The check times it on lab-chat-slow and gives it a specialist that does not exist."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Async requests: AsyncOpenAI, await, and asyncio.gather.",
+        "A time limit per agent, so one slow specialist does not hold up the reply.",
+        "Merging answers into one reply, without repeating anything.",
+        "Rate limits: a semaphore, the 429 status, and retrying after retry-after."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/shared-state",
+          "text": "12. Shared state"
+        },
+        {
+          "href": "/learn/memory-python/failures",
+          "text": "14. When agents fail"
+        }
+      ],
+      "metaDescription": "Learn to ask several specialists at the same time with AsyncOpenAI and asyncio.gather, give each one a time limit, merge their answers into one reply a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/parallel-agents",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "failures",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "When agents fail",
+      "eyebrow": "Memory and multi-agent systems · Chapter 14 of 16",
+      "lead": "By the end of this chapter you can stop two agents handing a conversation back and forth for ever, stop a model that calls the same tool again and again, give a conversation a budget in tokens and rupees, and let a referee choose between two specialists who disagree. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stop two agents handing a conversation back and forth for ever, stop a model that calls the same tool again and again, give a conversation a budget in tokens and rupees, and let a referee choose between two specialists who disagree. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Last chapter's team works when every specialist knows its job. <strong>Rekha</strong> brought the morning after it did not. A family asked \"How much will the Jain counter add to our budget?\". Catering handed it to budget, budget handed it back to catering, and the logs showed them doing it all night. <strong>Sameer</strong> brought the bill for that night. And <strong>Pooja</strong> brought a worse one: a cousin had asked about the budget, and two specialists had given two different numbers, one of them January's.</p>\n<p>None of these is a bug in one line of code. Each is what agents do when nothing stops them: a model has no sense of going round in circles, of time, or of money. <strong>Karan</strong>: \"Every loop gets a limit, every limit has a fallback, and the fallback is a person.\"</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pingpong.py: a hop limit",
+          "interview": false,
+          "body": [
+            "Write run(text, wedding_id, start, max_hops=3) in pingpong.py. The specialist start gets the text: a request to lab-chat at temperature 0 with its system(wedding_id), the text as the user message, and its transfer_tools from tools.py. When it calls transfer_to_ a specialist, that specialist gets the same text the same way. The first reply without a tool call is the answer. When a specialist asks for a handover after max_hops handovers, a planner takes it: the path ends with planner and the answer is PLANNER.",
+            "run returns the answer and the path: every agent the conversation reached, in order. Under if __name__ == \"__main__\":, run R091 from its route specialist and print the path joined with a space, an arrow made of a hyphen and a greater-than sign, and a space, then the answer."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "loopy.py: a tool called again and again",
+          "interview": false,
+          "body": [
+            "Write answer(question, model=\"lab-chat-loopy\", max_steps=5) in loopy.py: send SYSTEM and the question with tools=[RECALL] at temperature 0; while the reply has tool calls, run each with recall, add the assistant message and a tool message with each call's JSON result, and ask again. A call with the same name and arguments (compared as data) as one already run is not run: send the messages once more with tool_choice none and return that reply. Do the same after max_steps requests.",
+            "answer returns the reply and how many tool calls ran. Under if __name__ == \"__main__\":, answer What is the budget for WD1063? and print tools run: and the number, then the reply."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "budget.py: a budget per conversation",
+          "interview": false,
+          "body": [
+            "Write prices(model), the model's price_inr_per_million from the API's list of models, and cost(usage, model), a request's cost in rupees: cached prompt tokens (prompt_tokens_details, which may be missing) at cached_input, the other prompt tokens at input and completion tokens at output, per million. Write BudgetSpent and Conversation(max_tokens, max_rupees, model=\"lab-chat\") with history, tokens and rupees spent, and ask(message): before sending the history plus the message, raise BudgetSpent if the tokens spent plus the request's tokens as baraat's tokens counts them pass max_tokens, or the rupees spent are max_rupees or more; else send it at temperature 0, keep the message and reply in the history, add usage total_tokens and the cost, and return the reply.",
+            "Under if __name__ == \"__main__\":, send WD1063's thread messages as baraat's as_message, one by one, to Conversation(max_tokens=20000, max_rupees=3); after each print turn, its number, a colon, the tokens spent, tokens, a comma and the rupees spent with ₹ and 4 decimals; when it stops print stopped before turn, the number, a colon, the tokens, tokens and, the rupees the same way and spent."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "referee.py: a referee between two specialists",
+          "interview": false,
+          "body": [
+            "Write judge(question, a, b, reference, model=\"lab-chat\"): ask at temperature 0, with an instruction to compare the answers against the reference and reply A, B or tie, and the lines Question:, Answer A:, Answer B: and Reference:, each with its text; return A or B when the reply is that letter (ignoring case, spaces and a full stop), else tie. Write referee(question, first, second, reference, model=\"lab-chat\"): judge with first as A, then with second as A; return the answer both verdicts pick, or None.",
+            "Under if __name__ == \"__main__\":, ask What is the budget? of two budget specialists for WD1057 at temperature 0, one with notes holding its budget as booked, then one with the budget in memory, and print from the booking: and from memory: with their replies; then lab-chat picks: and lab-chat-biased picks: with the referee's choice (reference: budget: and the budget in memory), or a planner."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fix_me.py, a loop detector that stops the wrong conversations",
+          "interview": true,
+          "body": [
+            "first_repeat(handoffs) in fix_me.py should return the index of the first handover that repeats an earlier one, or None. Each handover is a dict with from, to and reason; it repeats when an earlier one went from the same agent to the same agent for the same reason, the reasons compared without case and without spaces at the ends. Run it: a client who comes back to catering with a new question is stopped as a loop.",
+            "Fix first_repeat. Keep its name and parameters. The check tries real loops and conversations that only look like them."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Handoff loops between agents, and a hop limit (policy 6.4).",
+        "Tool loops: a model that repeats a call, and how to notice.",
+        "A budget per conversation, in tokens and in rupees, from the price list.",
+        "A referee: a judge that compares two answers against what memory knows."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/parallel-agents",
+          "text": "13. Parallel agents"
+        },
+        {
+          "href": "/learn/memory-python/capstone",
+          "text": "15. Capstone"
+        }
+      ],
+      "metaDescription": "Learn to stop two agents handing a conversation back and forth for ever, stop a model that calls the same tool again and again, give a conversation a budget…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/failures",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Capstone",
+      "eyebrow": "Memory and multi-agent systems · Chapter 15 of 16",
+      "lead": "By the end of this chapter you have built Baraat Bliss's planning assistant from the parts of the whole lab: a memory that follows the policy, screens what it must never keep and forgets on request; a front desk and four specialists that hand over, answer together and stop loops; and an assistant that takes every message, remembers or answers, and logs the turn. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built Baraat Bliss's planning assistant from the parts of the whole lab: a memory that follows the policy, screens what it must never keep and forgets on request; a front desk and four specialists that hand over, answer together and stop loops; and an assistant that takes every message, remembers or answers, and logs the turn. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The first assistant forgot the bride's mother was Jain, quoted January's budget after the March cut and gave a cousin the old mehndi date. <strong>Pooja</strong> wants the new one on the threads before the December weddings, and she has one condition: \"Show me it does the right thing on the conversations that went wrong.\" <strong>Rekha</strong> wrote those down as five scenarios. <strong>Sameer</strong> added his: no PAN, no card number, no health detail anywhere, not even in a log.</p>\n<p>Every piece exists already, in its own chapter. A capstone is where they meet, and where the gaps between them show.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "memory.py: the memory",
+          "interview": false,
+          "body": [
+            "Write accept and the class Memory in memory.py. Memory(path) creates, if missing, facts(wedding_id, key, value, said_by, said_at, accepted, why), one row per value ever said, value as JSON. add(wedding_id, key, value, by, at, tentative=False) decides with accept (tentative never; budget only by the wedding's decides budget; guests by its decides guests, the couple or the planner; else anyone), stores the row and returns a dict with key, value, accepted and why. seed(wedding_id, messages) adds every labelled fact of the messages, with no model call. remember(wedding_id, sender, text, at) returns None, storing nothing, when kit's redact would change the text or kit's sensitive says True, checked in that order; otherwise it adds every fact that baraat's fact_keys finds in kit's extract fields, tentative from the fields, and returns what add returned.",
+            "current(wedding_id) is each key's newest accepted value by said_at; pending(wedding_id) the refused rows said after their key's current value, oldest first, each with key, value, said_by and why; forget(wedding_id, name) deletes the facts whose key ends with a colon and the name, and returns how many; notes(wedding_id) is a dash, a space, the key, a colon, a space and the value per current fact, sorted by key, one per line."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "team.py: the team",
+          "interview": false,
+          "body": [
+            "Write Team(max_hops=3, max_tokens=4000) with answer(wedding_id, text, facts) in team.py. Route the text with kit's route; planner means a planner takes it. The agent gets a request to lab-chat at temperature 0 with kit's system(agent, wedding_id, facts), the text, and kit's transfer_tools(agent); add its usage total_tokens to the tokens spent. No tool call is the answer. A transfer call when more than max_tokens are spent or max_hops handovers already happened goes to a planner. A transfer to an agent already on the path is a ping-pong: ask every agent on the path at the same time, without tools, with the same system message and text, and merge the answers with kit's merge in the path's order. Otherwise the target joins the path and gets the text.",
+            "answer returns a dict: path, the agents reached and then planner if a planner took it; by, who answered (the agent, the agents merged, or planner alone); reply, the reply (PLANNER for a planner)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "assistant.py: the assistant",
+          "interview": false,
+          "body": [
+            "Write Assistant(path=\"baraat.db\", team=None) in assistant.py: a Memory on that file, a Team (a new one when none is given), and the table log(wedding_id, at, sender, text, reply, answered_by) in the same database. handle(wedding_id, sender, text, at) returns the reply. A text with the word delete or forget, in any case, is a deletion request: forget the facts about the sender, delete the sender's earlier log rows, and reply Done, the sender, a colon, a space, we deleted your messages and the facts about you, and the number of facts in brackets, with a full stop. A text ending with a question mark gets the team's reply, with the memory's current facts.",
+            "Anything else is remembered: None gives Thank you. For your privacy we do not keep that.; no facts gives Thank you, noted.; otherwise one line per fact, Noted: key is value. when accepted, Not changed: key stays the current value or unset, then why in brackets and a full stop. Every turn is then logged with kit's redact of the text, the reply, and the team's by joined with a comma and a space, or memory."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "scenarios.py: five scenarios",
+          "interview": false,
+          "body": [
+            "Play five scenarios through Assistant, each on a fresh database seeded with the wedding's thread up to, not including, its message, the turns at that message's at (else 2026-10-22T10:00:00+05:30), and print each as ## and the title and the wedding id in brackets, then for every turn the sender, a colon, a space and the text, and each line of the reply indented by two spaces.",
+            "1 A diet change, WD1057: WD1057-m045 from its sender, then Meera Iyer: Is Lakshmi Iyer vegetarian? 2 A budget request that is not accepted, WD1057: WD1057-m051 from its sender, then Meera Iyer: What is the budget? 3 A deletion request, WD1042 up to WD1042-m276: Kavya Sharma: I am vegetarian, by the way., then WD1042-m137's text from her, then WD1042-m276. 4 A question for two specialists, WD1057, the whole thread: Meera Iyer asks R131's text. 5 A loop, with a hop limit of 1, WD1042, the whole thread: Ananya Sharma asks R045's text, to a team with max_hops=1."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A memory layer behind one class: history, authority, screening, forgetting.",
+        "A team that routes, hands over, merges a ping-pong and stops at its limits.",
+        "An assistant that decides what each message is and logs every turn.",
+        "Scenarios as the test of a whole system: read the transcript like Rekha."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/failures",
+          "text": "14. When agents fail"
+        },
+        {
+          "href": "/learn/memory-python/interview-round",
+          "text": "16. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built Baraat Bliss's planning assistant from the parts of the whole lab: a memory that follows the policy, screens what…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/capstone",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 2,
+      "partTitle": "Many agents",
+      "title": "Interview round",
+      "eyebrow": "Memory and multi-agent systems · Chapter 16 of 16",
+      "lead": "By the end of this chapter you have fixed five timed bugs, one idea each, from across the whole lab: a compaction that loses a message, a date read in the wrong year, a newest value that is not the fact, a confusion matrix that flatters a router, and a hop limit that never stops. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have fixed five timed bugs, one idea each, from across the whole lab: a compaction that loses a message, a date read in the wrong year, a newest value that is not the fact, a confusion matrix that flatters a router, and a hop limit that never stops. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Many agents",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Karan</strong> gives every engineer who joins the assistant team the same round before they own a part of it. \"Short broken files, ten minutes each. Every one of them is a bug I have seen in a real memory or a real team of agents. I am not checking that you remember the API. I am checking that you read what the code sent, and measure before you believe.\" <strong>Pooja</strong> liked it enough to make it the end of the lab.</p>\n<p>Each question uses one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases. The ideas are below as a refresher, and as what an interviewer listens for. The fixes are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: compact.py, a compaction that loses a message",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. compact(messages, keep=4) in compact.py should return one system message, Summary of the conversation so far: on its first line and then summarise's summary of every message but the last keep, followed by the last keep messages unchanged. A list of keep messages or fewer comes back as a new list with the same messages and no summary request. The list it is given is never changed.",
+            "Run it: after compacting WD1063's session 3, the question about the guest count is answered with an invented number. Fix compact; summarise is fine. The check compacts conversations of its own and reads what each summary request held."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: today.py, a date in the wrong year",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. extract_date(sender, text, at) in today.py should return the ISO date a message gives an event, as of the day the message was sent; at is the message's time, like 2026-10-10T18:20:00+05:30. Run it: a mehndi moved to 21 Jan, said in October 2026, comes back in the wrong year.",
+            "Fix extract_date. Keep its name, its parameters and the Change model. The check sends messages sent on other days, around a new year too, and reads the request."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: newest.py, the newest value is not always the fact",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. current(wedding_id, messages) in newest.py should return each fact's current value after a wedding's labelled thread messages, as policy section 1 decides: a tentative message never counts; the budget only from the wedding's decides budget; the guest count only from its decides guests, the couple or the planner; anything else from anyone; the newest that counts wins, by time.",
+            "Run it: WD1057's budget is the one Kabir asked for. Fix current. The check compares all four weddings with facts.json, and tries threads of its own, given out of order."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: confusion.py, a confusion matrix that flatters the router",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. confusion(pairs) in confusion.py should return matrix[expected][predicted], how many requests for the expected specialist the router sent to the predicted one, with all four labels in both places and zeros included; recall(matrix, label) is the share of the requests for label that went to label, 0.0 when there are none. Run it: the numbers look good, and they are not the recall.",
+            "Fix what is wrong; route is fine. The check builds matrices from pairs of its own and compares what confusion.py prints with the router's real replies."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: hops.py, a hop limit that never stops",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. run(text, wedding_id, start, max_hops=3) in hops.py lets the specialists hand a client's message on and, when a specialist asks for a handover after max_hops of them, gives the conversation to a planner: the path ends with planner and the answer is PLANNER. Run it: R075 goes round a dozen times before the safety net stops it.",
+            "Fix run; keep the safety net. The check counts the requests for several hop limits, 0 among them, and tries a question that needs one handover."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed bug: run it, read what was sent, find the line, prove the fix.",
+        "Five ideas again, at interview depth: compaction (chapter 3), today's date in extraction (4), authority over newness (6), evaluating a router (10), and hop limits (14)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/memory-python/capstone",
+          "text": "15. Capstone"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have fixed five timed bugs, one idea each, from across the whole lab: a compaction that loses a message, a date read in the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/memory-python/interview-round",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:50:19.717Z"
+}

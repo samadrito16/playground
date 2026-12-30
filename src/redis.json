@@ -1,0 +1,2171 @@
+{
+  "title": "Redis",
+  "description": "Redis from the first SET to caches, rate limits, leaderboards, streams, locks and production.",
+  "story": "GullyXI, a Pune fantasy cricket app, falls over on match night. You make it fast with Redis.",
+  "summary": "26 chapters and 102 tasks in Redis. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Redis from the first SET to caches, rate limits, leaderboards, streams, locks and production. 26 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Use every Redis data type from redis-cli",
+    "Build caches, limits, queues and leaderboards in Node.js",
+    "Run Redis in production: Lua, locks, persistence, memory"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Redis from the command line",
+      "chapters": [
+        "first-keys",
+        "strings-and-keys",
+        "expiry",
+        "hashes",
+        "lists",
+        "sets",
+        "sorted-sets",
+        "transactions"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Redis from Node.js",
+      "chapters": [
+        "node-and-ioredis",
+        "cache-aside",
+        "rate-limiting",
+        "sessions",
+        "leaderboards",
+        "queues",
+        "streams",
+        "pub-sub"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Redis in production",
+      "chapters": [
+        "pipelines",
+        "lua-scripts",
+        "locks",
+        "keyspace-design",
+        "persistence",
+        "memory-and-eviction",
+        "monitoring"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Tested",
+      "chapters": [
+        "testing-redis-code",
+        "capstone",
+        "the-interview"
+      ]
+    }
+  ],
+  "id": "redis",
+  "source": "https://labs.chaicode.com/learn/redis",
+  "chapterCount": 26,
+  "taskCount": 102,
+  "chapters": [
+    {
+      "slug": "first-keys",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Redis, and your first keys",
+      "eyebrow": "Redis · Chapter 1 of 26",
+      "lead": "By the end of this chapter you can say what Redis is and why keeping data in memory makes it fast, talk to it with redis-cli and with files of commands, store and read strings with SET and GET, name keys the way GullyXI does, check for keys and delete them with EXISTS and DEL, count with INCR, and explain why KEYS has no place on a busy server. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what Redis is and why keeping data in memory makes it fast, talk to it with redis-cli and with files of commands, store and read strings with SET and GET, name keys the way GullyXI does, check for keys and delete them with EXISTS and DEL, count with INCR, and explain why KEYS has no place on a busy server. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "Free chapter"
+      ],
+      "why": "<p>GullyXI is a fantasy cricket app from Pune. Fans pick eleven real players for a match, join contests with an entry fee, and climb a leaderboard as the match is played. On a match night of the T20 league, about two lakh fans open the app in the ten minutes before the toss, and every one of them lands on the <strong>match centre</strong>: the match, both squads and the contests. GullyXI's main database takes about 800 ms to build that page, and it builds the same page again for every fan who opens it.</p>\n<p>At last season's final the database gave up at 7:31 pm, a minute after the toss. <strong>Gurpreet</strong>, who was on call, was paged; the app showed a spinner for eleven minutes; and <strong>Venkat</strong>, who runs finance and operations, spent the next day refunding entry fees for contests fans could not join. <strong>Rhea</strong>, the founder, wants this season's opener to hold.</p>\n<p>A bigger database would cost lakhs a month and still do the same work two lakh times. What GullyXI needs is a place to keep the finished page, and the counts and lists the app reads all night, that answers in well under a millisecond. <strong>Farhan</strong>, GullyXI's staff engineer, picks <strong>Redis</strong> for it, and you build it with him. You do not need to have used Redis before: this lab starts at the beginning. The first class is Redis on its own, typed in redis-cli; from chapter 9 you use it from Node.js.</p>",
+      "lesson": "<h3>A slow page and a fast one</h3><p>Your lab has GullyXI's database (as slow as it is on match night) and your own Redis. <code>lab page</code> opens the match centre the way the app will: it asks Redis for the page first, and only builds it from the database when Redis does not have it. Run it twice:</p>\n<pre><code>$ lab page\nRedis has no page:match:2001: built it from the database in 808 ms (3552 bytes), then saved it in Redis.\n$ lab page\nRedis has page:match:2001: read 3552 bytes from Redis in 0.7 ms.</code></pre>\n<p>The first fan waited 808 ms. The second got the same 3,552 bytes a thousand times faster, and the database did nothing at all. Delete the copy from Redis and the next open is slow again:</p>\n<pre><code>$ redis-cli DEL page:match:2001\n(integer) 1\n$ lab page\nRedis has no page:match:2001: built it from the database in 816 ms (3552 bytes), then saved it in Redis.</code></pre>\n<p>Keeping a copy of slow answers like this is called a <strong>cache</strong>. With it, two lakh fans cost the database one build of the page, not two lakh. Chapter 3 teaches how the copy expires on its own, and chapter 10 builds this cache in Node.js.</p>\n<h3>What Redis is</h3><p>Redis is a server, <code>redis-server</code>, that keeps its data <strong>in memory</strong>, in the computer's RAM, instead of on a disk. Everything in it is stored under a <strong>key</strong>, a name like <code>page:match:2001</code>, and each key holds one <strong>value</strong>. This chapter's values are <strong>strings</strong>: text or numbers. Chapters 4 to 7 meet the other kinds a key can hold (hashes, lists, sets and sorted sets).</p>\n<p>Memory is what makes it fast. Reading RAM takes a fraction of a microsecond, and Redis's commands are small and simple, so Redis does a command's work in a few microseconds. Most of the 0.7 ms above was the trip to Redis and back. A database does far more for each query: it plans it, reads pages from disk, and joins tables.</p>\n<p>Memory also has two costs, and you must know both:</p>\n<ul><li><strong>It is limited, and dearer than disk.</strong> A million small keys took 101 MB of this lab's memory (below).</li><li><strong>It is lost when the server stops</strong>, unless Redis is told to save it to disk (chapter 21). So GullyXI's database stays the real record: Redis holds copies and counters that can be rebuilt.</li></ul>\n<p>Redis runs <strong>one command at a time</strong>, one after another, never two at once. Each command is quick, so this is fast, and it means a command never sees another one half done. Remember it for the last task.</p>\n<h3>Talking to Redis</h3><p>Your lab starts your own Redis. <code>redis-cli</code> in the terminal opens it, and its prompt waits for commands; <code>PING</code> asks whether Redis is there:</p>\n<pre><code>127.0.0.1:6379&gt; PING\nPONG</code></pre>\n<p>A command is a line: the command's name, then its arguments, separated by spaces. Names work in any case (<code>ping</code>, <code>PING</code>); keys and values do not. Leave redis-cli with <code>quit</code>.</p>\n<p>In this class you also write commands in files, one command a line, exactly as you would type them at the prompt; a line that starts with <code>#</code> is a comment. <code>lab run file.redis</code> runs a file in your Redis and prints every command and its reply as redis-cli would. <code>lab fresh file.redis</code> runs it in a fresh, empty Redis, the way your Check does.</p>\n<h3>SET and GET</h3><p><code>SET key value</code> stores a string under a key, and <code>GET key</code> reads it back:</p>\n<pre><code>127.0.0.1:6379&gt; SET player:P101:name \"Sai Verma\"\nOK\n127.0.0.1:6379&gt; GET player:P101:name\n\"Sai Verma\"\n127.0.0.1:6379&gt; GET player:P999:name\n(nil)\n127.0.0.1:6379&gt; SET player:P101:name \"Sai Verma, opener\"\nOK\n127.0.0.1:6379&gt; GET player:P101:name\n\"Sai Verma, opener\"\n127.0.0.1:6379&gt; TYPE player:P101:name\nstring</code></pre>\n<ul><li>SET answers <code>OK</code>, and a second SET of the same key <strong>replaces</strong> the value.</li><li>GET shows a string in double quotes, and <code>(nil)</code> for a key that does not exist.</li><li><code>TYPE</code> says what kind of value a key holds.</li></ul>\n<p><strong>Careful with spaces.</strong> redis-cli splits a line at every space, so a value with spaces needs quotes. Without them, SET gets extra arguments it reads as options:</p>\n<pre><code>127.0.0.1:6379&gt; SET player:P101:name Sai Verma\n(error) ERR syntax error\n127.0.0.1:6379&gt; get player:p101:name\n(nil)</code></pre>\n<p>The second line finds nothing: the command works in lower case, but the key <code>player:p101:name</code> is not <code>player:P101:name</code>.</p>\n<h3>Naming keys</h3><p>All of GullyXI shares one Redis, and every key lives in one big space of names, so the names carry the structure. The habit everyone uses is <strong>parts joined by colons</strong>: what the thing is, its id, then the fact. <code>player:P101:name</code> is player P101's name, <code>match:2001:status</code> is match 2001's status, and <code>page:match:2001</code> is the finished page for match 2001.</p>\n<ul><li>Keep <strong>one fact under one key</strong>, so each can change on its own.</li><li>Use the same words everywhere: <code>match</code>, never <code>match</code> here and <code>game</code> there.</li><li>Names are case-sensitive and may hold any characters, but stay readable and leave out spaces.</li></ul>\n<p>Keys for the same thing then share a start (<code>match:2001:</code>), which is how you find them, and how chapter 20 designs a whole keyspace.</p>\n<h3>EXISTS and DEL</h3><p><code>EXISTS</code> answers how many of the keys you name exist, and <code>DEL</code> deletes keys and answers how many it really deleted:</p>\n<pre><code>127.0.0.1:6379&gt; SET match:2002:status upcoming\nOK\n127.0.0.1:6379&gt; EXISTS match:2002:status\n(integer) 1\n127.0.0.1:6379&gt; EXISTS match:2002:status match:2002:toss\n(integer) 1\n127.0.0.1:6379&gt; DEL match:2002:status match:2002:toss\n(integer) 1\n127.0.0.1:6379&gt; EXISTS match:2002:status\n(integer) 0\n127.0.0.1:6379&gt; DEL match:2002:status\n(integer) 0</code></pre>\n<p>Both take several keys at once. Deleting a key that is not there is not an error: DEL just counts it as nothing deleted.</p>\n<h3>Counting with INCR</h3><p><code>INCR</code> adds 1 to the number under a key and answers the new number. A missing key counts as 0, so the first INCR makes it 1:</p>\n<pre><code>127.0.0.1:6379&gt; INCR page:match:2001:views\n(integer) 1\n127.0.0.1:6379&gt; INCR page:match:2001:views\n(integer) 2\n127.0.0.1:6379&gt; INCRBY page:match:2001:views 10\n(integer) 12\n127.0.0.1:6379&gt; DECR page:match:2001:views\n(integer) 11\n127.0.0.1:6379&gt; GET page:match:2001:views\n\"11\"\n127.0.0.1:6379&gt; TYPE page:match:2001:views\nstring\n127.0.0.1:6379&gt; INCR player:P101:name\n(error) ERR value is not an integer or out of range</code></pre>\n<p><code>INCRBY</code> adds any whole number, and <code>DECR</code> takes 1 away. The count is still a string, <code>\"11\"</code>: Redis reads it as a number for INCR and stores the result as text again. A value that is not a whole number cannot be counted.</p>\n<h3>Finding keys, and why not KEYS</h3><p><code>KEYS pattern</code> lists every key that matches a pattern, where <code>*</code> stands for anything. It is handy on your own Redis, and dangerous on a busy one. To see why, give your Redis a million keys, about as many fantasy teams as GullyXI holds for a big match:</p>\n<pre><code>$ lab fill 1000000\nAdded 1000000 keys, team:1 to team:1000000, in 1.6 s.\n$ redis-cli INFO memory | grep used_memory_human\nused_memory_human:101.12M\n$ time redis-cli KEYS \"team:99999*\"\n 1) \"team:999995\"\n 2) \"team:999999\"\n 3) \"team:99999\"\n ...\n11) \"team:999992\"\n\nreal\t0m0.113s</code></pre>\n<p>Eleven keys came back, in no particular order, but Redis had to look at all million names to find them: 113 ms. And since Redis runs one command at a time, everything else waits. A <code>PING</code> takes 3 ms on its own; sent from a second terminal while <code>KEYS \"team:*\"</code> was running, it took 176 ms:</p>\n<pre><code>$ time redis-cli PING\nPONG\n\nreal\t0m0.176s</code></pre>\n<p>On match night that pause hits every fan at once. So <strong>never run KEYS on a busy server</strong>; chapter 2 teaches SCAN, which walks the keys a few at a time. <code>lab reset</code> empties your Redis again.</p>\n<h3>Your turn</h3><p>Four tasks, one file each, at the top. Task 1 stores tonight's match status and toss (mind the spaces in the toss). Task 2 deletes the keys a load test left, with one DEL: run <code>lab run setup.redis</code> first to get the Check's keys in your own Redis. Task 3 counts fans joining the Mega Contest without ever setting the count. Task 4 is an interview question: two app servers lost a count, and Farhan will ask why, and why INCR cannot lose one. Try each file with <code>lab run</code>, and with <code>lab fresh</code> to run it exactly as the Check will.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "match-status.redis: tonight's match in two keys",
+          "interview": false,
+          "body": [
+            "Store two facts about tonight's opener, match 2001, as strings. The key match:2001:status holds the word live. The key match:2001:toss holds the text Mumbai Monsoons chose to bat, all of it, spaces included.",
+            "Then read both keys back with GET, so the file's replies show them: one GET for each key.",
+            "Key names and values are case-sensitive: write them exactly as here."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cleanup.redis: clear out the test match",
+          "interview": false,
+          "body": [
+            "Gurpreet's load test left three keys for a match that never happened, match 1999: match:1999:status, match:1999:toss and match:1999:score. Delete all three with one DEL command (Redis answers 3).",
+            "Then ask Redis, with one EXISTS command, how many of match:1999:status and match:1999:toss still exist. It must answer 0.",
+            "Tonight's key match:2001:status is in the same Redis and must stay as it is. The Check makes these four keys before it runs your file; run setup.redis in the terminal to get them in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "contest-count.redis: count the Mega Contest",
+          "interview": false,
+          "body": [
+            "Venkat wants a live count of fans in the Mega Contest, kept under the key contest:71:joined, which does not exist yet. Count, one command each: three fans join (add 1 three times), one fan leaves (take 1 away), then a group of five friends joins at once (add 5 with one command).",
+            "End with a GET of contest:71:joined, which answers 7.",
+            "Never SET the counter: let Redis do the counting. The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: two-servers.redis, two app servers, one counter",
+          "interview": true,
+          "body": [
+            "GullyXI counts app opens during a match in stats:2001:app_opens, which stands at 41. Two app servers each counted one open by reading the count with GET and writing it back plus one with SET. two-servers.redis replays what they sent, in the order Redis received it, and the count ends at 42, not 43: an open was lost.",
+            "Fix the file: count each of the two opens with one command that adds 1, so the count ends at 43 in whatever order the two servers' commands arrive. Do not use SET on stats:2001:app_opens. The Check sets the count to 41 first; setup.redis does the same in your own Redis.",
+            "Farhan will ask: why does reading and then writing lose a count when two servers do it at once, and why can the command that adds 1 not lose one?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What Redis is: a server that keeps keys and their values in memory.",
+        "redis-cli: typing commands to Redis, and running files of them.",
+        "SET and GET: strings under keys, and how to name the keys.",
+        "EXISTS and DEL: whether keys are there, and removing them.",
+        "INCR, INCRBY and DECR: counting, inside Redis.",
+        "KEYS, and why not to use it on a busy server."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/strings-and-keys",
+          "text": "2. Strings, and finding keys"
+        }
+      ],
+      "metaDescription": "Learn to say what Redis is and why keeping data in memory makes it fast, talk to it with redis-cli and with files of commands, store and read strings with…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/redis/first-keys",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "strings-and-keys",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Strings, and finding keys",
+      "eyebrow": "Redis · Chapter 2 of 26",
+      "lead": "By the end of this chapter you can store and read many keys in one command with MSET and MGET, set a key only when it is missing (or only when it is there) and get its old value back, work inside a string, rename keys safely, and find keys on a busy Redis with SCAN instead of KEYS. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can store and read many keys in one command with MSET and MGET, set a key only when it is missing (or only when it is there) and get its old value back, work inside a string, rename keys safely, and find keys on a busy Redis with SCAN instead of KEYS. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "Free chapter"
+      ],
+      "why": "<p>The match centre shows both squads: twenty-two names. With chapter 1's commands that is twenty-two GETs, and every command is a trip from the app to Redis and back. On match night two lakh fans open the page, so the trips, not Redis's work, are what add up.</p>\n<p>Fans also pick a <strong>handle</strong> when they sign up, and two fans can ask for the same handle in the same second. Reading the key with GET and then writing it with SET is chapter 1's lost count all over again: both app servers read \"free\", both write, and the second fan quietly takes the first fan's handle. <strong>Rhea</strong> has had that support ticket before.</p>\n<p>Then there is last season's code, which named keys like <code>m2001_status</code>. This season's code uses <code>match:2001:status</code>, and <strong>Gurpreet</strong> must move the old keys over without losing anything newer. And when she needs one match's keys on the live server, chapter 1 has already told her: never KEYS.</p>",
+      "lesson": "<h3>Many keys in one trip</h3><p><code>MSET</code> takes a key, its value, the next key, its value, and so on, and stores them all. <code>MGET</code> takes many keys and answers their values <strong>in the order you named them</strong>, with <code>(nil)</code> in the place of a key that does not exist:</p>\n<pre><code>127.0.0.1:6379&gt; MSET player:P101:name \"Sai Verma\" player:P102:name \"Vihaan Thakur\" player:P103:name \"Shaurya Pillai\"\nOK\n127.0.0.1:6379&gt; MGET player:P101:name player:P102:name player:P999:name player:P103:name\n1) \"Sai Verma\"\n2) \"Vihaan Thakur\"\n3) (nil)\n4) \"Shaurya Pillai\"</code></pre>\n<p>The reply is a list, numbered from 1, one line for each key you asked for. Because the order matches, the app knows that the third name is missing without asking again.</p>\n<p>The quotes matter even more here. Without them, the key and value pairs stop lining up:</p>\n<pre><code>127.0.0.1:6379&gt; MSET player:P104:name Gurpreet Naidu\n(error) ERR wrong number of arguments for 'mset' command</code></pre>\n<p>Three arguments cannot be pairs, so Redis refuses. With an even number of words it would be worse: Redis would happily store <code>Naidu</code> as a key.</p>\n<p>Is one trip really faster? redis-cli can repeat a command with <code>-r</code>. Here are a thousand GETs of a name, against two hundred MGETs of five names, which is the same thousand values:</p>\n<pre><code>$ time redis-cli -r 1000 GET player:P101:name &gt; /dev/null\nreal\t0m0.050s\n$ time redis-cli -r 200 MGET player:P101:name player:P102:name player:P103:name player:P104:name player:P105:name &gt; /dev/null\nreal\t0m0.013s</code></pre>\n<p>The same thousand names in a quarter of the time, and that is with Redis on the same machine. Across a real network each trip costs more, so the gap grows. MSET and MGET still run as <strong>one command</strong>: Redis does them whole, one at a time, like every other command.</p>\n<h3>Only if missing, only if there</h3><p>SET has options that make it careful. <strong>NX</strong> stores the value only if the key does <strong>not</strong> exist yet; <strong>XX</strong> only if it <strong>does</strong>. When the option says no, SET stores nothing and answers <code>(nil)</code> instead of <code>OK</code>:</p>\n<pre><code>127.0.0.1:6379&gt; SET handle:sai10 u1001 NX\nOK\n127.0.0.1:6379&gt; SET handle:sai10 u1002 NX\n(nil)\n127.0.0.1:6379&gt; GET handle:sai10\n\"u1001\"</code></pre>\n<p>Fan u1001 got the handle, and fan u1002's attempt changed nothing. This is the fix for two fans signing up at once: the check and the write are one command, and Redis runs one command at a time, so the second fan can never slip in between them. Whoever arrives first wins, and the other one hears <code>(nil)</code> and picks another handle.</p>\n<p>XX is the opposite, for updating something that must already exist:</p>\n<pre><code>127.0.0.1:6379&gt; SET match:2002:status upcoming XX\n(nil)\n127.0.0.1:6379&gt; EXISTS match:2002:status\n(integer) 0\n127.0.0.1:6379&gt; SET match:2002:status upcoming\nOK\n127.0.0.1:6379&gt; SET match:2002:status delayed XX\nOK\n127.0.0.1:6379&gt; SET match:2002:status live NX XX\n(error) ERR syntax error</code></pre>\n<p>The first XX did nothing because the key was not there yet. NX and XX together make no sense, and Redis says so.</p>\n<p>The <strong>GET</strong> option makes SET answer the value it replaced (or <code>(nil)</code> if there was none), so you learn the old value and write the new one in one step:</p>\n<pre><code>127.0.0.1:6379&gt; SET match:2002:status upcoming GET\n\"delayed\"\n127.0.0.1:6379&gt; GET match:2002:status\n\"upcoming\"</code></pre>\n<h3>Read and delete together</h3><p><code>GETDEL</code> answers a string's value and deletes the key in the same command. It suits something that must be used once, like a message waiting for a fan:</p>\n<pre><code>127.0.0.1:6379&gt; SET match:2002:toss \"Chennai Cyclones chose to bowl\"\nOK\n127.0.0.1:6379&gt; GETDEL match:2002:toss\n\"Chennai Cyclones chose to bowl\"\n127.0.0.1:6379&gt; GETDEL match:2002:toss\n(nil)</code></pre>\n<p>The second GETDEL found nothing: the first one took it.</p>\n<h3>Inside a string</h3><p>A string can be changed and read in pieces. <code>APPEND</code> adds text to the end (starting from nothing if the key is missing) and answers the new length. <code>STRLEN</code> answers the length, and <code>GETRANGE</code> answers a piece, from one position to another, counting from 0. Negative positions count from the end, so <code>-1</code> is the last character:</p>\n<pre><code>127.0.0.1:6379&gt; SET match:2002:note \"Rain at\"\nOK\n127.0.0.1:6379&gt; APPEND match:2002:note \" Marina Park\"\n(integer) 19\n127.0.0.1:6379&gt; STRLEN match:2002:note\n(integer) 19\n127.0.0.1:6379&gt; GETRANGE match:2002:note 0 3\n\"Rain\"\n127.0.0.1:6379&gt; GETRANGE match:2002:note -11 -1\n\"Marina Park\"</code></pre>\n<p>These count <strong>bytes</strong>, which is the same as characters for plain English text. Most of the time you will GET and SET whole strings; these are for when a value grows bit by bit.</p>\n<h3>Renaming keys</h3><p><code>RENAME old new</code> gives a key a new name and keeps its value. It is one command, so nobody ever sees the key under both names or under neither:</p>\n<pre><code>127.0.0.1:6379&gt; SET m2002_status upcoming\nOK\n127.0.0.1:6379&gt; RENAME m2002_status match:2002:status\nOK\n127.0.0.1:6379&gt; GET match:2002:status\n\"upcoming\"\n127.0.0.1:6379&gt; RENAME m2002_status match:2002:status\n(error) ERR no such key</code></pre>\n<p>Renaming a key that is not there is an error. The bigger trap is the other way round: when the <strong>new name already exists, RENAME overwrites it</strong> without a word. <code>RENAMENX</code> renames only when the new name is free, and answers 1 if it renamed and 0 if it did not:</p>\n<pre><code>127.0.0.1:6379&gt; SET m2002_venue \"Marina Park\"\nOK\n127.0.0.1:6379&gt; SET match:2002:venue \"Marina Park, Chennai\"\nOK\n127.0.0.1:6379&gt; RENAMENX m2002_venue match:2002:venue\n(integer) 0\n127.0.0.1:6379&gt; GET match:2002:venue\n\"Marina Park, Chennai\"\n127.0.0.1:6379&gt; RENAME m2002_venue match:2002:venue\nOK\n127.0.0.1:6379&gt; GET match:2002:venue\n\"Marina Park\"</code></pre>\n<p>RENAMENX kept the newer value. The plain RENAME after it replaced the newer value with last season's: exactly what must not happen when old and new code have both been writing.</p>\n<h3>Finding keys with SCAN</h3><p><code>SCAN</code> walks through the keyspace <strong>a few slots at a time</strong>. You give it a <strong>cursor</strong>, starting at 0; it answers two things: the cursor to use next, and the keys it found in this step. When it answers cursor <code>0</code> again, the walk is over. <code>MATCH pattern</code> keeps only the names that match (with <code>*</code> as in KEYS), and <code>COUNT n</code> asks it to look at about n slots per call (the usual is 10).</p>\n<p>Here is a Redis with 509 keys: 500 fantasy teams from <code>lab fill 500</code>, four keys for each of matches 2002 and 2003, and a cached page. First, one step with only a pattern:</p>\n<pre><code>127.0.0.1:6379&gt; DBSIZE\n(integer) 509\n127.0.0.1:6379&gt; SCAN 0 MATCH match:2002:*\n1) \"416\"\n2) (empty array)</code></pre>\n<p><strong>An empty list, though four keys match.</strong> This step looked at about ten slots and none of them held a match:2002 key. The cursor <code>416</code> says the walk is not over. Following the cursors with a bigger step finds them:</p>\n<pre><code>127.0.0.1:6379&gt; SCAN 0 MATCH match:2002:* COUNT 200\n1) \"262\"\n2) 1) \"match:2002:away\"\n127.0.0.1:6379&gt; SCAN 262 MATCH match:2002:* COUNT 200\n1) \"211\"\n2) (empty array)\n127.0.0.1:6379&gt; SCAN 211 MATCH match:2002:* COUNT 200\n1) \"0\"\n2) 1) \"match:2002:venue\"\n   2) \"match:2002:home\"\n   3) \"match:2002:status\"</code></pre>\n<p>The cursors jump around (0, 262, 211, 0): they are positions in Redis's own table, not counts, so always use the one Redis gave you. Keys come in no order, and a key can turn up <strong>twice</strong> if Redis grows its table during a walk, so treat what you collect as a set.</p>\n<p>On a small Redis, one SCAN with a big COUNT looks at every slot in one call and answers cursor 0 straight away:</p>\n<pre><code>127.0.0.1:6379&gt; SCAN 0 MATCH match:2002:* COUNT 1000\n1) \"0\"\n2) 1) \"match:2002:away\"\n   2) \"match:2002:venue\"\n   3) \"match:2002:home\"\n   4) \"match:2002:status\"</code></pre>\n<p>That is fine for a file in this class. On a big Redis you keep COUNT modest and follow the cursor in a loop, which chapter 9 does in Node.js.</p>\n<p>Why is this safe when KEYS is not? Each SCAN call does a small, bounded piece of work and returns. On a million keys, one SCAN call took 4 ms, where chapter 1's KEYS took over 100 ms:</p>\n<pre><code>$ time redis-cli SCAN 0 MATCH \"team:99999*\" COUNT 1000\n1) \"392192\"\n2) (empty array)\n\nreal\t0m0.004s</code></pre>\n<p>A full walk still looks at every key, but in a thousand short steps, and other fans' commands run in between them.</p>\n<h3>UNLINK</h3><p><code>UNLINK</code> deletes keys like DEL and answers how many it removed, but frees their memory in the background, so a very big value does not hold Redis up. For small strings the two are the same; chapter 22 comes back to it.</p>\n<pre><code>127.0.0.1:6379&gt; UNLINK match:2002:status match:2002:venue\n(integer) 2</code></pre>\n<h3>Your turn</h3><p>Four tasks, one file each. Task 1 stores five Mumbai batters' names with one MSET and reads them with one MGET (mind the quotes). Task 2 claims a fan's handle only if it is free; a <code>(nil)</code> there is the right answer. Task 3 moves last season's keys to the new names without overwriting the newer venue. Run <code>lab run setup.redis</code> first for tasks 2 and 3. Task 4 is the interview question: replace KEYS with a complete SCAN (run <code>lab fill 500</code> and setup.redis first), and Farhan will ask why SCAN is safe and why it can answer an empty list. Try each file with <code>lab run</code>, and with <code>lab fresh</code> to run it exactly as the Check will.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "squad.redis: five names in one trip",
+          "interview": false,
+          "body": [
+            "The match centre shows Mumbai Monsoons' top five batters. Store their names as strings with one MSET command: player:P123:name holds Anirban Singh, player:P124:name holds Dhruv Rathore, player:P125:name holds Yash Patil, player:P126:name holds Dhruv Chauhan and player:P127:name holds Sai Menon.",
+            "Then read all five back with one MGET command, in that order (P123 first, P127 last), so it answers the five names in that order.",
+            "Use no SET for these keys: one MSET and one MGET. Names are case-sensitive, and each one has a space in it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "handle.redis: claim a handle only if it is free",
+          "interview": false,
+          "body": [
+            "A fan's handle is a key handle:&lt;handle&gt; that holds the fan's id. The handle ananya347 already belongs to fan u1001 (the key handle:ananya347 holds u1001). Fan u1047, Mohit Desai, signs up.",
+            "First he tries to take ananya347: set handle:ananya347 to u1047, but only if the key does not exist yet. Redis must answer (nil), and the key keeps u1001.",
+            "Then he takes his own handle, mohit372: set handle:mohit372 to u1047, only if it does not exist. Redis answers OK.",
+            "End with a GET of handle:ananya347 (it answers \"u1001\") and a GET of handle:mohit372 (it answers \"u1047\").",
+            "Every SET on a handle: key must use the option that sets only when the key is missing. The Check makes handle:ananya347 first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "rename.redis: move last season's keys to the new names",
+          "interview": false,
+          "body": [
+            "Last season's code named match keys with underscores. Move tonight's three old keys to this season's names: m2001_status becomes match:2001:status and m2001_toss becomes match:2001:toss, each with one command that renames a key (their values stay the same: live, and Mumbai Monsoons chose to bat).",
+            "This season's code has already written match:2001:venue, with the newer value Pune Cricket Ground, Pune. Move m2001_venue to match:2001:venue only if match:2001:venue does not exist yet: use RENAMENX, which answers 0 here and leaves both keys alone. Then delete m2001_venue.",
+            "At the end no m2001_ key is left, and match:2001:venue still holds Pune Cricket Ground, Pune. Do not write the new keys with SET or MSET: rename them. The Check makes the four keys first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: scan.redis, find a match's keys without KEYS",
+          "interview": true,
+          "body": [
+            "Gurpreet needs every key of match 2003, the keys whose names start with match:2003: (there are four). scan.redis finds them with KEYS, which looks at every key while the whole server waits. Replace it with SCAN: start at cursor 0 and ask Redis to keep only names that match the pattern match:2003:*.",
+            "The walk must be complete: the last SCAN must answer cursor 0, and the SCANs together must answer exactly match 2003's four keys and no others. In the Check's Redis there are 509 keys (500 fantasy teams and a few other matches' keys), so one SCAN with Redis's usual step does not finish: ask for a bigger step, or follow the cursors until Redis answers 0. Do not use KEYS.",
+            "The Check makes the 509 keys first. In your own Redis run lab fill 500 and then setup.redis.",
+            "Farhan will ask: why is SCAN safe on a busy server when KEYS is not, and why can a SCAN answer an empty list when matching keys exist?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MSET and MGET: many keys in one command, one trip.",
+        "SET with NX, XX and GET: store only if missing, only if present, and get the old value back.",
+        "GETDEL: read a key and delete it in one step.",
+        "APPEND, STRLEN and GETRANGE: working inside a string.",
+        "RENAME and RENAMENX: new names for keys, without losing newer ones.",
+        "SCAN with MATCH and COUNT: finding keys a few at a time, and UNLINK."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/first-keys",
+          "text": "1. Redis, and your first keys"
+        },
+        {
+          "href": "/learn/redis/expiry",
+          "text": "3. Keys that expire"
+        }
+      ],
+      "metaDescription": "Learn to store and read many keys in one command with MSET and MGET, set a key only when it is missing (or only when it is there) and get its old value back…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/redis/strings-and-keys",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "expiry",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Keys that expire",
+      "eyebrow": "Redis · Chapter 3 of 26",
+      "lead": "By the end of this chapter you can give a key a time to live with EXPIRE or with SET's EX and PX, read what is left with TTL and PTTL (and say what -1 and -2 mean), remove or move an expiry with PERSIST and EXPIREAT, keep a TTL with KEEPTTL when a value changes, use EXPIRE's NX and GT, and explain how Redis gets rid of expired keys. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give a key a time to live with EXPIRE or with SET's EX and PX, read what is left with TTL and PTTL (and say what -1 and -2 mean), remove or move an expiry with PERSIST and EXPIREAT, keep a TTL with KEEPTTL when a value changes, use EXPIRE's NX and GT, and explain how Redis gets rid of expired keys. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Fans log in to GullyXI with a six-digit code sent by SMS, a <strong>one-time password</strong> (OTP). A code must stop working after five minutes: one that works forever is a door left open. In chapter 1, <code>lab page</code> saved the match centre in Redis, but the copy stayed there for good. On match night the page changes with every ball, and a copy that never goes away keeps showing fans the toss long after the first wicket.</p>\n<p>With only chapter 1 and 2's commands, someone would have to come back and DEL each code and each page at the right moment: a job that runs every few seconds, looks at every key and decides. It would miss keys when it fell behind, and the two lakh codes sent before a big match would pile up in memory. <strong>Gurpreet</strong> would rather Redis did it. It can: every key can carry a <strong>time to live</strong> (TTL), and Redis deletes the key by itself when the time runs out.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "otp.redis: a login code that expires",
+          "interview": false,
+          "body": [
+            "Fan u1001 asked for a login code (an OTP). Store it as a string: the key otp:u1001 holds 482913. Then give the key a time to live of 300 seconds with EXPIRE, as a second command after the SET.",
+            "End with TTL otp:u1001, which answers 300 (the Check accepts 295 to 300).",
+            "The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cache-page.redis: cache the page for 30 seconds in one command",
+          "interview": false,
+          "body": [
+            "Cache a small match centre page for 30 seconds. The key page:match:2001 holds exactly this JSON text: {\"match\":2001,\"status\":\"live\"}",
+            "Store it and give it its 30 second TTL in one SET command: no EXPIRE or PEXPIRE.",
+            "End with PTTL page:match:2001, which answers the milliseconds left, a little under 30000 (the Check accepts 25000 to 30000)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "keep-ttl.redis: change the score, keep its TTL",
+          "interview": false,
+          "body": [
+            "The live score of match 2001 is cached under score:match:2001 with a 60 second TTL; it holds MUM 124/2 (10.0). The next over ends, so change it to MUM 137/2 (11.0), all of it, spaces included.",
+            "The key must keep the TTL it already has: use the SET option that keeps the time to live, and no EXPIRE (do not give it a new one).",
+            "End with TTL score:match:2001, which answers a number of seconds (the Check accepts 50 to 60), not -1. The Check makes the key with its 60 seconds first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: ttl-codes.redis, a resent code that never expires",
+          "interview": true,
+          "body": [
+            "Fan u1005, Meera Joshi, got a login code two minutes ago: otp:u1005 has 120 seconds left. She asked for a new one, 579380, and the app wrote it with a plain SET. ttl-codes.redis replays that, then asks for three TTLs. Its first TTL answers -1: the new code would never expire.",
+            "Fix the file: store 579380 in otp:u1005 with a fresh 300 second TTL (the Check accepts 295 to 300). Keeping the old 120 seconds is wrong: a new code gets its full five minutes.",
+            "Keep the three TTLs, in this order: TTL otp:u1005 answers about 300, TTL fan:u1005:name answers -1 (a key with no TTL) and TTL otp:u1006 answers -2 (a key that does not exist). The Check makes otp:u1005 and fan:u1005:name first; setup.redis does the same in your own Redis.",
+            "Farhan will ask: what do -2, -1 and a positive number from TTL each mean, and why did the resent code never expire?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "EXPIRE, TTL and PTTL: give a key seconds to live, and read what is left.",
+        "SET with EX and PX: store a value and its TTL in one command.",
+        "PERSIST and EXPIREAT: take a TTL away, or expire at a set moment.",
+        "KEEPTTL: change a value without losing its TTL.",
+        "EXPIRE's NX and GT: change a TTL only in some cases.",
+        "How Redis expires keys: on access, and a few at a time in the background."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/strings-and-keys",
+          "text": "2. Strings, and finding keys"
+        },
+        {
+          "href": "/learn/redis/hashes",
+          "text": "4. Hashes"
+        }
+      ],
+      "metaDescription": "Learn to give a key a time to live with EXPIRE or with SET's EX and PX, read what is left with TTL and PTTL (and say what -1 and -2 mean), remove or move an…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/expiry",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "hashes",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Hashes",
+      "eyebrow": "Redis · Chapter 4 of 26",
+      "lead": "By the end of this chapter you can keep a whole object, like a player's card or a fan's wallet, in one Redis key as a hash: set and read its fields with HSET, HGET, HMGET and HGETALL, look inside it with HEXISTS, HLEN, HKEYS and HVALS, remove fields with HDEL, count money with HINCRBY, set a field only once with HSETNX, and choose between a hash, many string keys and one JSON string. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a whole object, like a player's card or a fan's wallet, in one Redis key as a hash: set and read its fields with HSET, HGET, HMGET and HGETALL, look inside it with HEXISTS, HLEN, HKEYS and HVALS, remove fields with HDEL, count money with HINCRBY, set a field only once with HSETNX, and choose between a hash, many string keys and one JSON string. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>A player's card on the match centre is four facts: name, team, role and credits. With strings that is four keys, <code>player:P101:name</code>, <code>player:P101:team</code> and so on, and 176 players make 704 keys. Reading one card is an MGET of four names you must spell right every time, and deleting a player means remembering all four.</p>\n<p>The other idea is one string of JSON per player. Then a change to one fact means reading the whole JSON, changing it in the app and writing the whole thing back. <strong>Venkat</strong> sees the danger at once with wallets: if two app servers do that at the same moment, one for a top-up and one for an entry fee, the second write throws away the first. Money disappears, or appears from nowhere.</p>\n<p>Redis has a type made for this: a <strong>hash</strong>, one key holding many <strong>fields</strong>, each with its own value, and commands that change one field without touching the others.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "player-card.redis: a player's card in one hash",
+          "interview": false,
+          "body": [
+            "Store player P124's card as one hash under the key player:P124, with four fields: name is Dhruv Rathore, team is MUM, role is BAT and credits is 9.5. Set all four with one HSET command (Redis answers 4).",
+            "Then read the whole card back with HGETALL player:P124.",
+            "The hash must have exactly these four fields. Field names and values are case-sensitive."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wallet.redis: top up a wallet and pay an entry fee",
+          "interview": false,
+          "body": [
+            "Fan u1007's wallet is the hash wallet:u1007, in whole paise: balance is 10000 (100 rupees) and bonus is 2500 (25 rupees). Venkat needs two changes to balance, one command each: a top-up of 500 rupees (add 50000), then the Mega Contest's entry fee of 49 rupees (take away 4900).",
+            "End with HGET wallet:u1007 balance, which answers \"55100\". bonus stays 2500.",
+            "Use HINCRBY for both changes: never HSET the wallet, which would write back a number another server may have changed. The Check makes the wallet first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "contest-field.redis: a field set only once",
+          "interview": false,
+          "body": [
+            "Winner Takes All, contest 75, is the hash contest:75 (name Winner Takes All, entry_fee 19900, spots 10). Its last spot was just taken, and two app servers both try to record when it filled, in a field filled_at.",
+            "Replay both, in this order, each with HSETNX: server A sets filled_at to 19:12:04 (Redis answers 1), then server B sets filled_at to 19:12:05 (Redis answers 0, and nothing changes).",
+            "End with HGET contest:75 filled_at, which answers \"19:12:04\". The other three fields stay as they are; do not use HSET on contest:75. The Check makes the contest first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: city.redis, change one field and nothing else",
+          "interview": true,
+          "body": [
+            "Fan u1009 is the hash fan:u1009: name Tushar Bhat, handle tushar820, city Hyderabad, joined 2025-10-01. He moved to Pune. city.redis replays what the old code sent: it read the whole fan, deleted the key and wrote the fields back, and it forgot the handle.",
+            "Fix the file: change city to Pune and touch nothing else. Do not DEL the key, and every HSET on fan:u1009 must set only the city field. At the end the hash holds all four fields, with city Pune and the other three as they were. The Check makes the fan first; setup.redis does the same in your own Redis.",
+            "Farhan will ask: why can a hash change one field without reading the rest, and what goes wrong with one JSON string when two app servers change two different fields at once?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "HSET and HGET: set fields (many at once) and read one.",
+        "HMGET and HGETALL: read some fields, or all of them.",
+        "HEXISTS, HLEN, HKEYS, HVALS and HDEL: look inside a hash, and remove fields.",
+        "HINCRBY: add to a number in a field, for money in paise.",
+        "HSETNX: set a field only if it is not there yet.",
+        "A hash, many keys or one JSON string: which to choose, and expiry for a whole hash."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/expiry",
+          "text": "3. Keys that expire"
+        },
+        {
+          "href": "/learn/redis/lists",
+          "text": "5. Lists"
+        }
+      ],
+      "metaDescription": "Learn to keep a whole object, like a player's card or a fan's wallet, in one Redis key as a hash: set and read its fields with HSET, HGET, HMGET and HGETALL…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/hashes",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "lists",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Lists",
+      "eyebrow": "Redis · Chapter 5 of 26",
+      "lead": "By the end of this chapter you can keep items in order in a Redis list: add them at either end with RPUSH and LPUSH, take them off with LPOP and RPOP, read any part with LRANGE and LINDEX, count them with LLEN, keep a list short with LTRIM, remove and move items with LREM and LMOVE, wait for an item with BLPOP, and use a list as a queue or a stack. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep items in order in a Redis list: add them at either end with RPUSH and LPUSH, take them off with LPOP and RPOP, read any part with LRANGE and LINDEX, count them with LLEN, keep a list short with LTRIM, remove and move items with LREM and LMOVE, wait for an item with BLPOP, and use a list as a queue or a stack. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Order matters all over GullyXI on match night. The ball-by-ball strip shows the balls of the over in the order they were bowled. The ticker on the Mega Contest shows the fans who joined most recently, newest first. And after every over the app has hundreds of fantasy teams to score again: those jobs must wait in line and be done oldest first, by whichever worker is free.</p>\n<p>Strings and hashes have no order. You could keep a counter and keys like <code>ball:2001:1</code>, <code>ball:2001:2</code>, but then reading the last six balls means working out six key names, removing the oldest job means finding it, and two workers can grab the same job. <strong>Gurpreet</strong> has seen a points job run twice and a fan's score double. A Redis <strong>list</strong> is an ordered sequence of strings under one key, with commands that add and take at both ends in one step each.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "this-over.redis: an over, ball by ball, in order",
+          "interview": false,
+          "body": [
+            "Keep Mumbai's sixth over (balls 5.1 to 5.6) as a list under match:2001:over:5, in the order the balls were bowled: 1, 6, 0, 0, 0, W. Add all six with one RPUSH command (Redis answers 6).",
+            "Then read the whole list back with LRANGE match:2001:over:5 0 -1, and read the last ball with one LINDEX on match:2001:over:5 (it answers \"W\").",
+            "The list must hold exactly those six items, first ball first. The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "points-queue.redis: a queue of jobs, served in order",
+          "interview": false,
+          "body": [
+            "After an over, GullyXI scores fantasy teams one job at a time from a queue, the list queue:points. Add four jobs with one RPUSH, in this order: entry:21, entry:22, entry:23, entry:24.",
+            "Then serve them from the front, oldest first: one worker takes one job with LPOP (it answers \"entry:21\"), a second worker takes the next two with one LPOP and a count of 2 (it answers entry:22 and entry:23), then LLEN queue:points answers 1, and one more LPOP answers \"entry:24\".",
+            "Last, a worker waits for a new job with BLPOP queue:points and a timeout of 1 second (no more): nothing comes, so after a second it answers (nil). At the end queue:points no longer exists. The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "recent-joins.redis: the newest joins first",
+          "interview": false,
+          "body": [
+            "The Mega Contest shows a ticker of the fans who joined most recently, newest first, in the list contest:71:recent. It holds four fans now, newest first: u1143, u1037, u1064, u1047.",
+            "Three more fans join, in this order: u1179, then u1011, then u1169. Add all three to the front with one LPUSH command, so the newest, u1169, ends up first.",
+            "Then read the ticker's five newest with LRANGE contest:71:recent 0 4, which answers u1169, u1011, u1179, u1143, u1037. Keep all seven fans in the list: remove nothing. The Check makes the four fans first; setup.redis does the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: last-six.redis, a list that never grows",
+          "interview": true,
+          "body": [
+            "The app shows the last six balls from the list match:2001:last6, which holds the six balls of over 17.1 to 17.6: 1, 0, 0, 0, 2, 1. The feed adds each new ball with RPUSH and trims the list to the last six. last-six.redis replays the next four balls (2, W, 0, 1), but it trims only once, at the end: the pushes answer 7, 8, 9 and 10, so a phone reading in between sees too many balls, and if the feed stopped before the trim the list would keep growing.",
+            "Fix the file: keep one RPUSH per ball, in that order, and trim the list to its last six items with LTRIM after every push, so no RPUSH ever answers more than 7. At the end the list holds 2, 1, 2, W, 0, 1. The Check makes the six balls first; setup.redis does the same in your own Redis.",
+            "Farhan will ask: why trim after every push instead of once at the end, and why is that trim cheap?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "RPUSH and LPUSH: add items at the tail or the head.",
+        "LRANGE, LINDEX and LLEN: read a range, one item, or the length, with negative positions.",
+        "LPOP and RPOP: take items off either end, one or several.",
+        "LTRIM: keep only part of a list, for a list that never grows.",
+        "LREM and LMOVE: remove items by value, and move one between lists.",
+        "BLPOP: wait for an item, with a timeout; a list as a queue or a stack."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/hashes",
+          "text": "4. Hashes"
+        },
+        {
+          "href": "/learn/redis/sets",
+          "text": "6. Sets"
+        }
+      ],
+      "metaDescription": "Learn to keep items in order in a Redis list: add them at either end with RPUSH and LPUSH, take them off with LPOP and RPOP, read any part with LRANGE and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/lists",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "sets",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Sets",
+      "eyebrow": "Redis · Chapter 6 of 26",
+      "lead": "By the end of this chapter you can keep a group of fans in a set, where each fan is in it once however often they are added, ask whether a fan is in it, count it, and answer questions about two or more groups at once: who is in both, who is in either, and who is in one but not the other. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a group of fans in a set, where each fan is in it once however often they are added, ask whether a fan is in it, count it, and answer questions about two or more groups at once: who is in both, who is in either, and who is in one but not the other. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tonight's opener has five contests, and <strong>Rhea</strong> wants three numbers on her screen before the toss: how many different fans have joined the Mega Contest, which fans play both the Mega Contest and the Pune Fans League (she wants to thank them), and which Mega Contest fans have joined nothing else tonight (she wants to show them the smaller contests).</p>\n<p>A counter from chapter 1 cannot answer any of these. Fans tap Join twice on a slow network, and an INCR counts both taps. A list from chapter 5 keeps both taps too, and to find the fans in two contests you would read both lists and compare 240 names against 17 in your own code. What GullyXI needs is a value that holds each fan once, can say in one step whether a fan is in it, and can compare two groups inside Redis.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "mega-joined.redis: the Mega Contest's fans, each once",
+          "interview": false,
+          "body": [
+            "Keep the fans who join the Mega Contest in a set under the key contest:71:fans, which does not exist yet. Add each tap on Join with its own SADD of that one fan, in this order: u1047, u1064, u1047 again (a second tap on a slow network), u1037. So the file has four SADDs on contest:71:fans.",
+            "Then u1064 leaves: remove that fan from the set. Then ask how many fans the set holds (it answers 2), and, with one SMISMEMBER, whether u1047 and u1064 are in it, asked in that order (it answers 1, then 0). The set ends holding u1037 and u1047.",
+            "Do not DEL the key. The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "both-leagues.redis: fans in both leagues",
+          "interview": false,
+          "body": [
+            "The Check first makes match 2001's five contests as sets, contest:71:fans to contest:75:fans, from entries.json (setup.redis makes the same in your own Redis). Rhea wants the fans who play both the Mega Contest (contest:71:fans, 240 fans) and the Pune Fans League (contest:74:fans, 17 fans).",
+            "Ask for the fans in both sets with one SINTER (any order of the two keys and of the reply). Then count them with one SINTERCARD on the same two keys. It answers 7.",
+            "Do not store the answer: the file must leave the five contest sets as they are and make no new key."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "mega-only.redis: only the Mega Contest",
+          "interview": false,
+          "body": [
+            "With the same five contests (the Check makes them first), find the fans in contest:71:fans who are in none of contest:72:fans, contest:73:fans, contest:74:fans and contest:75:fans, and store them in one SDIFFSTORE as a new set under the key contest:71:only (Redis answers 126).",
+            "Then ask how many fans contest:71:only holds with SCARD. It answers 126.",
+            "The five contest sets must stay as they are."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: unique-fans.redis, unique fans counted once",
+          "interview": true,
+          "body": [
+            "Rhea's dashboard shows how many different fans opened the match centre tonight, counted in stats:2001:unique_fans with INCR on every open. unique-fans.redis replays five opens, u1101, u1306, u1101 (a refresh), u1253, u1306 (a refresh), and the count ends at 5, though only 3 fans opened it.",
+            "Fix the file: record each of the five opens, in the same order, with its own SADD of that fan's id into a set under the key stats:2001:fans_seen. Then ask how many fans the set holds with SCARD. It answers 3.",
+            "Use no INCR at all, and do not make stats:2001:unique_fans. The Check runs your file in an empty Redis.",
+            "Farhan will ask: why does the counter count u1101 twice, why can the set not, and what does SADD's reply tell the app about each open?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "SADD and SREM: add and remove members; only new members count.",
+        "SCARD, SISMEMBER and SMISMEMBER: how many, and is this fan in it.",
+        "SMEMBERS: every member, in no order, and why not on a huge set.",
+        "SINTER, SUNION and SDIFF: in both, in either, in one but not the others.",
+        "The STORE forms and SINTERCARD: keep a result as a new set, or just count it.",
+        "SRANDMEMBER and SPOP: a random member, for a lucky draw."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/lists",
+          "text": "5. Lists"
+        },
+        {
+          "href": "/learn/redis/sorted-sets",
+          "text": "7. Sorted sets"
+        }
+      ],
+      "metaDescription": "Learn to keep a group of fans in a set, where each fan is in it once however often they are added, ask whether a fan is in it, count it, and answer questions…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/sets",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "sorted-sets",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Sorted sets",
+      "eyebrow": "Redis · Chapter 7 of 26",
+      "lead": "By the end of this chapter you can keep a board in a sorted set, where every member has a score and Redis keeps them in order, read the top of it and any player's place, add points as they arrive, ask by score instead of by place, and say exactly who comes first when two players have the same points. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep a board in a sorted set, where every member has a score and Redis keeps them in order, read the top of it and any player's place, add points as they arrive, ask by score instead of by place, and say exactly who comes first when two players have the same points. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>The match centre shows a <strong>points board</strong> for match 2001: each player's fantasy points so far, most first. Fans refresh it after every ball, so on match night it is read thousands of times a second, and it changes whenever a player scores. <strong>Venkat</strong> needs it exact, because prizes are paid from it.</p>\n<p>A set from chapter 6 has no order and no numbers. A string per player (chapter 1) can count with INCRBY, but to show the top three you would read every player's string and sort them in your code, on every refresh. A list (chapter 5) keeps an order, but only the order you pushed in: when a player scores you would have to find him and move him yourself. What the board needs is a value where each member carries a number, and Redis keeps the members sorted by it as the numbers change.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "top-three.redis: the top three, with their points",
+          "interview": false,
+          "body": [
+            "Put match 2001's fantasy points from points.json on a board, a sorted set under the key match:2001:points, with one ZADD: P123 7, P124 202, P111 25, P125 50, P115 25, P126 116, P110 25, P127 18 (each player is a member and his points are its score).",
+            "Then read the top three, most points first, with their points, in one ZRANGE on match:2001:points. It answers P124 202, P126 116, P125 50: six lines, each player followed by his points.",
+            "The Check runs your file in an empty Redis."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "player-rank.redis: a player's place and points",
+          "interview": false,
+          "body": [
+            "The Check first makes the board match:2001:points with the eight players' points (setup.redis makes the same in your own Redis). Ask Redis three things about it: Yash Patil's (P125) place counting from the top with ZREVRANK (it answers 2, since places count from 0), his points with ZSCORE (it answers \"50\"), and how many players have at least 25 points, 25 included, with ZCOUNT (it answers 6).",
+            "The board must stay as it is."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "six.redis: a six, and a new batter",
+          "interview": false,
+          "body": [
+            "On the board match:2001:points (the Check makes it first, with P127 on 18 and P124 on 202): Sai Menon (P127) hits a six, so add 12 points to his score with one ZINCRBY (it answers \"30\"). Aarav Shaikh (P128) walks in: put him on the board with 0 points with a ZADD that adds only members not yet on it (it answers 1). The scorer's app sends the same new-batter message for Dhruv Rathore (P124) by mistake: send that ZADD of P124 with 0 too, also adding only if missing (it answers 0, and his 202 stay).",
+            "Then ask how many players the board holds with ZCARD. It answers 9.",
+            "Both new-batter ZADDs must use the option that adds only members that are missing: a plain ZADD of P124 with 0 would wipe his points."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: ties.redis, three players on 25 points",
+          "interview": true,
+          "body": [
+            "On the board match:2001:points (the Check makes it first), P110, P111 and P115 all have exactly 25 points. Ask Redis for the players with exactly 25 points, lowest first, in one ZRANGE by score (not by place): it answers P110, P111, P115. Then ask for P115's place counting from the top with ZREVRANK (it answers 3), and P110's place counting from the top with ZREVRANK (it answers 5).",
+            "The board must stay as it is.",
+            "Farhan will ask: three players have the same score. Who is shown first on the top-first board, and why that one?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "ZADD and ZINCRBY: put members on the board with a score, and add to a score.",
+        "ZSCORE, ZCARD, ZRANK and ZREVRANK: a member's score, the board's size, a place.",
+        "ZRANGE: read by place or by score, with REV, BYSCORE, LIMIT and WITHSCORES.",
+        "ZCOUNT, ZREM and ZREMRANGEBYRANK: count a score range, take members off.",
+        "ZADD's NX, XX, GT and INCR: add or change only when you mean to.",
+        "Equal scores: the order Redis gives them, and why."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/sets",
+          "text": "6. Sets"
+        },
+        {
+          "href": "/learn/redis/transactions",
+          "text": "8. Transactions"
+        }
+      ],
+      "metaDescription": "Learn to keep a board in a sorted set, where every member has a score and Redis keeps them in order, read the top of it and any player's place, add points as…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/sorted-sets",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "transactions",
+      "partNumber": 1,
+      "partTitle": "Redis from the command line",
+      "title": "Transactions",
+      "eyebrow": "Redis · Chapter 8 of 26",
+      "lead": "By the end of this chapter you can make several changes in Redis run together, one after another with nothing in between, say what happens when one of them fails, and make a change give up when another app server got there first. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make several changes in Redis run together, one after another with nothing in between, say what happens when one of them fails, and make a change give up when another app server got there first. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from the command line",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Joining a contest is four changes at GullyXI: the entry fee comes out of the fan's wallet, it goes into the contest's fees, the contest has one spot fewer, and the fan is added to its fans. <strong>Venkat</strong> needs all four or none: a fan charged but not in the contest is a refund and an angry message, and a fan in the contest without paying is money lost.</p>\n<p>Last night one join went wrong in exactly that way. Hemant (u1180) was charged 99 rupees for the Pune Fans League, the fee was counted and his spot was taken, but he was never added to the fans.</p>\n<p>And tonight <strong>Rhea</strong> has a harder one: Winner Takes All has 10 spots, 9 are taken, and two app servers are each selling the last spot to a different fan at the same moment. With the commands you know, each server reads \"1 spot left\", each says yes, and the contest ends with 11 fans in 10 spots. Chapter 1's INCR fixed a lost count because it was one command. Here the work is four commands and a decision, and Redis needs a way to keep them together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "join.redis: join a contest in one transaction",
+          "interview": false,
+          "body": [
+            "Mohit (u1400) joins the Mega Contest, entry fee 4900 paise. Make four changes together in one transaction (MULTI, the four commands, EXEC): take 4900 from the field balance of the hash wallet:u1400 (20000 to 15100), add 4900 to the counter contest:71:fees (1176000 to 1180900), take 1 from the counter contest:71:spots_left (60 to 59), and add the member u1400 to the set contest:71:fans.",
+            "All four changes must be queued between MULTI and EXEC, and EXEC must answer their four replies with no error among them. The Check makes the wallet and the two counters first; setup.redis makes the same in your own Redis."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "wrong-key.redis: a join that charged but did not join",
+          "interview": false,
+          "body": [
+            "wrong-key.redis is the app's join, for Nitin (u1250) and the Pune Fans League (entry fee 9900 paise): one transaction of four commands. It is what charged Hemant last night without adding him. Predict what EXEC answers before you run it, then run setup.redis and the file and read EXEC's four replies.",
+            "Fix the one wrong command so that all four changes work, in the same transaction: wallet:u1250's balance 30000 to 20100, contest:74:fees 178200 to 188100, contest:74:spots_left 2 to 1, and u1250 added to the set contest:74:fans (17 fans to 18).",
+            "EXEC must answer no error. The contest's own hash, contest:74 (its name, entry_fee and spots fields), must stay as it is, and wallet:u1180 is not touched."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "watched-join.redis: the last spot, watched",
+          "interview": false,
+          "body": [
+            "Winner Takes All has one spot left (contest:75:spots_left is 1, nine fans in contest:75:fans, contest:75:fees is 179100). Join Ravi (u1390, entry fee 19900 paise) as in Task 1: take 19900 from wallet:u1390's balance, add 19900 to contest:75:fees, take 1 from contest:75:spots_left, and add u1390 to contest:75:fans, all four in one MULTI and EXEC.",
+            "Before the transaction, WATCH contest:75:spots_left and read it, so the transaction gives up if anyone changes the spots first.",
+            "The Check runs your file twice. First, another app server sells the spot to u1229 right after your WATCH: your EXEC must answer nil, the spots end at 0, Ravi's balance stays 50000 and he is not in the set. Then with nobody else: EXEC runs, the spots end at 0, Ravi's balance is 30100, the fees are 199000 and u1390 is in the set."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: undo.redis, undo last night's half join",
+          "interview": true,
+          "body": [
+            "Last night's broken join charged Hemant (u1180) and counted his fee and spot, but never added him to contest:74:fans. Venkat wants it undone in one transaction: give 9900 back to wallet:u1180's balance (15100 to 25000), take 9900 from contest:74:fees (178200 to 168300), and give the spot back to contest:74:spots_left (2 to 3).",
+            "undo.redis is Gurpreet's first try: EXEC refuses it and nothing is undone. Fix it so all three changes are queued between MULTI and EXEC and EXEC answers no error. Hemant must stay out of contest:74:fans, and the hash contest:74 must stay as it is.",
+            "Farhan will ask: in Task 2 the other commands ran despite the error, but here nothing ran. Why are the two errors treated differently, and why does Redis never roll back?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "MULTI and EXEC: queue commands and run them together, with nothing in between.",
+        "QUEUED and EXEC's replies: what Redis answers while you queue, and after.",
+        "DISCARD: throw a queued transaction away.",
+        "Errors in a transaction: a mistake while queueing cancels it all (EXECABORT); a failure while running does not stop the rest.",
+        "No rollback: why Redis never undoes the commands that ran.",
+        "WATCH and UNWATCH: give up when someone else changed a key first."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/sorted-sets",
+          "text": "7. Sorted sets"
+        },
+        {
+          "href": "/learn/redis/node-and-ioredis",
+          "text": "9. Node.js and ioredis"
+        }
+      ],
+      "metaDescription": "Learn to make several changes in Redis run together, one after another with nothing in between, say what happens when one of them fails, and make a change…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/transactions",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "node-and-ioredis",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Node.js and ioredis",
+      "eyebrow": "Redis · Chapter 9 of 26",
+      "lead": "By the end of this chapter you can talk to Redis from a Node.js program with ioredis: connect from REDIS_URL, send any command you learned in class 1 as a method that returns a promise, read its reply as plain JavaScript, catch Redis's errors, walk keys with scanStream, and close the program cleanly with one client for the whole app. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can talk to Redis from a Node.js program with ioredis: connect from REDIS_URL, send any command you learned in class 1 as a method that returns a promise, read its reply as plain JavaScript, catch Redis's errors, walk keys with scanStream, and close the program cleanly with one client for the whole app. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>GullyXI's app servers are Node.js programs. Every fan who opens the match centre, joins a contest or refreshes a board is a request to one of them, and it is that code, not a person at redis-cli, that has to send SET, HINCRBY or ZRANGE. <strong>Farhan</strong> wants the whole class 1 toolkit available from JavaScript, and <strong>Gurpreet</strong> wants it done without the mistake that paged her last season: app servers that opened a new connection to Redis for every request, until Redis had thousands of them.</p>\n<p>A .redis file runs top to bottom and cannot decide anything: in chapter 8 the file watched the last spot but you made the decision. A program can read a reply, look at it and choose what to send next. That is what the rest of the lab builds on.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "connect.js: connect from REDIS_URL",
+          "interview": false,
+          "body": [
+            "Export two functions from connect.js. connect() makes and returns a new ioredis client for the Redis whose address is in process.env.REDIS_URL (read it from there, never type it in: the Check's Redis runs on another port and REDIS_URL points at it).",
+            "health(redis) asks the Redis it is given two things and returns an object { ping, keys }: ping is what PING answers ('PONG'), and keys is how many keys that Redis holds, as a number (3 when it holds three keys, 4 after a fourth is added)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "player-card.js: save and load a player's card",
+          "interview": false,
+          "body": [
+            "A player from GullyXI's database looks like { id: 'P150', name: 'Sourav Chatterjee', team: 'CHE', role: 'BAT', credits: 10.5 }.",
+            "savePlayer(redis, player) stores the player as a hash under the key player:&lt;id&gt; (player:P150) with exactly the fields name, team, role and credits; the id is in the key, not in a field.",
+            "loadPlayer(redis, id) reads player:&lt;id&gt; back and returns the same object as the database's: id, name, team, role, and credits as a number (10.5, not '10.5'). For a player who is not in Redis (P999) it returns null. The Check saves and loads P150 and P163."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "match-keys.js: every key of a match, with scanStream",
+          "interview": false,
+          "body": [
+            "matchKeys(redis, matchId) returns an array, sorted A to Z, of every key (of any type) that starts with match:&lt;matchId&gt;: with the colon, each key once. On the Check's Redis, which holds 3,000 other keys, matchKeys(redis, 2003) returns match:2003:status, match:2003:toss, match:2003:venue, match:2003:views and match:2003:watchers, never match:20030:status; for a match with no keys it returns an empty array.",
+            "Use ioredis's scanStream. KEYS is not allowed: the Check counts the commands Redis ran, and needs no KEYS and more than one SCAN."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: one-client.js, one client for the app",
+          "interview": true,
+          "body": [
+            "one-client.js counts every open of a match in stats:&lt;matchId&gt;:app_opens, but every call to countOpen makes its own client and never closes it: after 50 opens Redis has 50 connections from it.",
+            "Fix it, keeping its three exports. getClient() returns the app's one client: made from process.env.REDIS_URL on the first call, and the same object on every call after. countOpen(matchId) adds 1 to stats:&lt;matchId&gt;:app_opens with that client and returns the new count. closeClient() closes that client and forgets it, so a later getClient() makes a new one.",
+            "The Check runs 50 countOpen(2001) calls at once: they must return 1 to 50, leave stats:2001:app_opens at 50 and open one connection in all. After closeClient() no connection from your code is left, and countOpen(2002) still works (it answers 1).",
+            "Farhan will ask: why one client for the whole app, and not one per request? What does each new client cost?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "ioredis and new Redis(process.env.REDIS_URL): a client, and what it does when it connects.",
+        "Commands as methods: set, get, hset, incr, each returning a promise.",
+        "Replies as JavaScript: strings, numbers, null, arrays, and hgetall as an object.",
+        "ReplyError: an error reply as a rejected promise.",
+        "quit and disconnect, and connection events in a line.",
+        "scanStream: SCAN in a loop, done for you.",
+        "One client for the app, and the try-it block with import.meta.main."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/transactions",
+          "text": "8. Transactions"
+        },
+        {
+          "href": "/learn/redis/cache-aside",
+          "text": "10. Caching the match centre"
+        }
+      ],
+      "metaDescription": "Learn to talk to Redis from a Node.js program with ioredis: connect from REDIS_URL, send any command you learned in class 1 as a method that returns a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/node-and-ioredis",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "cache-aside",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Caching the match centre",
+      "eyebrow": "Redis · Chapter 10 of 26",
+      "lead": "By the end of this chapter you can write a cache-aside read in Node.js: ask Redis first, build from the database only on a miss, keep the copy as JSON with a TTL, keep a \"not found\" too, delete the copy when the data changes, and stop fifty misses at once from becoming fifty database calls. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write a cache-aside read in Node.js: ask Redis first, build from the database only on a miss, keep the copy as JSON with a TTL, keep a \"not found\" too, delete the copy when the data changes, and stop fifty misses at once from becoming fifty database calls. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>In chapter 1, <code>lab page</code> showed the idea: the match centre took 808 ms from GullyXI's database and 0.7 ms from Redis. Now it has to live in the app. Every app server runs Node.js, and every fan who opens the match centre calls one function. <strong>Rhea</strong> wants that function to touch the database once for two lakh fans, not two lakh times.</p>\n<p>You already have the pieces. Chapter 3 gave keys a TTL, and chapter 9 sent commands from Node.js with ioredis. What is missing is the pattern that puts them together, and the three ways it goes wrong on a real night: a page stored as the wrong text, a page that still says \"live\" after the match ended, and fifty fans who miss Redis in the same millisecond and all go to the database together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "match-centre.js: the match centre, from Redis when it can be",
+          "interview": false,
+          "body": [
+            "In match-centre.js, write getMatchCentre(redis, db, matchId) as a cache-aside read. Ask Redis for the key page:match:&lt;matchId&gt; (page:match:2001 for match 2001). On a hit, return what it holds as an object. On a miss, get the page with db.getMatchCentre(matchId), store it under that key as JSON text (a string) with a TTL of 30 seconds in the same command (the check accepts 25 to 30), and return the page as an object.",
+            "Two opens of match 2001 make one database call (the check counts db.calls.getMatchCentre). A page already in Redis is returned without asking the database, and once the key is deleted the next open asks the database again, so keep the copy in Redis, not in your program."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "contest.js: a contest, and one that does not exist",
+          "interview": false,
+          "body": [
+            "In contest.js, write getContest(redis, db, contestId), cache-aside like Task 1, with db.getContest(contestId), which answers null for a contest that does not exist. The key is cache:contest:&lt;contestId&gt;.",
+            "A contest is stored as its JSON with a TTL of 60 seconds (the check accepts 55 to 60). A missing contest is stored too, as the JSON of null (the text null), with a TTL of 10 seconds (the check accepts 5 to 10). Return the contest as an object, or null.",
+            "Two reads of contest 71 make one database call, and two reads of contest 99 (it does not exist) make one more, not two. Once cache:contest:71 is deleted, the next read asks the database again."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stampede.js: fifty opens at once, one database call",
+          "interview": false,
+          "body": [
+            "In stampede.js, write getMatchCentre(redis, db, matchId) again: the same cache-aside read as Task 1 (page:match:&lt;matchId&gt;, JSON, a TTL of 30 seconds, the check accepts 25 to 30, returns the page as an object), but fifty opens of the same match at the same moment must make one database call between them, inside this one program.",
+            "While a build of a page is running, a new open of that page waits for the same build instead of starting another. Once the build has finished, forget it: after the key is deleted, fifty more opens make one more database call. If the database throws, that open rejects with the error, and the next open tries the database again."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: stale-page.js, the page that said live",
+          "interview": true,
+          "body": [
+            "Match 2001 finished, but fans saw live on the match centre for an hour. In stale-page.js, getMatchCentre keeps page:match:&lt;matchId&gt; for 3600 seconds, and matchChanged(redis, matchId), which GullyXI's admin tool calls right after it changes a match in the database, does nothing.",
+            "Fix both: after matchChanged(redis, 2001), the next open of match 2001 shows the change from the database, while other matches' pages (page:match:2002) stay in Redis. Give the page a TTL between 10 and 60 seconds, a safety net for a change no one announced.",
+            "Farhan will ask: why delete the copy instead of writing the new page into Redis, and how do you choose the TTL?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Cache-aside: read Redis; on a miss read the database and keep a copy.",
+        "JSON in and out: Redis keeps strings, so objects travel as JSON text.",
+        "SET with EX from ioredis: the copy and its TTL in one command.",
+        "db.calls: proving that a hit cost the database nothing.",
+        "Caching a miss: keeping \"not found\" for a few seconds.",
+        "Invalidation and stampedes: deleting a stale copy, and sharing one build between many opens."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/node-and-ioredis",
+          "text": "9. Node.js and ioredis"
+        },
+        {
+          "href": "/learn/redis/rate-limiting",
+          "text": "11. Rate limits"
+        }
+      ],
+      "metaDescription": "Learn to write a cache-aside read in Node.js: ask Redis first, build from the database only on a miss, keep the copy as JSON with a TTL, keep a \"not found\"…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/cache-aside",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "rate-limiting",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Rate limits",
+      "eyebrow": "Redis · Chapter 11 of 26",
+      "lead": "By the end of this chapter you can limit how often a fan does something with Redis: a fixed window with INCR and EXPIRE sent together in one MULTI, a retry-after taken from the key's TTL, and a sliding window kept in a sorted set, with time passed in so you can test it without waiting. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can limit how often a fan does something with Redis: a fixed window with INCR and EXPIRE sent together in one MULTI, a retry-after taken from the key's TTL, and a sliding window kept in a sorted set, with time passed in so you can test it without waiting. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "3 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ten minutes before the toss, <strong>Gurpreet</strong> sees thousands of login tries a minute against a handful of fans: a bot guessing passwords. On the same night, someone taps \"Resend OTP\" again and again, and every OTP is an SMS that <strong>Venkat</strong> pays for. GullyXI needs a rule for each: at most 5 login tries a minute for a fan, at most 3 OTPs in 10 minutes.</p>\n<p>The rule has to hold across every app server. A counter in a Node.js variable counts only the tries that reached that one server, and it resets when the server restarts. You already know the right tool: INCR (chapter 1) counts inside Redis, where every server sees the same number, and a TTL (chapter 3) makes the counter go away on its own. This chapter puts them together, closes the gap between them, and fixes the one trick a fixed window cannot stop.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "login-limit.js: five logins a minute",
+          "interview": false,
+          "body": [
+            "In login-limit.js, write allowLogin(redis, fanId, now) as a fixed window: at most 5 login tries a minute for each fan. The minute is Math.floor(now / 60000), with now in milliseconds, and the counter's key is limit:login:&lt;fanId&gt;:&lt;minute&gt; (limit:login:u1093:29588520 at the toss).",
+            "Each try adds 1 to the counter and gives the key a TTL of 60 seconds (the check accepts 55 to 60), sent together in one MULTI (the check counts the MULTIs Redis ran). Return true for tries 1 to 5 in a minute and false after: seven tries in one minute return true five times, then false twice, and leave the counter at 7. Another fan has a counter of their own, and the next minute starts again from 1."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "otp-resend.js: OTP resends, and when to try again",
+          "interview": false,
+          "body": [
+            "In otp-resend.js, write requestOtp(redis, fanId): at most 3 OTPs in 10 minutes for each fan, counted from the fan's first request. The counter's key is limit:otp:&lt;fanId&gt;. Each request adds 1; the first request gives the key a TTL of 600 seconds (the check accepts 595 to 600), and later requests never start the TTL again.",
+            "Return { allowed: true, retryAfter: 0 } for requests 1 to 3 and { allowed: false, retryAfter: &lt;seconds&gt; } after, where the seconds are the key's TTL at that moment.",
+            "A server that crashed left limit:otp:u1250 at 3 with no TTL. The next request for u1250 must give the key its 600 seconds (and is refused, with a retryAfter of about 600). Send everything in one MULTI."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: login-edge.js, the burst at the minute's edge",
+          "interview": true,
+          "body": [
+            "A bot got 10 login tries for u1093 in one second, through the limit of 5 a minute, by sending 5 at 7:29:59.5 pm and 5 at 7:30:00.5 pm. In login-edge.js, write allowLogin(redis, fanId, now) as a sliding window: at most 5 tries in any 60 seconds.",
+            "Keep the tries in a sorted set under limit:login:&lt;fanId&gt; (no minute in the key): one member for each try, its score the try's time now in milliseconds. Each try forgets the tries older than 60000 ms, counts the rest, and is let through (and kept) only if fewer than 5 remain; a refused try is not kept. Give the key a TTL of 60 seconds (the check accepts 55 to 60). Return true or false.",
+            "Tries can come at the same millisecond: five tries at the same now are five members. Five tries at 7:29:59.5 pm pass, five at 7:30:00.5 pm are refused, and five tries just over 60 seconds after the first five pass again.",
+            "Farhan will ask: fixed or sliding window, which do you pick for logins, and what does each cost Redis?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A fixed window: one counter a fan a minute, made with INCR and EXPIRE.",
+        "MULTI from ioredis: sending the two together, so no crash can split them.",
+        "Retry-after: the TTL of the counter is how long to wait.",
+        "EXPIRE NX: give a key a TTL only if it has none.",
+        "A sliding window: the last 60 seconds of tries in a sorted set.",
+        "Time as an argument: now passed in, so a check never waits a minute."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/cache-aside",
+          "text": "10. Caching the match centre"
+        },
+        {
+          "href": "/learn/redis/sessions",
+          "text": "12. Sessions"
+        }
+      ],
+      "metaDescription": "Learn to limit how often a fan does something with Redis: a fixed window with INCR and EXPIRE sent together in one MULTI, a retry-after taken from the key's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/rate-limiting",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "sessions",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Sessions",
+      "eyebrow": "Redis · Chapter 12 of 26",
+      "lead": "By the end of this chapter you can keep logged-in fans in Redis: a session id from crypto.randomUUID(), a session hash with a TTL, expiry that slides forward while the fan is active, logging out of one device, and logging out of every device at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep logged-in fans in Redis: a session id from crypto.randomUUID(), a session hash with a TTL, expiry that slides forward while the fan is active, logging out of one device, and logging out of every device at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>A fan logs in once and then taps through the app all evening: the match centre, a contest, their team, the leaderboard. Each of those requests has to know who is asking, without the password. So at login GullyXI makes a <strong>session</strong>: a random id the phone keeps and sends with every request, and, on the server's side, what that id stands for (which fan, their name, when they logged in).</p>\n<p>The session must live somewhere every app server can read. On match night GullyXI runs twenty app servers behind a load balancer, and each request goes to whichever server is free. Last season sessions sat in each server's memory, so a fan who logged in on one server and tapped once landed on another that had never heard of them: \"please log in again\", at the toss. <strong>Gurpreet</strong> counted forty thousand of those in ten minutes. And every deploy restarted the servers and logged everyone out.</p>\n<p>Redis fixes both: one place all servers share, that keeps sessions through a deploy, and that ends idle sessions on its own with a TTL.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "session.js: log in, and read the session back",
+          "interview": false,
+          "body": [
+            "In session.js, write createSession(redis, db, fanId, now). Make the id with crypto.randomUUID() (from node:crypto) and store the session under session:&lt;id&gt; as a hash with four fields: fan (the fan's id), name (from db.getFan(fanId), Ananya Mishra for u1001), created and seen (both now, in milliseconds). Give session:&lt;id&gt; a TTL of 1800 seconds (the check accepts 1795 to 1800) and add the id to the set fan:&lt;fanId&gt;:sessions. Send the hash, the TTL and the set in one MULTI (the check counts the MULTIs Redis ran). Return the id; two logins get two different ids. For a fan who does not exist (getFan answers null, as for u9999), return null and store nothing.",
+            "Then write getSession(redis, sessionId): the session's fields as an object, or null for a session that does not exist (not an empty object)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "touch.js: keep an active fan logged in",
+          "interview": false,
+          "body": [
+            "In touch.js, write touchSession(redis, sessionId, now), which the app calls on every request (sliding expiry). For a live session, set the TTL of session:&lt;id&gt; back to 1800 seconds (the check accepts 1795 to 1800), set its seen field to now (in milliseconds), leave the other fields as they are, and return true.",
+            "For a session that has expired or never existed, return false and leave nothing behind: no key session:&lt;id&gt; may exist afterwards."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "logout.js: log out here, and log out everywhere",
+          "interview": false,
+          "body": [
+            "Sessions are hashes session:&lt;id&gt; with a fan field, and each fan's session ids are in the set fan:&lt;fanId&gt;:sessions (the check makes them). In logout.js, write logout(redis, sessionId): delete session:&lt;id&gt;, take the id out of its fan's set (the fan is in the hash), and return true, or false if the session was not there.",
+            "Then write logoutEverywhere(redis, fanId): delete every session of that fan and the set fan:&lt;fanId&gt;:sessions itself, and return how many sessions it really ended. An id can stay in the set after its session expired; it does not count. A fan with no sessions (u1003) gets 0, without an error. Other fans' sessions and sets stay as they are."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: two-servers.js, two app servers, one login",
+          "interview": true,
+          "body": [
+            "In two-servers.js, login(redis, db, fanId) and whoIs(redis, sessionId) keep sessions in a Map in the server's memory, so a fan who logs in on one app server is unknown on the others. Keep the two functions and what they return, and move the sessions into Redis.",
+            "login stores session:&lt;id&gt; (id from crypto.randomUUID()) as a hash with the fields fan and name (from db.getFan), with a TTL of 1800 seconds (the check accepts 1795 to 1800), and returns the id, or null for a fan who does not exist. whoIs returns the fan's name, or null for a session that does not exist. The check loads your file as two separate app servers, and once more as a restarted server: a session made on one must be found on all.",
+            "Farhan will ask: why do sessions live in Redis when GullyXI runs many app servers, and what would a sticky load balancer cost you instead?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "crypto.randomUUID(): a session id no one can guess.",
+        "A session hash: the session's fields in one key, with a TTL.",
+        "Reading it back: HGETALL, and why a missing hash is {} in ioredis.",
+        "Sliding expiry: every request moves the TTL forward.",
+        "A set of a fan's sessions: logging out of one device, or all of them.",
+        "DEL with many keys, and the error when there are none."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/rate-limiting",
+          "text": "11. Rate limits"
+        },
+        {
+          "href": "/learn/redis/leaderboards",
+          "text": "13. Leaderboards"
+        }
+      ],
+      "metaDescription": "Learn to keep logged-in fans in Redis: a session id from crypto.randomUUID(), a session hash with a TTL, expiry that slides forward while the fan is active…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/sessions",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "leaderboards",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Leaderboards",
+      "eyebrow": "Redis · Chapter 13 of 26",
+      "lead": "By the end of this chapter you can run a live contest leaderboard in Redis from Node.js: score every fantasy team into a sorted set with one ZADD, move teams up with ZINCRBY as points arrive, read the top ten with their names in two commands, and show a fan their rank and the fans just above and below them. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a live contest leaderboard in Redis from Node.js: score every fantasy team into a sorted set with one ZADD, move teams up with ZINCRBY as points arrive, read the top ten with their names in two commands, and show a fan their rank and the fans just above and below them. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every fantasy team in a contest is scored from its eleven players' points, and the leaderboard is what fans watch all evening. After every ball, thousands of fans in the Mega Contest pull to refresh. Built from GullyXI's database, one refresh of contest 74's top ten (the database's entries, all the points, a sort, ten names) took this long in the lab:</p>\n<pre><code>from the database: 713 ms, database calls: 12</code></pre>\n<p>Two lakh fans refreshing after every ball is a database that never rests, and a board that is two thirds of a second old before anyone sees it. <strong>Rhea</strong> wants the board to move the moment a six is hit.</p>\n<p>Chapter 7 met the tool: a <strong>sorted set</strong> keeps its members in score order all the time, so reading the top ten is reading the first ten, with no sort. This chapter puts a whole contest in one, from Node.js, and keeps it live.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "build-board.js: build a contest's leaderboard",
+          "interview": false,
+          "body": [
+            "In build-board.js, write buildBoard(redis, db, contestId). Get the contest's teams with db.listEntries(contestId) (each has user, players, captain and vice_captain) and the points with db.getPoints() (an object of player ids to points; a player not in it has 0), one call each.",
+            "A team's score is the sum of its eleven players' points, the captain's counted twice and the vice-captain's 1.5 times (u1056's team in contest 71 scores 588, u1395's 459.5). Store every team in the sorted set board:contest:&lt;contestId&gt;: the members are the fans' ids (user), scored with their team's score, teams on 0 included. Send all the teams in one ZADD, and start the board again from nothing first (an old board may hold fans who are not in the contest, like u9999). Return the number of teams: 240 for contest 71, 180 for contest 73. Each contest has its own board."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "live-points.js: points as the match is played",
+          "interview": false,
+          "body": [
+            "In live-points.js, write addPoints(redis, entries, contestId, playerId, points). entries are the contest's teams, as db.listEntries gives them. Every team that picked the player gains the points on board:contest:&lt;contestId&gt;: twice for a team whose captain is the player, 1.5 times for its vice-captain, once otherwise. Teams without the player stay as they are.",
+            "Add to the scores inside Redis (the check fails if you read scores with ZSCORE). Return how many teams changed: the number of teams that picked the player, or 0 for a player no team picked (P999). A six by P124 is 12 points: a team with P124 as captain gains 24."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "around-me.js: a fan's rank, and the fans around them",
+          "interview": false,
+          "body": [
+            "In around-me.js, write aroundMe(redis, contestId, fanId) on board:contest:&lt;contestId&gt;, highest score first. Return { rank, points, around }: rank is the fan's place (1 for the top fan), points their score as a number, and around up to five rows in board order (the two fans above, the fan, the two below), each { rank, fan, points } with points a number. Near the top or the bottom there are fewer rows: the top fan gets ranks 1 to 3. Fans on equal points keep the order the board gives them (do not sort again). For a fan who is not on the board (u1400), return null."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: leaderboard-page.js, the leaderboard on every refresh",
+          "interview": true,
+          "body": [
+            "In leaderboard-page.js, topTen(redis, db, contestId) builds the top ten from the database on every refresh (676 ms in the lab). Fix it so a refresh makes no database calls (the check counts db.calls.total).",
+            "board:contest:&lt;contestId&gt; is already built (the check builds it; Task 1 builds it in your Redis), and each fan's name is in Redis under fan:&lt;fanId&gt;:name (the check stores them; node setup.js does in your Redis). Read the ten fans with their scores in one command, and the ten names in one MGET (the check counts the commands). Return the first ten in the board's order: [{ rank, fan, name, points }, ...], rank 1 to 10, points a number.",
+            "Farhan will ask: why a sorted set, and not the database's ORDER BY on every refresh?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Scoring a team: its players' points, the captain's twice, the vice-captain's one and a half times.",
+        "ZADD with many members: a whole board in one command.",
+        "ZINCRBY: points added inside Redis as the match is played.",
+        "ZRANGE with REV and WITHSCORES from ioredis: the top ten as a flat list, and turning it into rows.",
+        "MGET for names: ten names in one round trip.",
+        "ZREVRANK and a window of ranks: a fan's place, and the fans around them."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/sessions",
+          "text": "12. Sessions"
+        },
+        {
+          "href": "/learn/redis/queues",
+          "text": "14. Queues"
+        }
+      ],
+      "metaDescription": "Learn to run a live contest leaderboard in Redis from Node.js: score every fantasy team into a sorted set with one ZADD, move teams up with ZINCRBY as points…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/leaderboards",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "queues",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Queues",
+      "eyebrow": "Redis · Chapter 14 of 26",
+      "lead": "By the end of this chapter you can run a job queue on a Redis list from Node.js: app servers push jobs with RPUSH, workers wait for them with BLPOP on a connection of their own, a reliable worker keeps each job in a processing list with BLMOVE until it is done, a dead worker's jobs go back to the queue, and a job that keeps failing ends in a dead-letter list. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a job queue on a Redis list from Node.js: app servers push jobs with RPUSH, workers wait for them with BLPOP on a connection of their own, a reliable worker keeps each job in a processing list with BLMOVE until it is done, a dead worker's jobs go back to the queue, and a job that keeps failing ends in a dead-letter list. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>After every over, the points change, and every fantasy team in every contest has to be scored again: 449 teams in match 2001's five contests, each a little work. Done inside the request that receives the ball, it would hold that request for as long as all the scoring takes, and one slow team would hold up the rest. So GullyXI splits it: the app server puts one <strong>job</strong> a team on a <strong>queue</strong> and moves on, and a few <strong>workers</strong> take jobs off the queue and do them, one at a time, oldest first.</p>\n<p>The queue must be shared by every app server and every worker, which is Redis again. Chapter 5 taught that a list with RPUSH at one end and LPOP at the other is a queue. This chapter makes it work for real: workers that wait without spinning, and a queue that does not lose a job when a worker dies in the middle of it. Last week a worker was restarted during a deploy, and <strong>Venkat</strong> found nineteen teams that were never scored.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "queue.js: a queue of points to calculate",
+          "interview": false,
+          "body": [
+            "In queue.js, write enqueue(redis, job): add the job (an object such as { contest: 71, fan: 'u1056', over: '5.6' }) to the end of the list queue:points as JSON text, and return the queue's length after adding it (1, 2, 3 for three jobs).",
+            "Then write workOne(redis, handler), which a worker calls on its own connection: take the oldest job from the front of queue:points with BLPOP, waiting up to 1 second for one, then await handler(job) with the job as an object, and return the job. If no job comes within 1 second, return null without calling the handler. A job pushed while workOne is waiting must be worked at once."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: lost-job.js, the job a crash lost",
+          "interview": true,
+          "body": [
+            "In lost-job.js, workReliably(redis, workerId, handler) takes a job off queue:points with BLPOP, so a worker that crashes mid-job loses it: it is in no list at all. Fix it: in one command (BLMOVE), take the oldest job from the front of queue:points and put it at the end of queue:points:processing:&lt;workerId&gt; (queue:points:processing:w1), waiting up to 1 second. Then await handler(job) with the job as an object. When the handler is done, remove that job from the processing list and return the job.",
+            "If the handler throws, leave the job in the processing list exactly as it was taken, and let the error go up (workReliably rejects). If no job comes within 1 second, return null. Other workers' processing lists stay as they are.",
+            "Farhan will ask: what happens to a job when a worker dies in the middle of it, with the old code and with yours?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "recover.js: put back a crashed worker's jobs",
+          "interview": false,
+          "body": [
+            "In recover.js, write recoverWorker(redis, workerId): move every job in queue:points:processing:&lt;workerId&gt; back to the front of queue:points, so they run next. The worker's oldest job (the one it took first) must end up first, then its others in order, then the jobs that were already waiting. Move each job with one command, so a job is always in one list or the other.",
+            "Return how many jobs it put back (0 for a worker with no jobs). Other workers' processing lists stay as they are."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "retries.js: three tries, then the dead-letter list",
+          "interview": false,
+          "body": [
+            "In retries.js, write workWithRetries(redis, workerId, handler). Take a job as in Task 2: from queue:points into queue:points:processing:&lt;workerId&gt;, waiting up to 1 second (null if none comes). If the handler works, remove the job from the processing list and return 'done'.",
+            "If the handler throws, remove the job from the processing list (by the exact text that was taken) and add 1 to the job's attempts field (a missing field means 0). With attempts below 3, push the job with its new attempts to the end of queue:points and return 'retry'. At 3, push it to queue:points:dead with attempts and error (the error's message), and return 'dead'. Do the remove and the push in one MULTI. workWithRetries never throws for a failed job.",
+            "A job that always fails gives 'retry', 'retry', 'dead', and ends as one JSON in queue:points:dead such as { contest: 71, fan: 'u9999', over: '7.2', attempts: 3, error: 'no such fan' }."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "RPUSH and BLPOP from ioredis: adding jobs, and waiting for one with a timeout.",
+        "A worker's own connection: why a blocking command needs redis.duplicate().",
+        "JSON jobs: a job is an object, so it travels as JSON text.",
+        "BLMOVE and a processing list: a job is never in neither list.",
+        "LREM: removing a finished job by its exact text.",
+        "Recovery, retries and a dead-letter list: what to do with a dead worker's jobs, and with a job that always fails."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/leaderboards",
+          "text": "13. Leaderboards"
+        },
+        {
+          "href": "/learn/redis/streams",
+          "text": "15. Streams, the ball-by-ball feed"
+        }
+      ],
+      "metaDescription": "Learn to run a job queue on a Redis list from Node.js: app servers push jobs with RPUSH, workers wait for them with BLPOP on a connection of their own, a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/queues",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "streams",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Streams, the ball-by-ball feed",
+      "eyebrow": "Redis · Chapter 15 of 26",
+      "lead": "By the end of this chapter you can keep GullyXI's ball-by-ball feed in a Redis stream: add balls with ids Redis makes, keep the stream short, read a range or everything after an id, wait for the next ball, and share the balls between workers with a consumer group that knows which balls are done and which are stuck. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep GullyXI's ball-by-ball feed in a Redis stream: add balls with ids Redis makes, keep the stream short, read a range or everything after an id, wait for the next ball, and share the balls between workers with a consumer group that knows which balls are done and which are stuck. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tonight Mumbai bat first in match 2001, and every one of their 120 balls has to reach three places. <strong>Rhea</strong> wants each fan's phone to show the ball within a second, and a phone that lost its signal in the 6th over must catch up on what it missed, not jump to the latest ball. <strong>Venkat</strong> needs the fantasy points service to score every ball <strong>exactly once</strong>: a ball scored twice gives fans points they did not earn, and a ball missed costs someone a prize. And <strong>Gurpreet</strong> knows a points worker will crash mid-over at some point; its balls must not vanish with it.</p>\n<p>Chapter 14's list queue gets you part of the way. A popped job is gone, which is right for a job, but here two services need <strong>every</strong> ball: with lists you would push each ball twice, into two lists, and a phone that reconnects cannot ask for \"everything after ball 39\", because a list has positions, not names that stay put. Redis has a type made for this: the <strong>stream</strong>, an append-only log where every entry keeps a name forever.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "publish-innings.js: the innings as a stream",
+          "interview": false,
+          "body": [
+            "Export publishInnings(redis, matchId, balls). Add each ball, in order, as one entry of the stream match:&lt;matchId&gt;:balls, with an id Redis makes from its clock (the * id; the Check checks the ids are close to the time now). The entry's fields are every field of the ball, in the ball's order, each value as text: seq, over, batter, bowler, runs, wicket, total, wickets for balls.json, so false becomes \"false\" and 6 becomes \"6\".",
+            "Trim on every add with the approximate MAXLEN, to about 1000 entries: after 1300 balls the Check accepts a length from 1000 to 1100. Return the ids Redis gave, in order.",
+            "The Check publishes the 120 balls of balls.json for match 2001 and reads them back with XRANGE."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "next-balls.js: read from an id onwards",
+          "interview": false,
+          "body": [
+            "Export nextBalls(redis, matchId, lastId, blockMs = 1000). Read the balls of match:&lt;matchId&gt;:balls that come after lastId ('0' means from the start), at most 20 of them, waiting up to blockMs milliseconds for one when there is none yet.",
+            "Return them in order as objects: { id, ...fields }, the entry's id and then every field with its text value, for example { id: '1792709400001-0', seq: '1', over: '0.1', ... }. When no ball comes within blockMs, return [] (Redis answers nil, which ioredis gives as null).",
+            "The Check reads after the first of three balls (two come back), from '0' on 28 balls (20 come back), waits 300 ms with nothing new (it must really wait), and adds a ball while you wait (it comes back at once)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "points-workers.js: two workers share one group",
+          "interview": false,
+          "body": [
+            "Export createGroup(redis, matchId): make the consumer group points on match:&lt;matchId&gt;:balls, reading from the very first entry (id 0, so balls added before the group still count), and make the stream too when it does not exist yet. Return true when it made the group, and false when the group was already there (Redis answers BUSYGROUP): never throw for that.",
+            "Export workBalls(redis, matchId, consumer, handle, count = 10): read, as that consumer of the points group, up to count balls no one in the group has been given yet. For each ball, in order, await handle({ id, ...fields }) (fields as text, as in Task 2), then acknowledge the ball. If handle throws, leave that ball unacknowledged (it stays pending) and carry on with the next. Return the ids you acknowledged, in order, and [] when no ball came.",
+            "The Check adds 15 balls before making the group: w1 with count 10 gets the first ten, w2 the other five, and nothing is left pending."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: stuck-worker.js, the worker that died mid-over",
+          "interview": true,
+          "body": [
+            "Worker w1 read three balls from the points group and died before acknowledging them, so they stay pending for w1 and no normal read will give them to anyone else.",
+            "Export rescueBalls(redis, matchId, consumer, minIdleMs, handle): take over, as consumer, the balls in the points group of match:&lt;matchId&gt;:balls that have been pending for at least minIdleMs (up to 100, from the start of the pending list). For each, in order, await handle({ id, ...fields }) and acknowledge it. Return the ids handled, and [] when none was idle long enough.",
+            "The Check lets w1 take three balls and w3 take and acknowledge two. With minIdleMs 60000 straight away nothing comes back; after 150 ms, with minIdleMs 100, w1's three balls come back and nothing is left pending.",
+            "Farhan will ask: chapter 14 built a queue on a list. For the ball feed, a list queue or a stream, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "XADD and ids: add an entry, with an id Redis makes from its clock.",
+        "XRANGE, XREVRANGE and XLEN: read a range of entries, newest first, and count them.",
+        "MAXLEN ~: keep a stream near a length, cheaply.",
+        "XREAD with BLOCK: read after an id, and wait for the next entry.",
+        "Consumer groups: XGROUP CREATE, XREADGROUP with >, and XACK.",
+        "XPENDING and XAUTOCLAIM: see the entries a worker never finished, and take them over."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/queues",
+          "text": "14. Queues"
+        },
+        {
+          "href": "/learn/redis/pub-sub",
+          "text": "16. Publish and subscribe, live scores"
+        }
+      ],
+      "metaDescription": "Learn to keep GullyXI's ball-by-ball feed in a Redis stream: add balls with ids Redis makes, keep the stream short, read a range or everything after an id…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/streams",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "pub-sub",
+      "partNumber": 2,
+      "partTitle": "Redis from Node.js",
+      "title": "Publish and subscribe, live scores",
+      "eyebrow": "Redis · Chapter 16 of 26",
+      "lead": "By the end of this chapter you can push each ball to every app server the moment it happens with PUBLISH, listen with SUBSCRIBE and PSUBSCRIBE from ioredis on a connection of their own, say what fire-and-forget means for a phone that was offline, and know when Redis can tell you that a key expired. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can push each ball to every app server the moment it happens with PUBLISH, listen with SUBSCRIBE and PSUBSCRIBE from ioredis on a connection of their own, say what fire-and-forget means for a phone that was offline, and know when Redis can tell you that a key expired. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis from Node.js",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rhea</strong> wants the score on every fan's phone within a second of the ball. Phones keep a live connection to one of GullyXI's app servers, and there are thirty app servers on match night. The scorer's ball has to reach all thirty, and each passes it on to its own phones.</p>\n<p>The streams of chapter 15 could do it: thirty servers each blocking on XREAD after their last id. But that is thirty readers keeping thirty positions, a stream to trim, and history no one here needs: a server that restarts wants the score now, not every ball it missed. And having every phone ask for the score every two seconds is worse: two lakh phones make a lakh requests a second, almost all answering \"no change\".</p>\n<p>What fits is a loudspeaker: the scorer says the ball once, everyone listening hears it at once, and no one keeps a copy. That is Redis's <strong>publish and subscribe</strong>, pub/sub for short.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "publish-ball.js: publish a ball",
+          "interview": false,
+          "body": [
+            "Export publishBall(redis, matchId, ball). Publish the whole ball as JSON text (JSON.stringify of the object you are given) on the channel match:&lt;matchId&gt;:live, and return Redis's reply: how many subscribers heard it.",
+            "The Check publishes with no one listening (the reply is 0), then with two phones subscribed to match:2001:live (the reply is 2, and both get the same JSON, which parses back into the ball), while a phone on match:2002:live hears nothing. Publishing stores nothing: Redis must have no keys afterwards."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "scoreboard.js: a scoreboard that listens",
+          "interview": false,
+          "body": [
+            "Export subscribeScores(redis, matchId, onBall). Make a connection of its own with redis.duplicate() (the client you are given must never subscribe), subscribe it to match:&lt;matchId&gt;:live, and call onBall(ball) for every message, with the JSON parsed back into an object.",
+            "Resolve only once the subscription is in place (the Check publishes straight after), to a function stop(). stop() unsubscribes and then closes the connection you made, so Redis has as many connections as before.",
+            "The Check publishes three balls on match:2001:live and one on match:2002:live: onBall gets the three, in order. After stop() no one is subscribed to match:2001:live, and the client you were given still answers PING."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "all-matches.js: every match with one pattern",
+          "interview": false,
+          "body": [
+            "Export watchAllMatches(redis, onBall). On a duplicate of redis, subscribe with one pattern to every channel match:&lt;any id&gt;:live (the Check counts one pattern and no plain channel subscriptions). For each message call onBall(matchId, ball): the match id as a number, taken from the channel's name (2001 from match:2001:live), and the ball parsed from JSON.",
+            "Resolve once subscribed, to a function stop() that unsubscribes the pattern and closes the connection you made.",
+            "The Check publishes on match:2001:live, match:2001:chat, match:2002:live and match:2028:live: onBall gets 2001, 2002 and 2028, in order, and never the chat message."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: live-score.js, a phone that opens mid-match",
+          "interview": true,
+          "body": [
+            "Export openScoreCard(redis, matchId, onScore). Subscribe a duplicate of redis to match:&lt;matchId&gt;:live, where each message is a ball as JSON, and read the newest entry of the stream match:&lt;matchId&gt;:balls (chapter 15; its fields are text). Call onScore with a score line, \"&lt;total&gt;/&lt;wickets&gt; (&lt;over&gt;)\", for the newest ball in the stream first (before openScoreCard resolves), and then for every live ball. A match with no stream yet gives no first line.",
+            "Subscribe first, then read the stream, so a ball bowled in between cannot be missed (the Check watches the order Redis ran them). Resolve to a function stop() that unsubscribes and closes the connection you made.",
+            "The Check puts the first 11 balls of match 2001 in the stream: onScore gets \"27/1 (1.5)\", then \"27/1 (1.6)\" when the 12th ball is published. Match 2002 has no balls: nothing, until its first live ball gives \"4/0 (0.1)\".",
+            "Farhan will ask: for live scores, pub/sub or a stream?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "PUBLISH: send a message on a channel; the reply counts who heard it.",
+        "SUBSCRIBE and UNSUBSCRIBE: listen to channels, and stop.",
+        "A subscriber's connection: why it gets its own, and ioredis's message event.",
+        "Fire and forget: what a subscriber that was not there misses.",
+        "PSUBSCRIBE: listen to every channel that matches a pattern.",
+        "Keyspace notifications: Redis telling you a key expired, in one section."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/streams",
+          "text": "15. Streams, the ball-by-ball feed"
+        },
+        {
+          "href": "/learn/redis/pipelines",
+          "text": "17. Pipelines, many commands, one round trip"
+        }
+      ],
+      "metaDescription": "Learn to push each ball to every app server the moment it happens with PUBLISH, listen with SUBSCRIBE and PSUBSCRIBE from ioredis on a connection of their…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/pub-sub",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "pipelines",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Pipelines, many commands, one round trip",
+      "eyebrow": "Redis · Chapter 17 of 26",
+      "lead": "By the end of this chapter you can say what a round trip costs and measure it, send many commands in one round trip with an ioredis pipeline, read its [err, value] results and handle the one that failed, and choose between a pipeline and MULTI. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a round trip costs and measure it, send many commands in one round trip with an ioredis pipeline, read its [err, value] results and handle the one that failed, and choose between a pipeline and MULTI. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "3 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Before the toss, GullyXI loads every fan's card into Redis, and the contest page reads the cards of the fans on screen. <strong>Gurpreet</strong> timed the loader on match night: it wrote one fan, waited for Redis to say OK, wrote the next, waited again. Redis was idle almost the whole time; the time went on waiting.</p>\n<p>Every command you have sent so far, from redis-cli or with <code>await redis.get(...)</code>, makes a <strong>round trip</strong>: the command travels to Redis, Redis does a few microseconds of work, the reply travels back, and only then does your code send the next command. On the same machine a trip is tens of microseconds; between two machines in a data centre it is more, and on match night every one of them is paid two lakh times over. The Redis commands you know cannot help: each one is its own trip. What is missing is a way to send many commands <strong>without waiting</strong> for each reply, and to get all the replies back together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "load-fans.js: load 400 fans with one pipeline",
+          "interview": false,
+          "body": [
+            "Export loadFans(redis, fans). For every fan in the list (gullyxiData().fans, 400 of them), write the hash fan:&lt;id&gt; with four fields, the fan's own values: name, handle, city and joined. fan:u1001 becomes { name: 'Ananya Mishra', handle: 'ananya347', city: 'Nagpur', joined: '2025-02-12' }.",
+            "Send every write in one pipeline, run once: the Check counts the pipelines you make (exactly 1) and the hash writes sent one by one outside it (none). Return how many fans were written: the results that came back without an error, 400 for the full list."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fan-cards.js: read many, and handle the one that fails",
+          "interview": false,
+          "body": [
+            "Export readFanCards(redis, ids). Read the whole hash fan:&lt;id&gt; for every id, all in one pipeline (the Check counts exactly 1 pipeline and no hash reads sent one by one), and return { cards, missing, failed }:",
+            "cards is an object from each found fan's id to its hash as an object ({ name, handle, city, joined }); missing is the list of ids that have no fan:&lt;id&gt; key, in the order asked; failed is the list of ids whose read answered an error, in order. For no ids, return { cards: {}, missing: [], failed: [] }.",
+            "The Check loads the first 20 fans, turns fan:u1013 into a plain string (an old bug), and asks for u1001, u1013, u1999, u1002, u1888 and u1020: u1013 is failed, u1999 and u1888 are missing, and the other three are cards."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: pay-entry.js, pipeline or MULTI",
+          "interview": true,
+          "body": [
+            "payEntryFee(redis, fanId, contestId, feePaise) takes the fee out of the string wallet:&lt;fanId&gt; (paise), adds it to contest:&lt;contestId&gt;:prize_pool, and adds fanId to the set contest:&lt;contestId&gt;:fans. It returns the wallet after the fee, as a number. With wallet:u1010 at 50000 and contest:74:prize_pool at 170000, paying 9900 returns 40100 and leaves the pool at 179900.",
+            "It sends the three commands in a plain pipeline. The numbers come out right, but another client can run its commands between them: Venkat's audit once saw the fee in neither place. Fix it: keep one round trip, and make the three run together with nothing from another client in between, using MULTI and EXEC (the Check counts one MULTI and one EXEC for one payment, and no WATCH).",
+            "Farhan will ask: pipeline or MULTI, which one, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "A round trip: what it costs, measured in the lab.",
+        "MGET: the simplest batch, many keys in one command.",
+        "pipeline() and exec(): many commands in one round trip.",
+        "[err, value] pairs: one result per command, and an error that stops nothing.",
+        "multi() or pipeline(): atomic, or only batched.",
+        "enableAutoPipelining: ioredis batching for you, in a line."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/pub-sub",
+          "text": "16. Publish and subscribe, live scores"
+        },
+        {
+          "href": "/learn/redis/lua-scripts",
+          "text": "18. Lua scripts, several steps in one command"
+        }
+      ],
+      "metaDescription": "Learn to say what a round trip costs and measure it, send many commands in one round trip with an ioredis pipeline, read its [err, value] results and handle…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/pipelines",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "lua-scripts",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Lua scripts, several steps in one command",
+      "eyebrow": "Redis · Chapter 18 of 26",
+      "lead": "By the end of this chapter you can run a small Lua script inside Redis with EVAL, pass it keys and arguments, call Redis from it with redis.call and redis.pcall, load it once and run it by its hash with EVALSHA, define it as a command in ioredis, and say why a script is a better tool than WATCH for a check followed by a change. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can run a small Lua script inside Redis with EVAL, pass it keys and arguments, call Redis from it with redis.call and redis.pcall, load it once and run it by its hash with EVALSHA, define it as a command in ioredis, and say why a script is a better tool than WATCH for a check followed by a change. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "3 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8 took the last spot of a contest with WATCH and MULTI: watch the count, read it, and run the change only if nobody touched the count in between. It is correct. It is also slow when everyone arrives at once, which is exactly when the last spots go. A test raced 30 fans, each on its own connection, for the last 3 spots of the Pune Fans League with that WATCH loop:</p>\n<pre><code>30 fans, 3 spots: 3 joined, 27 full\nEXEC answered nil 82 times; 591 commands sent; 28.8 ms</code></pre>\n<p>The answer was right, but 82 transactions were thrown away and retried, and 591 commands went over the wire for 30 fans. <strong>Venkat</strong> has two more of these: a login code that must work exactly once (two phones sending the same OTP at the same moment must not both log in), and a limit on how often a fan can refresh the leaderboard. Each is a read, a decision and a write, and the commands you know can only do the decision in your code, between round trips, where another app server can slip in.</p>\n<p>What Redis offers is to send it the decision too: a short <strong>Lua script</strong> that Redis runs, whole, as one command.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "verify-otp.js: an OTP that works once",
+          "interview": false,
+          "body": [
+            "Export verifyOtp(redis, fanId, code). The fan's OTP is the string otp:&lt;fanId&gt;, with a TTL. If it holds exactly code, delete it and return true. If the code is wrong, leave the key and its TTL as they are and return false; with no OTP, return false.",
+            "Do the compare and the delete in one script with EVAL: the key in KEYS, the code in ARGV. Send nothing else to Redis (the Check records every command your function sends, and expects one script per call). The Check also sends the right code twice at the same moment: exactly one of the two may return true."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "token-bucket.js: a token bucket for leaderboard refreshes",
+          "interview": false,
+          "body": [
+            "Export takeToken(redis, fanId, now = Date.now()), now in milliseconds. Keep a bucket per fan in the hash bucket:&lt;fanId&gt;, with the tokens left and the time it was last updated. A new fan starts with 10 tokens. Each call first refills 1 token per 1000 ms since the last update (fractions count, never above 10), then takes 1 token if at least one whole token is there. The key expires 20000 ms after each call (the Check reads a PTTL from 1 to 20000).",
+            "Return { allowed, tokens }: allowed true or false, and tokens the whole tokens left after this call, rounded down. 11 calls at the same now give tokens 9, 8, ... 0, 0 and only the 11th is refused; 2500 ms later three calls give { true, 1 }, { true, 0 }, { false, 0 }; an hour later only 10 of 12 calls are allowed. Another fan has a bucket of its own.",
+            "All of it runs in one script per call, defined once with ioredis's defineCommand and called by its name, with now passed in ARGV (the Check expects to see EVALSHA, and no other command from your function)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: join-contest.js, the last spots without WATCH",
+          "interview": true,
+          "body": [
+            "Export joinContest(redis, contestId, fanId), using contest:&lt;contestId&gt;:spots_left (a number) and the set contest:&lt;contestId&gt;:fans. Return 'already' when the fan is already in the set (nothing changes), 'full' when spots_left is 0 or the key does not exist, and otherwise take one spot and add the fan, and return 'joined'.",
+            "Do it in one script per call, with both keys in KEYS and the fan id in ARGV, and no WATCH or MULTI (the Check records what your function sends and reads the keys you pass). With 3 spots left in contest 75 and six fans at once, exactly three get 'joined' and three 'full', spots_left ends at '0' and the set holds exactly the fans told joined.",
+            "Farhan will ask: Lua, or WATCH and MULTI, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "EVAL: run a Lua script, with KEYS and ARGV.",
+        "redis.call and redis.pcall: Redis commands from inside a script, and their errors.",
+        "Replies: how Lua values come back (numbers, false, nil).",
+        "A script runs whole: one command at a time again, so keep it short.",
+        "SCRIPT LOAD and EVALSHA: send a script once, run it by its hash.",
+        "defineCommand: a script as an ioredis method."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/pipelines",
+          "text": "17. Pipelines, many commands, one round trip"
+        },
+        {
+          "href": "/learn/redis/locks",
+          "text": "19. Locks, one worker at a time"
+        }
+      ],
+      "metaDescription": "Learn to run a small Lua script inside Redis with EVAL, pass it keys and arguments, call Redis from it with redis.call and redis.pcall, load it once and run…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/lua-scripts",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "locks",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Locks, one worker at a time",
+      "eyebrow": "Redis · Chapter 19 of 26",
+      "lead": "By the end of this chapter you can take a lock in Redis with one SET, give it a lease so a crashed worker cannot hold it for ever, release only your own lock, wait for a busy lock with backoff, stop a slow worker doing damage with a fencing token, and say what Redlock is for. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can take a lock in Redis with one SET, give it a lease so a crashed worker cannot hold it for ever, release only your own lock, wait for a busy lock with backoff, stop a slow worker doing damage with a fencing token, and say what Redlock is for. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>When match 2001 ends, <strong>Venkat</strong>'s payout job pays the winners of every contest: ₹11,000 in the Mega Contest alone. GullyXI runs the job on two workers, so it still runs if one machine is down. Usually that is fine. Last week both started it at the same moment for contest 74, and the winners were paid twice. Getting that money back from fans took a week of apologetic emails.</p>\n<p>What the two workers need is a <strong>lock</strong>: a sign on the door that says \"someone is doing this\", which only one of them can hang up at a time, which the other can see, and which comes down by itself if the worker holding it dies. A row in the main database could do it, slowly, and with nothing to remove it when a worker crashes. Every app server already talks to Redis, and Redis runs one command at a time, which is exactly what \"only one of them\" needs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "acquire.js: take a lock",
+          "interview": false,
+          "body": [
+            "Export acquireLock(redis, name, ttlMs). Take the lock lock:&lt;name&gt; (lock:payout:71 for the name payout:71) with one command that sets it only if it does not exist and gives it a lease: it expires by itself after ttlMs milliseconds (the Check reads a PTTL above ttlMs minus 1000 and at most ttlMs).",
+            "The value is a new random token for every acquire, at least 16 characters (crypto's randomUUID gives 36). Return the token when you got the lock, and null when it was taken (the key stays as it was). Five acquires of one lock at the same moment: exactly one gets a token."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: release.js, release only your own lock",
+          "interview": true,
+          "body": [
+            "releaseLock(redis, name, token) releases with a plain DEL of lock:&lt;name&gt;. Contest 74 was paid twice: worker A's 10 s lease ran out while the bank was slow, worker B took the lock, A finished and its DEL deleted B's lock, and worker C took it and paid again.",
+            "Fix it: delete lock:&lt;name&gt; only if it still holds token, and return true when you deleted it, false otherwise (another worker's lock stays exactly as it is, and a lock that is gone gives false). Compare and delete in one script (chapter 18), key in KEYS and token in ARGV; the Check records the commands your function sends and accepts only scripts.",
+            "Farhan will ask: why is releasing a lock with a plain DEL wrong?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "with-lock.js: a withLock helper",
+          "interview": false,
+          "body": [
+            "Export withLock(redis, name, ttlMs, fn, { retries = 5, delayMs = 50 } = {}), using your acquireLock and releaseLock (imported from Tasks 1 and 2). Try to acquire lock:&lt;name&gt; with ttlMs. While it is busy, wait and try again, up to retries more times, waiting delayMs the first time and twice as long each time after (50, 100, 200, 400, 800 ms by default). If it is still busy, throw new Error('lock busy: &lt;name&gt;') (for example 'lock busy: job:c') without calling fn and without touching the other worker's lock.",
+            "With the lock, return await fn(), and release the lock whether fn returned or threw; if fn threw, the same error goes on to the caller.",
+            "The Check gives up after retries 2 and delayMs 30 (it must wait at least 80 ms in all), gets a lock that frees after 120 ms with the defaults, and runs two withLock calls on one lock at once: both finish, never at the same time."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "payout.js: the payout runs once",
+          "interview": false,
+          "body": [
+            "Export runPayout(redis, contestId, pay). Use your withLock on the name payout:&lt;contestId&gt; (so the key is lock:payout:&lt;contestId&gt;), with ttlMs 10000 and the default retries. Inside the lock: if payout:&lt;contestId&gt;:done exists, return 'skipped'; otherwise take a fencing token by adding 1 to payout:&lt;contestId&gt;:fence (it starts at 1), await pay(token), then set payout:&lt;contestId&gt;:done and return 'paid'.",
+            "If withLock gives up ('lock busy: payout:&lt;contestId&gt;'), return 'skipped'. If pay throws, the error goes on to the caller and done is not set, so the next run pays, with fencing token 2.",
+            "The Check starts two workers for contest 71 at once, with a pay that takes 100 ms: one returns 'paid', the other 'skipped', pay runs once with token 1, and a third worker later returns 'skipped'."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "SET with NX and PX: take a lock in one command, with a lease.",
+        "A random token: a lock that knows who holds it.",
+        "Releasing your own lock only: chapter 18's compare-and-delete.",
+        "Retrying with backoff: waiting for a busy lock without hammering Redis.",
+        "Fencing tokens: INCR numbers that stop a worker whose lease ran out.",
+        "Redlock, in a paragraph."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/lua-scripts",
+          "text": "18. Lua scripts, several steps in one command"
+        },
+        {
+          "href": "/learn/redis/keyspace-design",
+          "text": "20. Designing the keyspace"
+        }
+      ],
+      "metaDescription": "Learn to take a lock in Redis with one SET, give it a lease so a crashed worker cannot hold it for ever, release only your own lock, wait for a busy lock…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/locks",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "keyspace-design",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Designing the keyspace",
+      "eyebrow": "Redis · Chapter 20 of 26",
+      "lead": "By the end of this chapter you can name every GullyXI key from one module with a version in it, choose between one hash and many keys by measuring them, build an index with sets, find the biggest keys without blocking Redis, and keep a hot key from melting the one server that holds it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can name every GullyXI key from one module with a version in it, choose between one hash and many keys by measuring them, build an index with sets, find the biggest keys without blocking Redis, and keep a hot key from melting the one server that holds it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>GullyXI's Redis now holds everything from the last nineteen chapters: the match centre, logins, sessions, leaderboards, queues and streams. Each chapter chose its own key names, and it shows. <strong>Gurpreet</strong> found <code>fan:u1002</code> holding a string from an old feature while the new profile code wanted a hash there; her memory graph jumped by 40 MB after a deploy and nobody could say which keys did it; and at the toss one key, the opener's match centre, took more reads than the rest of Redis together.</p>\n<p>Redis has no tables and no schema. A key is just a name, and every key lives in one big space of names, so the <strong>names are the design</strong>: they decide what collides, what you can find, what you can delete, and what you can move. <strong>Farhan</strong> wants the design written down, in code, before the next match night.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "keys.js: a module of key names",
+          "interview": false,
+          "body": [
+            "Write makeKeys(version) in keys.js, with version v1 when it is left out. It returns an object of four functions that make key names: gx, the version, then the parts, joined by colons. fan('u1001') makes gx:v1:fan:u1001, city('Pune') makes gx:v1:fans:city:pune (the city in lower case), page(2001) makes gx:v1:page:match:2001 and board(71) makes gx:v1:board:contest:71; with makeKeys('v2'), page(2003) makes gx:v2:page:match:2003.",
+            "An id or a city that is empty or missing, or holds a colon, a space or a star, throws an Error. So does a version that is not the letter v followed by a number (1 and v1:x both throw)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "city-index.js: fans by city",
+          "interview": false,
+          "body": [
+            "In city-index.js, saveFans(redis, fans) saves each fan ({ id, name, handle, city }) as the hash gx:v1:fan:&lt;id&gt; with the fields name, handle and city, and adds the id to the set gx:v1:fans:city:&lt;city in lower case&gt;. It makes no other keys and returns how many fans it saved (400 for GullyXI's fans, which the Check passes).",
+            "fansIn(redis, city) returns the ids in that city's set, sorted, for a city in any case, and [] for a city with no fans. It reads the set only: no SCAN, no KEYS, no HGETALL.",
+            "moveFan(redis, fanId, newCity) changes the fan's city field and moves the id from the old city's set to the new one's, and returns true. A move to the fan's own city leaves the fan in it. A fan with no hash returns false and changes nothing."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "biggest.js: find the biggest keys",
+          "interview": false,
+          "body": [
+            "In biggest.js, biggestKeys(redis, pattern, n) walks every key that matches pattern with SCAN (never KEYS), asks MEMORY USAGE for each with its default sampling, and returns the n biggest as a list of { key, bytes }, biggest first, equal sizes in key order. Each key appears once even when SCAN hands it out twice; a pattern with no keys returns [].",
+            "The Check fills a Redis with fan hashes, a 3,000-item list, a big set, a sorted set, a page and keys under another prefix, and compares your list with MEMORY USAGE of every gx:v1 key."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: hot-key.js, a hot key on match night",
+          "interview": true,
+          "body": [
+            "In hot-key.js, makePageReader(redis, ttlMs) (ttlMs 1000 when left out) returns readPage(matchId, now), with now in milliseconds and Date.now() when left out. readPage answers the text of gx:v1:page:match:&lt;matchId&gt;, or null when the key does not exist.",
+            "Each reader keeps its own copy of each page for ttlMs: 200 reads at once at the same now send one GET; a read at now + 999 sends none; a read at now + 1000 asks Redis again. A missing page is never kept, so every read of it asks Redis. Two readers (two app servers) each ask Redis for their own copy.",
+            "Farhan will ask: why does a hot key not get faster when you add Redis servers, and what does each local copy cost you?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A naming scheme with a version: gx:v1: in front of every key, made by one module.",
+        "OBJECT ENCODING and MEMORY USAGE: how Redis stores a key, and its bytes.",
+        "An index with sets: a second copy of one fact, so one read answers a question.",
+        "Big keys: finding them with SCAN and MEMORY USAGE, and removing them with UNLINK.",
+        "Hot keys: why one key can overload one server, and a copy in each app server.",
+        "A TTL on everything cached, and moving to a new scheme without a flag day."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/locks",
+          "text": "19. Locks, one worker at a time"
+        },
+        {
+          "href": "/learn/redis/persistence",
+          "text": "21. Persistence"
+        }
+      ],
+      "metaDescription": "Learn to name every GullyXI key from one module with a version in it, choose between one hash and many keys by measuring them, build an index with sets, find…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/keyspace-design",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "persistence",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Persistence",
+      "eyebrow": "Redis · Chapter 21 of 26",
+      "lead": "By the end of this chapter you can say exactly what a crash takes from Redis, take snapshots (RDB) and keep an append-only file (AOF), choose how often that file is synced, turn the AOF on in a running server without losing a key, and choose the right persistence for each of GullyXI's Redis servers. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say exactly what a crash takes from Redis, take snapshots (RDB) and keep an append-only file (AOF), choose how often that file is synced, turn the AOF on in a running server without losing a key, and choose the right persistence for each of GullyXI's Redis servers. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "3 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1 said memory has two costs, and this chapter is about the second: <strong>memory is lost when the server stops</strong>. GullyXI's Redis now holds more than copies. Sessions live only there (chapter 12), the points queue holds jobs nobody else has (chapter 14), and <strong>Venkat</strong> wants fans' wallets, in paise, in a Redis of their own, where a lost change is a fan's lost money.</p>\n<p>In March <strong>Gurpreet</strong> restarted the sessions Redis for a security patch, and every fan was logged out at once: the app's \"log in again\" screen, two lakh times, an hour before a match. Then she turned on the append-only file in its config and restarted again, and the Redis came back <strong>empty</strong>. <strong>Farhan</strong> wants every Redis at GullyXI to have a persistence setting someone chose on purpose.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "wallets.conf: wallets that survive a crash",
+          "interview": false,
+          "body": [
+            "Write wallets.conf, redis.conf lines for Venkat's wallets Redis: the append-only file on, and an fsync of it on every write (appendfsync always). Leave out port, dir and the rest: the Check sets them.",
+            "The Check starts a Redis from your file and reads its appendonly (yes) and appendfsync (always). Then it changes 50 wallets with HINCRBY, kills Redis as a power cut would, starts another Redis from your file on the same folder, and reads all 50 balances back, the very last change included."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "snapshot.js: a snapshot taken from code",
+          "interview": false,
+          "body": [
+            "In snapshot.js, snapshot(redis) starts a snapshot in the background with BGSAVE, waits until INFO persistence says rdb_bgsave_in_progress:0, throws an Error if rdb_last_bgsave_status is not ok, and returns LASTSAVE (unix seconds) read after the save.",
+            "When another snapshot is already running, BGSAVE fails with an error whose message has in progress in it: then wait for that save to finish and start yours, so writes made during it are saved too. Rethrow any other error.",
+            "The Check slows the save down on purpose, so returning before it is done shows. It calls snapshot once, then again while a save it started itself is running and after one more write, then kills Redis and starts another on the same folder: every key must be there."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: enable-aof.js, the AOF turned on safely",
+          "interview": true,
+          "body": [
+            "The sessions Redis runs on snapshots only (save 60 1 and appendonly no in its sessions.conf). Setting appendonly yes in the conf and restarting brought it back empty, because with the AOF on Redis loads only the AOF, and there was none.",
+            "In enable-aof.js, enableAof(redis) turns the AOF on in the running server with CONFIG SET, waits until INFO persistence says aof_rewrite_in_progress:0 and aof_rewrite_scheduled:0 (throwing if aof_last_bgrewrite_status is not ok), then writes the running settings into the server's own conf file so a restart keeps the AOF on.",
+            "The Check starts a Redis from a sessions.conf with 300 sessions, calls enableAof, reads the conf file for the line appendonly yes, adds a session, kills Redis and starts it from the same sessions.conf on the same folder: all 301 sessions must be there.",
+            "Farhan will ask: which persistence would you choose for the cache, the sessions and the leaderboards, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What a crash loses: an in-memory Redis, killed and started again.",
+        "RDB snapshots: save points, BGSAVE, LASTSAVE and INFO persistence.",
+        "CONFIG GET, CONFIG SET and CONFIG REWRITE: settings, while Redis runs.",
+        "The AOF: appendonly, Redis 7's appendonlydir, appendfsync always, everysec and no, BGREWRITEAOF.",
+        "Turning the AOF on safely, and why a restart can come back empty.",
+        "Choosing, for each kind of data."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/keyspace-design",
+          "text": "20. Designing the keyspace"
+        },
+        {
+          "href": "/learn/redis/memory-and-eviction",
+          "text": "22. Memory and eviction"
+        }
+      ],
+      "metaDescription": "Learn to say exactly what a crash takes from Redis, take snapshots (RDB) and keep an append-only file (AOF), choose how often that file is synced, turn the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/persistence",
+      "index": 20,
+      "number": 21
+    },
+    {
+      "slug": "memory-and-eviction",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Memory and eviction",
+      "eyebrow": "Redis · Chapter 22 of 26",
+      "lead": "By the end of this chapter you can read how much memory Redis uses, give it a limit, choose what it does when the limit is reached, keep an OOM error from taking a page down, measure when a small hash stops being small, and free a big key without a pause. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read how much memory Redis uses, give it a limit, choose what it does when the limit is reached, keep an OOM error from taking a page down, measure when a small hash stops being small, and free a big key without a pause. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1 said memory is limited and dearer than disk. GullyXI pays for it by the gigabyte, and the cache Redis keeps growing: every match's page, every fan's profile copy, every computed board. Without a limit it grows until the machine runs out and the operating system kills the process, and then nothing answers at all.</p>\n<p><strong>Gurpreet</strong> set a limit. The next match night the cache Redis started answering errors to writes, and the match centre went down with it, though the database had the page ready. Then she copied the same settings to the points queue's Redis, and after a busy over <strong>312 scoring jobs</strong> vanished. <strong>Venkat</strong> wants to know why fans' points were wrong. Both Redis servers did exactly what they were told; this chapter is about telling each one the right thing.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "cache.conf: a cache Redis that makes room",
+          "interview": false,
+          "body": [
+            "Write cache.conf, redis.conf lines for GullyXI's cache Redis: a memory limit of 2mb, and when it is full, evict the least recently used key from all keys (allkeys-lru). Leave out port, dir and the rest: the Check sets them.",
+            "The Check starts a Redis from your file, reads maxmemory (2097152 bytes) and maxmemory-policy (allkeys-lru), then writes 5,000 pages of 1 kB into it. No write may be refused, fewer than 5,000 pages are left, evicted_keys is above 0, and the last page written is still there."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "measure.js: a hash against separate keys",
+          "interview": false,
+          "body": [
+            "In measure.js, measureHandles(redis, fans, bucketSize) (bucketSize 100 when left out) stores each fan's handle twice: as the string handle:&lt;id&gt;, and as the field &lt;id&gt; of the hash handles:&lt;bucket&gt;, where bucket is the number in the id divided by bucketSize and rounded down (u1001 goes in handles:10 with buckets of 100, and in handles:1 with buckets of 1000).",
+            "It returns { strings, hashes, encodings }: strings is the MEMORY USAGE of every handle:&lt;id&gt; key added up, hashes the MEMORY USAGE of every handles:&lt;bucket&gt; key added up, and encodings the OBJECT ENCODING of the hashes, each value once, sorted.",
+            "The Check passes GullyXI's 400 fans with buckets of 100 (five hashes, all listpack, far smaller than the strings), then 1,000 other fans, u5000 to u5999, with buckets of 1000: one hash of 1,000 fields, a hashtable."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "full-redis.js: a full Redis must not take the page down",
+          "interview": false,
+          "body": [
+            "In full-redis.js, getMatchCentre(redis, db, matchId) reads page:match:&lt;matchId&gt; and returns it parsed from JSON. On a miss it calls db.getMatchCentre(matchId); a match that does not exist (null) returns null and caches nothing; otherwise it SETs the page as JSON with EX 30 and returns it.",
+            "When that SET fails because Redis is full (a ReplyError whose message starts with OOM), it still returns the page. Any other error is thrown as it is: the Check makes page:match:2002 a hash, and the WRONGTYPE error from reading it must reach the caller.",
+            "The Check calls it on a Redis with room (two opens, one database call, a TTL of 25 to 30 seconds) and on a full Redis with noeviction (the page comes back, one database call, nothing cached)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: queue.conf, the queue Redis loses jobs",
+          "interview": true,
+          "body": [
+            "queue.conf has the cache's settings, copied by mistake to the points queue's own Redis: maxmemory 2mb and maxmemory-policy allkeys-lru. When it filled up, Redis evicted whole queues and 312 scoring jobs vanished.",
+            "Fix it: keep maxmemory 2mb, and make a full Redis refuse new writes with an OOM error instead of removing any key (noeviction). The Check starts a Redis from your file and pushes 6,000 jobs into queue:points:0 to queue:points:4; some pushes must be refused, and every job Redis accepted must still be queued.",
+            "Farhan will ask: noeviction or allkeys-lru, for which of GullyXI's Redis servers, and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "INFO memory: how much memory Redis uses, and its limit.",
+        "maxmemory: the limit, set with CONFIG SET (chapter 21) or in a conf file.",
+        "The OOM error: what a full Redis answers under noeviction.",
+        "The policies: allkeys-lru, allkeys-lfu, volatile-lru, volatile-ttl and noeviction.",
+        "Small hashes are smaller: the listpack and where it stops.",
+        "UNLINK for big keys, measured against DEL."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/persistence",
+          "text": "21. Persistence"
+        },
+        {
+          "href": "/learn/redis/monitoring",
+          "text": "23. Monitoring"
+        }
+      ],
+      "metaDescription": "Learn to read how much memory Redis uses, give it a limit, choose what it does when the limit is reached, keep an OOM error from taking a page down, measure…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/memory-and-eviction",
+      "index": 21,
+      "number": 22
+    },
+    {
+      "slug": "monitoring",
+      "partNumber": 3,
+      "partTitle": "Redis in production",
+      "title": "Monitoring",
+      "eyebrow": "Redis · Chapter 23 of 26",
+      "lead": "By the end of this chapter you can read what Redis says about itself: its hit ratio, its load and its clients from INFO, the slow commands from the slow log, who sent them, what is happening right now with MONITOR and redis-cli --stat, and which keys are big. And you can write a health check that answers even when Redis does not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read what Redis says about itself: its hit ratio, its load and its clients from INFO, the slow commands from the slow log, who sent them, what is happening right now with MONITOR and redis-cli --stat, and which keys are big. And you can write a health check that answers even when Redis does not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Redis in production",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Gurpreet</strong> is on call for match night, and for her a Redis is a box that is fine until it is not. Last season's final went down at 7:31 pm and it took her forty minutes to learn that a dashboard had run KEYS on a million keys every ten seconds. This season she wants a dashboard of her own: how often the cache finds its page, how busy Redis is, how many clients are connected, the slowest commands and who sent them, and a health check the load balancer can trust.</p>\n<p>Redis keeps all of this about itself, and answers it with ordinary commands. Nothing needs to be installed. <strong>Farhan</strong>'s rule is that you read these numbers before you guess.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "hit-ratio.js: the cache's hit ratio",
+          "interview": false,
+          "body": [
+            "In hit-ratio.js, hitRatio(redis) reads INFO stats and returns { hits, misses, ratio }: hits is keyspace_hits and misses is keyspace_misses, both as numbers, and ratio is hits / (hits + misses), or null when there were no reads at all.",
+            "The Check reads it on a fresh Redis ({ hits: 0, misses: 0, ratio: null }), after 6 hits and 2 misses ({ hits: 6, misses: 2, ratio: 0.75 }), and after one more read of a missing hash field."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "slowest.js: the slowest commands",
+          "interview": false,
+          "body": [
+            "In slowest.js, slowest(redis, n) reads the whole slow log and returns its n slowest entries, slowest first, each as { id, micros, command, client }: the entry's id, how many microseconds it ran, its arguments joined with single spaces exactly as logged (ioredis logs names in lower case, like keys team:4999*), and the client's name ('' when it has none). Entries that took equally long go newest first, the bigger id first. An empty slow log returns [].",
+            "The Check logs more than 30 commands, so the slowest one is older than the 10 newest."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "health.js: a health check",
+          "interview": false,
+          "body": [
+            "In health.js, health(redis, timeoutMs) (timeoutMs 500 when left out) asks Redis for PING and INFO. When both answer within timeoutMs and PING says PONG, it returns { ok, reasons, usedMemory, maxMemory, clients }: used_memory, maxmemory and connected_clients from INFO as numbers, reasons ['memory'] when maxmemory is above 0 and used memory is above 90% of it and [] otherwise, and ok true exactly when reasons is [].",
+            "When Redis does not answer within timeoutMs, or answers with an error, it returns exactly { ok: false, reasons: ['down'] }. The Check crashes a Redis and calls health(redis, 300): it must return in well under a second."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: who-ran-keys.js, who ran KEYS?",
+          "interview": true,
+          "body": [
+            "In who-ran-keys.js, whoRanKeys(redis) reads the whole slow log and returns the clients that ran KEYS, each once, sorted: a client's name, or its address (like 127.0.0.1:41822) when it has no name. [] when nobody ran KEYS.",
+            "The Check logs commands from clients named api-1, api-2 and dashboard and one with no name. Some send keys in lower case (ioredis), some KEYS in upper case; a key named keys and a SCAN whose pattern is keys are not KEYS commands.",
+            "Farhan will ask: the slow log shows a KEYS that ran 113 ms. Why does it not show the PING that waited behind it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "INFO and its sections: keyspace_hits and keyspace_misses, instantaneous_ops_per_sec, connected_clients.",
+        "The hit ratio of a cache.",
+        "CLIENT LIST and CLIENT SETNAME: who is connected.",
+        "SLOWLOG: slowlog-log-slower-than, slowlog-max-len, SLOWLOG GET and its entries.",
+        "MONITOR, from ioredis, for a moment only.",
+        "redis-cli --stat and --bigkeys, in the terminal."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/memory-and-eviction",
+          "text": "22. Memory and eviction"
+        },
+        {
+          "href": "/learn/redis/testing-redis-code",
+          "text": "24. Testing Redis code"
+        }
+      ],
+      "metaDescription": "Learn to read what Redis says about itself: its hit ratio, its load and its clients from INFO, the slow commands from the slow log, who sent them, what is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/monitoring",
+      "index": 22,
+      "number": 23
+    },
+    {
+      "slug": "testing-redis-code",
+      "partNumber": 4,
+      "partTitle": "Tested",
+      "title": "Testing Redis code",
+      "eyebrow": "Redis · Chapter 24 of 26",
+      "lead": "By the end of this chapter you can test code that uses Redis against a real Redis, one fresh server a test file, test time without waiting for it, test races by making them happen, test what code does rather than how, and say when a mock client is enough and when it is not. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test code that uses Redis against a real Redis, one fresh server a test file, test time without waiting for it, test races by making them happen, test what code does rather than how, and say when a mock client is enough and when it is not. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tested",
+        "4 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>GullyXI now has nineteen chapters of Redis code, and every one of them has a way to be subtly wrong: a limit off by one, a key that never expires, a lock that anyone can release, a cache that stampedes. Each of those bugs passes a quick try in the terminal. <strong>Venkat</strong> found the last one himself: after a change to sessions, sessions stopped expiring, and phones that should have been logged out after half an hour stayed logged in for days. The change had a test, and the test passed.</p>\n<p><strong>Rhea</strong> wants every piece that guards money or match night to have tests that would have caught it. <strong>Farhan</strong> asks one thing of a test: that it <strong>fails when the code is wrong</strong>. A test that passes on broken code is worse than none, because it tells you all is well.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "limiter.test.js: tests that catch two rate-limiter bugs",
+          "interview": false,
+          "body": [
+            "Write vitest tests in limiter.test.js for allowLogin(redis, fanId, now) from limiter.js: at most 5 logins a fan in each minute (the minute is now / 60000 rounded down), counted in login:&lt;fanId&gt;:&lt;minute&gt;, which expires 60 seconds after a login. Use a real Redis from startRedis in gullyxi/testing, as the starter does.",
+            "The Check runs your tests on two correct limiters, the chapter's and one written as a Lua script (all your tests must pass on both), then on two broken ones, each of which must make at least one test fail: one that allows a sixth login in a minute, and one whose count never expires."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "lock.test.js: a test for the lock",
+          "interview": false,
+          "body": [
+            "Write vitest tests in lock.test.js for acquire(redis, name, ttlMs) and release(redis, name, token) from lock.js: acquire takes lock:&lt;name&gt; for ttlMs and returns a random token, or null when someone else holds it; release frees it only for the holder's token and returns true, or false.",
+            "The Check runs your tests on two correct locks, the chapter's and one that releases with WATCH (all must pass), then on three broken ones, each of which must make a test fail: one whose release is a plain DEL whoever holds the lock, one whose SET has no NX so every worker gets it, and one whose SET has no PX so it never expires."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "stampede.test.js: a test for the stampede",
+          "interview": false,
+          "body": [
+            "Write vitest tests in stampede.test.js for getMatchCentre(redis, db, matchId) from match-centre.js: page:match:&lt;matchId&gt; from Redis, or from db.getMatchCentre saved with EX 30, and misses at the same moment share one database call for that match.",
+            "The Check runs your tests on two correct versions (all must pass), then on three broken ones, each of which must make a test fail: one that sends every miss to the database, one that shares a single call between different matches, and one that caches the page for ever."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: session.test.js, a mock or a real Redis",
+          "interview": true,
+          "body": [
+            "Write vitest tests in session.test.js, against a real Redis, for session.js: createSession(redis, fanId, now) stores JSON { fan, created } under session:&lt;id&gt; with EX 1800 and returns the id; getSession(redis, id) returns the object or null; updateSession(redis, id, changes) merges the changes in, keeps the TTL and returns true, or returns false and creates nothing when the session does not exist. The starter's mock test passes on the bug below; you may keep it or delete it.",
+            "The Check runs your tests on two correct versions (all must pass), then on two broken ones, each of which must make a test fail: one whose update drops the TTL (a SET without KEEPTTL), and one that makes a session out of nothing for a missing id.",
+            "Farhan will ask: a mock or a real Redis for these tests, and what can a mock never tell you?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A real Redis per test file: startRedis from gullyxi/testing, FLUSHALL before each test.",
+        "Time: pass now, read TTLs, never sleep; fake timers do not move Redis's clock.",
+        "Races: make them happen with Promise.all.",
+        "Behaviour, not implementation: tests that pass on any correct version.",
+        "A mock or a real Redis, and what a mock can never tell you."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/monitoring",
+          "text": "23. Monitoring"
+        },
+        {
+          "href": "/learn/redis/capstone",
+          "text": "25. Capstone: match night"
+        }
+      ],
+      "metaDescription": "Learn to test code that uses Redis against a real Redis, one fresh server a test file, test time without waiting for it, test races by making them happen…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/testing-redis-code",
+      "index": 23,
+      "number": 24
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Tested",
+      "title": "Capstone: match night",
+      "eyebrow": "Redis · Chapter 25 of 26",
+      "lead": "By the end of this chapter you have built match night for GullyXI's opener, match 2001, in five modules: the cached match centre, the login limit and sessions, the join that never oversells the last spots, the ball feed with its scorers and live scores, and a replay of all 120 balls of Mumbai's innings that drives it end to end. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built match night for GullyXI's opener, match 2001, in five modules: the cached match centre, the login limit and sessions, the join that never oversells the last spots, the ball feed with its scorers and live scores, and a replay of all 120 balls of Mumbai's innings that drives it end to end. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tested",
+        "5 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rhea</strong> has one sentence for this season: the opener must hold. At 7:20 pm two lakh fans open the match centre, log in, and rush the last spots of Winner Takes All. At 7:30 the first ball is bowled, and from then on every ball must reach every phone and move every leaderboard within a second. <strong>Venkat</strong> will check that every paisa of the entry fees adds up, and <strong>Gurpreet</strong> will be watching the dashboard you built in chapter 23.</p>\n<p>You have built every piece on its own. A real match night is all of them at once, and the hard parts are where they meet: one database call for a crowd, a session that slides, a last spot that only one fan gets, a ball that is scored once even with two workers, and points that come out exactly right after the last ball. <strong>Farhan</strong> has one test for the whole thing: replay the innings and compare the boards with the book.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "centre.js: the match centre",
+          "interview": false,
+          "body": [
+            "In centre.js, getMatchCentre(redis, db, matchId) returns page:match:&lt;matchId&gt; parsed from JSON when Redis has it. Otherwise it calls db.getMatchCentre(matchId), saves the page as JSON with EX 30 and returns it; a match that does not exist (null) returns null and saves nothing.",
+            "50 opens of one match at the same moment cost one database call, two different matches opened at the same moment each get their own page, and a later open costs none. The Check reads the TTL (25 to 30 seconds)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fans.js: logins and sessions",
+          "interview": false,
+          "body": [
+            "In fans.js, allowLogin(redis, fanId, now) allows at most 5 logins a fan in each minute (the minute is now / 60000 rounded down), counted in login:&lt;fanId&gt;:&lt;minute&gt;, which expires within 60 seconds; it returns true or false.",
+            "createSession(redis, fanId, now) makes a random id, the hash session:&lt;id&gt; with the fields fan and created (now) and EX 1800, adds the id to the set fan:&lt;fanId&gt;:sessions, and returns the id. getSession(redis, id) returns { fan, created } with created as a number, or null, and sets the session's TTL back to 1800; reading a missing session makes no key. logoutEverywhere(redis, fanId) deletes all of the fan's sessions and the set, and returns how many sessions it ended (0 for a fan with none)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "join.js: the last spots of Winner Takes All",
+          "interview": false,
+          "body": [
+            "In join.js, joinContest(redis, contestId, fanId, feePaise) uses contest:&lt;id&gt;:spots_left (a count), contest:&lt;id&gt;:fans (a set), contest:&lt;id&gt;:pool (paise) and the hash wallet:&lt;fanId&gt; (field balance, in paise). It returns already when the fan is in the set, full when no spots are left, funds when the balance is below the fee or there is no wallet (nothing changes in those three), and otherwise joined: one spot fewer, the fan in the set, the fee taken from the balance and added to the pool.",
+            "The Check sets 10 spots, sends 20 fans with 50000 paise each at the same moment with a fee of 19900: exactly 10 join, 10 are told full, and every wallet and the pool add up. It also tries a fan with too little money, a fan with no wallet, and a fan who joins twice."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "feed.js: the ball feed and the scorers",
+          "interview": false,
+          "body": [
+            "In feed.js, publishBall(redis, ball) adds a ball of balls.json to the stream match:2001:balls with an id Redis makes and the fields seq, over, batter, bowler, runs, wicket (1 or 0), total and wickets in that order, then PUBLISHes the ball as JSON on match:2001:live, and returns the stream id.",
+            "scoreBalls(redis, entries, consumer, count) (count 20 when left out) reads up to count new balls for consumer in the group scorers (made at 0 if it is missing, with no BLOCK), and for each ball adds the batter's points (1 a run, 4 more for a four, 6 more for a six) and the bowler's (25 for a wicket) to the sorted set points:match:2001, and to board:contest:&lt;contest&gt; for every fan whose team (entries.json) has that player, 2x for its captain and 1.5x for its vice-captain. It acknowledges each ball it scored and returns how many (0 when none are left). Two workers run at once, and each ball is scored once."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "replay.js: the whole innings, end to end",
+          "interview": false,
+          "body": [
+            "In replay.js, replayInnings(redis, balls, entries) publishes every ball in order with your publishBall, scores them with your scoreBalls until it returns 0, and returns { balls, top }: balls is how many it published, and top is the top 3 of board:contest:71 as [{ fan, points }] in the order a reverse ZRANGE gives, points as numbers.",
+            "The Check listens on match:2001:live (all 120 balls must arrive), compares points:match:2001 with points.json, compares every contest's board with its own sums, and checks that no ball is left pending in the group scorers."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "centre.js (chapters 10 and 20): cache-aside with one database call for a crowd.",
+        "fans.js (chapters 11 and 12): a fixed-window login limit and sliding sessions.",
+        "join.js (chapters 8, 18 and 19): the last spots, as one script.",
+        "feed.js (chapters 13, 15 and 16): a stream of balls, live scores over pub/sub, and scorers in a consumer group.",
+        "replay.js: the 120 balls end to end."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/testing-redis-code",
+          "text": "24. Testing Redis code"
+        },
+        {
+          "href": "/learn/redis/the-interview",
+          "text": "26. The interview"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built match night for GullyXI's opener, match 2001, in five modules: the cached match centre, the login limit and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/capstone",
+      "index": 24,
+      "number": 25
+    },
+    {
+      "slug": "the-interview",
+      "partNumber": 4,
+      "partTitle": "Tested",
+      "title": "The interview",
+      "eyebrow": "Redis · Chapter 26 of 26",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: paying out once, the top picks of a sliding hour, an exact sliding-window limit, a cache that never stampedes across app servers, and a count that stays exact through retries and a crash. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: paying out once, the top picks of a sliding hour, an exact sliding-window limit, a cache that never stampedes across app servers, and a count that stays exact through retries and a crash. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Tested",
+        "5 tasks",
+        "Redis",
+        "In the all labs plan"
+      ],
+      "why": "<p>The season went well, and GullyXI is hiring a second backend engineer. <strong>Farhan</strong> runs the interviews: \"Short problems, ten minutes each. I am not checking that you remember every option of every command; the docs have them. I am checking that you know what Redis does inside: one command at a time, what a reply means, what a crash keeps.\" <strong>Rhea</strong> liked the round so much that it is now the last chapter of the lab.</p>\n<p>Each question is one idea from an earlier chapter, with no hand-holding: the file has the goal, the Check has the edge cases. Below is a refresher of each idea, with what Farhan listens for. The answers are not here.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: idempotency.js, pay out once",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In idempotency.js, once(redis, key, fn, ttlSeconds) (ttlSeconds 86400 when left out) runs fn only once per key. The first call claims idem:&lt;key&gt; for ttlSeconds, runs fn, keeps its result there (the TTL stays about ttlSeconds) and returns it. A later call with the same key returns the kept result without running fn. A call while fn is still running throws an Error whose message has in progress in it. When fn throws, once forgets the key and rethrows the same error, so a retry runs fn again.",
+            "The Check runs five calls with one key at the same moment (fn must run once: one returns the result, four throw in progress), then reads the TTLs, and retries a payout that failed.",
+            "Farhan will ask: why does reading the key and then setting it pay twice, and which one command claims a key?"
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: trending.js, trending picks this hour",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In trending.js, recordPick(redis, playerId, now) records one pick at now (ms), and topPicks(redis, k, now) returns the k most picked players over the last 60 whole minutes, the current one included (the minute is now / 60000 rounded down), as [{ player, picks }] with picks a number, most first, equal counts in the order a reverse ZRANGE gives, and [] when there are none. Key names are yours, but every key left in Redis must expire within two hours (7200 seconds).",
+            "The Check records 90 minutes of picks, then asks at the end of minute 89 (minutes 30 to 89 count), at the start of minute 59 (minutes 0 to 59), and long after the last pick.",
+            "Farhan will ask: why a sorted set a minute, and what does that cost against a sorted set of every single pick?"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: sliding-limit.js, a sliding window in one script",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In sliding-limit.js, allow(redis, fanId, now, limit, windowMs) (limit 5 and windowMs 60000 when left out) returns true when the fan has had fewer than limit allowed requests with a time after now - windowMs, and then counts this one; otherwise false, and a refused request does not count. The window is the sorted set limit:&lt;fanId&gt;, which must expire within windowMs.",
+            "Each call sends one script and nothing else (EVAL or EVALSHA; the Check records the commands your function sends). Five requests at one moment are allowed and the sixth is not; at now + 59999 still refused; at now + 60000 allowed. 20 requests at one moment from one fan allow exactly 5. A limit of 3 in 10 seconds works too.",
+            "Farhan will ask: why does chapter 11's window need a script to be exact, and what does the script cost Redis?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: never-stampede.js, a cache that never stampedes",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In never-stampede.js, getPage(redis, db, matchId) returns page:match:&lt;matchId&gt; parsed from JSON when it is there. On a miss, only the app server that takes the lock lock:page:match:&lt;matchId&gt; (a random token, a lease) builds the page with db.getMatchCentre, saves it as JSON with EX 30, and releases its own lock. The others wait for the page to appear and return it; a waiter that has waited 2 seconds builds the page itself. A match that does not exist returns null, saves nothing and leaves no lock.",
+            "The Check loads your file three times, as three app servers that share nothing in memory, each with its own client, and opens match 2001 ten times at once from each: one database call in all, the lock gone afterwards.",
+            "Farhan will ask: what happens to the waiters if the server holding the lock dies, and why does the lock need a lease?"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: exact-counter.js, a count exact across a crash",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. In exact-counter.js, countEntry(redis, contestId, entryId) counts an entry of a contest and returns the contest's count after it; the same entry sent again counts once. entryCount(redis, contestId) returns the count, 0 for a contest with none.",
+            "The Check runs Redis with appendonly yes and appendfsync always, counts entries 1 to 50 of contest 71 and sends 41 to 50 again, crashes Redis, starts another on the same folder, then counts 52 to 60 and sends 55 to 60 again: the count must be exact every time.",
+            "Farhan will ask: what would appendfsync everysec lose here, and why is INCR alone never exact with retries?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: say the plan, build the smallest thing that runs, then try the edges.",
+        "Five ideas again, at interview depth: claiming a key (chapters 2, 3 and 19), sorted sets over time (7 and 11), scripts (18), locks across processes (10 and 19), and counts that survive (6, 8 and 21)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/redis/capstone",
+          "text": "25. Capstone: match night"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: paying out once, the top picks of a sliding…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/redis/the-interview",
+      "index": 25,
+      "number": 26
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:05:12.455Z"
+}

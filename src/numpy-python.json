@@ -1,0 +1,1574 @@
+{
+  "title": "NumPy",
+  "description": "NumPy from the first array to broadcasting, statistics, simulation and images, on a real plant's data.",
+  "story": "DhoopGrid runs a solar plant in the Thar desert with 2,400 panels. You turn its raw readings into answers.",
+  "summary": "18 chapters and 73 tasks in NumPy. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "NumPy from the first array to broadcasting, statistics, simulation and images, on a real plant's data. 18 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Work with arrays, shapes, masks and broadcasting",
+    "Clean, summarise and simulate numeric data fast",
+    "Write vectorised code that is easy to check"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Arrays from zero",
+      "chapters": [
+        "why-numpy",
+        "dtypes-and-files",
+        "indexing-and-slicing",
+        "views-and-memory",
+        "masks-and-where",
+        "fancy-indexing"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Shapes and maths",
+      "chapters": [
+        "reshape-and-axes",
+        "aggregation-and-running-totals",
+        "broadcasting",
+        "ufuncs-and-speed",
+        "joining-and-splitting"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Analysis",
+      "chapters": [
+        "sorting-and-unique",
+        "nan-and-missing-data",
+        "statistics",
+        "random-and-simulation"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Real work",
+      "chapters": [
+        "linear-algebra",
+        "grids-and-images",
+        "capstone"
+      ]
+    }
+  ],
+  "id": "numpy-python",
+  "source": "https://labs.chaicode.com/learn/numpy-python",
+  "chapterCount": 18,
+  "taskCount": 73,
+  "chapters": [
+    {
+      "slug": "why-numpy",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Why NumPy, and your first arrays",
+      "eyebrow": "NumPy · Chapter 1 of 18",
+      "lead": "By the end of this chapter you can say why DhoopGrid moves its numbers from Python lists to NumPy, measure the difference yourself, say what an ndarray is (one dtype, one block of memory, a shape), make arrays from lists and from nothing with np.array, np.zeros, np.ones, np.full, np.arange and np.linspace, read an array's shape, dtype, ndim and size, and do arithmetic on every element at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say why DhoopGrid moves its numbers from Python lists to NumPy, measure the difference yourself, say what an ndarray is (one dtype, one block of memory, a shape), make arrays from lists and from nothing with np.array, np.zeros, np.ones, np.full, np.arange and np.linspace, read an array's shape, dtype, ndim and size, and do arithmetic on every element at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "Free chapter"
+      ],
+      "why": "<p>DhoopGrid runs a 1.3 MW solar plant in the Thar desert near Phalodi: 2,400 panels in 40 rows of 60, and every unit it makes is sold on the power exchange in 96 blocks of 15 minutes a day. Every panel reports its output every 15 minutes. That is 230,400 numbers a day from the panels alone, before the inverter logs, the weather, the prices and the drone's thermal images.</p>\n<p><strong>Rukmini</strong>, the founder, wants to know every evening which panels earned less than they should, because a panel that makes 40 % less in October loses money every sunny day until someone notices. <strong>Bhanwar</strong>, the field technician, walks the rows with a drone and a brush and needs a list of the panels to look at by morning. <strong>Meenal</strong>, who runs finance, turns each block's energy and the exchange's price into rupees and wants those sums right.</p>\n<p>Today all of this is spreadsheets and a nightly Python script that loops over every reading, one at a time, in lists. It is slow, it gets slower every time the plant grows, and the code that answers \"which panels in block C were below 80 % at noon?\" is a page of nested loops that nobody wants to touch. <strong>Imran</strong>, DhoopGrid's staff data scientist, is moving it all to <strong>NumPy</strong>, the library that every data tool in Python is built on (pandas, Matplotlib and scikit-learn all hold their numbers in NumPy arrays). You do it with him. You know Python's lists, loops and functions; this lab starts from there.</p>",
+      "lesson": "<h3>A million numbers, two ways</h3><p>Each panel has an optimiser that reports its volts and amps, and power is volts times amps. Imran makes a million test readings and times both ways in <strong>IPython</strong>, the friendlier Python shell your lab has (type <code>ipython</code> in the terminal). Its <code>%timeit</code> runs a line many times and reports how long one run takes:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: volts = [36.0 + (i % 40) / 10 for i in range(1_000_000)]\n\nIn [3]: amps = [11.0 + (i % 25) / 10 for i in range(1_000_000)]\n\nIn [4]: v = np.array(volts)\n\nIn [5]: a = np.array(amps)\n\nIn [6]: %timeit [x * y for x, y in zip(volts, amps)]\n37 ms ± 601 μs per loop (mean ± std. dev. of 7 runs, 10 loops each)\n\nIn [7]: %timeit v * a\n322 μs ± 430 ns per loop (mean ± std. dev. of 7 runs, 1,000 loops each)</code></pre>\n<p>The list comprehension is the fastest loop plain Python has, and it took 37 milliseconds. <code>v * a</code> did the same million multiplications in 0.32 milliseconds: about 115 times faster. (A μs is a millionth of a second; your numbers will differ a little from run to run.)</p>\n<p>The memory tells the same story:</p>\n<pre><code>In [8]: import sys\n\nIn [9]: sys.getsizeof(volts) + sum(sys.getsizeof(x) for x in volts)\nOut[9]: 32448728\n\nIn [10]: v.nbytes\nOut[10]: 8000000</code></pre>\n<p>The list needs 32 MB for a million numbers; the array needs 8 MB, exactly 8 bytes each.</p>\n<p>Why? A Python list does not hold numbers. It holds <strong>references</strong> to float objects, each one a separate object somewhere in memory with its own type and count of users. To multiply, Python's loop takes each reference, finds the object, checks its type, multiplies, and makes a new float object for the answer, a million times over. A NumPy array holds the numbers themselves, side by side in one block of memory, all of the same type. <code>v * a</code> hands the two blocks to a loop written in C that multiplies them straight through, with no type checks and no objects on the way.</p>\n<h3>What an ndarray is</h3><p>NumPy's array type is the <strong>ndarray</strong>, an n-dimensional array. The day's panel readings are in <code>/workspace/data/power_day.npy</code>, a file NumPy wrote (chapter 2 covers files; <code>np.load</code> reads one):</p>\n<pre><code>import numpy as np\n\nday = np.load(\"/workspace/data/power_day.npy\")\nprint(type(day))\nprint(day.shape)\nprint(day.ndim, day.size)\nprint(day.dtype, day.itemsize, day.nbytes)</code></pre>\n<pre><code>&lt;class 'numpy.ndarray'&gt;\n(96, 40, 60)\n3 230400\nfloat64 8 1843200</code></pre>\n<p>Every ndarray is three things:</p>\n<ul><li><strong>A shape</strong>: the length of each dimension. <code>(96, 40, 60)</code> is 96 blocks of the day, each a grid of 40 rows by 60 columns of panels. The dimensions are called <strong>axes</strong>.</li><li><strong>One dtype</strong>: the type of every element, here <code>float64</code>, a decimal number in 8 bytes (<code>itemsize</code>).</li><li><strong>One block of memory</strong>: <code>nbytes</code> is 230,400 times 8 bytes, 1,843,200, and nothing else.</li></ul>\n<p><code>ndim</code> is the number of axes (3) and <code>size</code> the number of elements (96 × 40 × 60 = 230,400). These are <strong>attributes</strong>, values the array carries, so they have no brackets: <code>day.shape</code>, not <code>day.shape()</code>.</p>\n<h3>One dtype for the whole array</h3><p>Because an array is one block of same-sized elements, every element has the same dtype. NumPy picks one that can hold everything you give it:</p>\n<pre><code>print(np.array([450, 452, 0]).dtype)\nprint(np.array([450, 452.5, 0]))\nprint(np.array([450, \"dead\", 0]))</code></pre>\n<pre><code>int64\n[450.  452.5   0. ]\n['450' 'dead' '0']</code></pre>\n<p>Whole numbers make an <code>int64</code> array. One decimal makes every element a float (<code>450.</code> is how NumPy prints 450.0). One string makes them <strong>all strings</strong> (dtype <code>&lt;U21</code>), and you can no longer do sums with them: a \"dead\" panel belongs in its own array or as 0, never as text among numbers.</p>\n<h3>Making arrays</h3><p>From a list, or a list of lists for two dimensions:</p>\n<pre><code>row = np.array([441.2, 438.9, 0.0, 445.1])\nprint(row)\ngrid = np.array([[441, 438, 0], [447, 452, 449]])\nprint(grid)\nprint(grid.shape, grid.ndim, grid.size, grid.dtype)</code></pre>\n<pre><code>[441.2 438.9   0.  445.1]\n[[441 438   0]\n [447 452 449]]\n(2, 3) 2 6 int64</code></pre>\n<p>A shape is a <strong>tuple</strong>: <code>(2, 3)</code> is 2 rows of 3, and a 1-D array of 4 has the shape <code>(4,)</code>, a tuple of one. The rows must be the same length, since an array is a rectangle:</p>\n<pre><code>ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.</code></pre>\n<p>From nothing, when you know the shape and fill it later:</p>\n<pre><code>print(np.zeros(4))\nprint(np.zeros((2, 3)))\nprint(np.ones((2, 3), dtype=int))\nprint(np.full((2, 4), 540))</code></pre>\n<pre><code>[0. 0. 0. 0.]\n[[0. 0. 0.]\n [0. 0. 0.]]\n[[1 1 1]\n [1 1 1]]\n[[540 540 540 540]\n [540 540 540 540]]</code></pre>\n<p><code>np.zeros</code> and <code>np.ones</code> make floats unless you pass <code>dtype=</code>; <code>np.full</code> takes its dtype from the value. The shape goes in as <strong>one</strong> value, a tuple. Pass two numbers and the second is taken as the dtype:</p>\n<pre><code>TypeError: Cannot interpret '3' as a data type</code></pre>\n<p>Ranges come two ways:</p>\n<pre><code>print(np.arange(5))\nprint(np.arange(10, 20, 4))\nprint(np.linspace(0, 1, 5))\nprint(np.linspace(6, 7, 3))</code></pre>\n<pre><code>[0 1 2 3 4]\n[10 14 18]\n[0.   0.25 0.5  0.75 1.  ]\n[6.  6.5 7. ]</code></pre>\n<ul><li><code>np.arange(start, stop, step)</code> works like Python's <code>range</code>: it <strong>stops before</strong> <code>stop</code>.</li><li><code>np.linspace(start, stop, num)</code> gives <code>num</code> evenly spaced values and <strong>includes</strong> <code>stop</code>.</li></ul>\n<p>Use arange for whole numbers. With a decimal step it can surprise you, because 0.1 cannot be stored exactly and the last step lands just under the stop:</p>\n<pre><code>print(np.arange(1, 1.3, 0.1))</code></pre>\n<pre><code>[1.  1.1 1.2 1.3]</code></pre>\n<p>1.3 was supposed to be left out. When you know how many values you want between two ends, use linspace.</p>\n<h3>Arithmetic on every element</h3><p>Arithmetic between two arrays of the same shape works <strong>element by element</strong>: the first with the first, the second with the second. A single number is used with every element:</p>\n<pre><code>morning = np.array([212.4, 208.9, 0.0, 215.0])\nnoon = np.array([451.0, 447.3, 0.0, 455.8])\nprint(noon - morning)\nprint(noon / 1000)\nprint(noon * 2)</code></pre>\n<pre><code>[238.6 238.4   0.  240.8]\n[0.451  0.4473 0.     0.4558]\n[902.  894.6   0.  911.6]</code></pre>\n<p>Every operation makes a <strong>new array</strong> and leaves the others as they were. <code>/</code> always gives floats, even from two int arrays. It works the same for any number of axes: two <code>(40, 60)</code> grids subtract cell by cell. Arrays of different shapes cannot be paired off one to one:</p>\n<pre><code>ValueError: operands could not be broadcast together with shapes (3,) (2,)</code></pre>\n<p>(\"Broadcast\" is NumPy's rule for when shapes may differ, chapter 9.)</p>\n<h3>Lists are not arrays</h3><p>The same operators mean something else on lists:</p>\n<pre><code>readings = [451.0, 447.3]\nprint(readings * 2)\nprint(readings + [455.8])\nprint(readings / 1000)</code></pre>\n<pre><code>[451.0, 447.3, 451.0, 447.3]\n[451.0, 447.3, 455.8]\nTraceback (most recent call last):\n  File \"/workspace/chapters/01-why-numpy/lists.py\", line 4, in &lt;module&gt;\n    print(readings / 1000)\n          ~~~~~~~~~^~~~~~\nTypeError: unsupported operand type(s) for /: 'list' and 'int'</code></pre>\n<p>On a list, <code>* 2</code> repeats it and <code>+</code> joins two lists; there is no <code>/</code> at all. A list is a container of anything; an array is numbers, and its operators do maths. Data read from a file or a spreadsheet often arrives as lists, so turn it into an array with <code>np.array</code> first.</p>\n<h3>Your turn</h3><p>Four tasks, one file each. Task 1 makes an array from Bhanwar's noon readings and prints it with its shape, dtype, ndim and size; the Check runs it with other readings too, so print what the array says. Task 2 makes arrays from nothing: mind which range includes its end. Task 3 works out a block's energy in one line of arithmetic, with no loop. Task 4 is an interview question: Meenal's revenue function multiplies two lists, and Imran will ask why <code>*</code> works on arrays and not on lists. Run each file with <code>python3 file.py</code>, or try lines in <code>ipython</code> first.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "noon_row.py: one row at noon",
+          "interview": false,
+          "body": [
+            "Bhanwar read eight panels of row 12 at noon, in watts, and the starter keeps them in a list in the line watts = [470.4, 453.9, 463.1, 452.6, 455.3, 463.4, 454.0, 467.9]. Keep that line as it is. Make a NumPy array from the list, then print the array, and under it four lines: shape: and the array's shape, dtype: and its dtype, ndim: and its number of dimensions, size: and its number of elements. For this list the five lines are exactly:",
+            "[470.4 453.9 463.1 452.6 455.3 463.4 454.  467.9]",
+            "shape: (8,)",
+            "dtype: float64",
+            "ndim: 1",
+            "size: 8",
+            "The Check also runs the file with the watts line changed to whole numbers, watts = [440, 451, 0, 447], and to two rows, watts = [[440, 451, 0], [447, 452, 449]]. Then the array prints differently (two rows print as two lines) and its shape, dtype, ndim and size change, so print what the array says, never typed-in text."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "layout.py: arrays from nothing",
+          "interview": false,
+          "body": [
+            "Write three functions in layout.py, each returning a new NumPy array:",
+            "blank_block(rows, cols) returns an array of zeros, as floats, of shape (rows, cols). The Check tries (10, 60) and (4, 3).",
+            "panel_numbers(first, last) returns the whole numbers from first to last with both ends included, as an int array: panel_numbers(1201, 1205) is [1201 1202 1203 1204 1205]. The Check tries 1201 to 1260, 7 to 9, and 5 to 5 (one number).",
+            "check_times(start, stop, n) returns n floats evenly spaced from start to stop with both ends included: check_times(6.0, 18.0, 5) prints as [ 6.  9. 12. 15. 18.]. The Check tries 49 times from 6.0 to 18.0 (every 15 minutes) and 3 from 6.5 to 7.5."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "energy.py: a block's energy, all at once",
+          "interview": false,
+          "body": [
+            "Write energy_kwh(volts, amps, minutes) in energy.py. volts and amps are NumPy arrays of the same shape, one number per panel; minutes is one number. Return each panel's energy in kWh over that many minutes, as a float array of the same shape: the power in watts is volts times amps, and the energy in kWh is the watts times the minutes, divided by 60 and by 1000.",
+            "The Check calls it for a block of shape (10, 60) with 15 and with 5 minutes, and for one row of 3 panels with 60 minutes. Use no Python loop: a for, a while or a comprehension in energy_kwh fails the task."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: revenue.py, lists are not arrays",
+          "interview": true,
+          "body": [
+            "Meenal reads the exchange's file into two Python lists, each block's energy in kWh and each block's price in rupees a MWh, and her block_revenue(kwh, price_rs_mwh) stops with TypeError: can't multiply sequence by non-int of type 'list'. Fix it so it returns each block's revenue in rupees as a NumPy array of floats: the kWh times the price, divided by 1000 (a MWh is 1000 kWh). block_revenue([250.0, 275.5], [3100.0, 2950.0]) is an array of 2 floats.",
+            "The Check calls it with two lists of 4 blocks, with the same numbers as two NumPy arrays, and with two lists of whole numbers; every time it must return a float array of the revenues.",
+            "Imran will ask: why does * work on two arrays but not on two lists, and what does a list times 2 give?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why NumPy: the same work on a million numbers, in a loop and in one array operation, measured.",
+        "The ndarray: one dtype, one block of memory, a shape.",
+        "shape, dtype, ndim and size: what an array tells you about itself.",
+        "Making arrays: np.array from lists, np.zeros, np.ones and np.full from nothing, np.arange and np.linspace for ranges.",
+        "Elementwise arithmetic: +, -, * and / on every element at once, with no loop."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/dtypes-and-files",
+          "text": "2. Dtypes and files"
+        }
+      ],
+      "metaDescription": "Learn to say why DhoopGrid moves its numbers from Python lists to NumPy, measure the difference yourself, say what an ndarray is (one dtype, one block of…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/numpy-python/why-numpy",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "dtypes-and-files",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Dtypes and files",
+      "eyebrow": "NumPy · Chapter 2 of 18",
+      "lead": "By the end of this chapter you can choose a dtype for an array and say what it costs and what it can hold (np.iinfo, np.finfo), spot a silent overflow and a float that is only close, predict the dtype NumPy gives when two dtypes meet, convert on purpose with astype, make arrays shaped like others (np.empty, np.zeros_like, np.full_like, np.eye), and save and load arrays with np.save, np.load, np.savez_compressed, np.savetxt and np.loadtxt. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can choose a dtype for an array and say what it costs and what it can hold (np.iinfo, np.finfo), spot a silent overflow and a float that is only close, predict the dtype NumPy gives when two dtypes meet, convert on purpose with astype, make arrays shaped like others (np.empty, np.zeros_like, np.full_like, np.eye), and save and load arrays with np.save, np.load, np.savez_compressed, np.savetxt and np.loadtxt. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Rukmini</strong> wants every day of the plant kept, so that next October can be compared with this one. One day of panel readings is 1,843,200 bytes of float64; a year of them is 672,768,000 bytes, about 673 MB, and the readings are only good to 0.1 W anyway. <strong>Bhanwar</strong> brightened the drone's photo to see the dust better and the brightest panels went dark, with no error. <strong>Meenal</strong>'s 30 days of blocks and prices arrive as a text file, <code>blocks_30d.csv</code>, and so far the only file you can read is a <code>.npy</code>.</p>\n<p>All three are about the same two things. Every array has a <strong>dtype</strong>, and the dtype decides how many bytes each number takes, which numbers fit, and what happens when they do not. And arrays have to get in and out of files without losing their dtype and shape. With what you know from chapter 1 you would open the CSV, split every line, call <code>float()</code> on every piece in a loop, and still not know how to keep the result for tomorrow.</p>",
+      "lesson": "<h3>A dtype is a size and a range</h3><p>An array is one block of memory with every element the same size, so the dtype tells NumPy how to read the bytes. The name says it: <strong>int</strong> for whole numbers that may be negative, <strong>uint</strong> (unsigned) for whole numbers from 0 up, <strong>float</strong> for decimals, and the number is the bits each one takes (8 bits are one byte).</p>\n<table><thead><tr><th>dtype</th><th>bytes</th><th>holds</th></tr></thead><tbody><tr><td>int8, uint8</td><td>1</td><td>-128 to 127; 0 to 255</td></tr><tr><td>int16, uint16</td><td>2</td><td>-32,768 to 32,767; 0 to 65,535</td></tr><tr><td>int32, uint32</td><td>4</td><td>about ±2.1 billion; 0 to about 4.3 billion</td></tr><tr><td>int64, uint64</td><td>8</td><td>about ±9.2 × 10¹⁸; 0 to about 1.8 × 10¹⁹</td></tr><tr><td>float16, float32, float64</td><td>2, 4, 8</td><td>about 3, 7 and 16 significant digits</td></tr><tr><td>bool</td><td>1</td><td>True or False</td></tr></tbody></table>\n<p>You do not have to remember the table: NumPy tells you. <code>np.iinfo</code> gives a whole-number dtype's range and <code>np.finfo</code> a float dtype's:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: np.iinfo(np.int8)\nOut[2]: iinfo(min=-128, max=127, dtype=int8)\n\nIn [3]: np.iinfo(np.uint8)\nOut[3]: iinfo(min=0, max=255, dtype=uint8)\n\nIn [4]: np.iinfo(np.int64).max\nOut[4]: 9223372036854775807\n\nIn [5]: np.finfo(np.float32)\nOut[5]: finfo(resolution=1e-06, min=-3.4028235e+38, max=3.4028235e+38, dtype=float32)\n\nIn [6]: np.finfo(np.float64)\nOut[6]: finfo(resolution=1e-15, min=-1.7976931348623157e+308, max=1.7976931348623157e+308, dtype=float64)\n\nIn [7]: np.array([440, 451]).dtype\nOut[7]: dtype('int64')</code></pre>\n<p>A float's <code>resolution</code> is how finely it can tell two numbers apart: float32 keeps about <strong>7 significant digits</strong>, float64 about <strong>16</strong>. A reading of 453.9 W needs four, so float32 holds the plant's readings easily, in half the bytes. The last line shows the <strong>default int</strong>: whole numbers with no dtype given become <code>int64</code>, on the lab's Linux and on any 64-bit NumPy 2.</p>\n<h3>Overflow is silent in arrays</h3><p>Suppose the thermal camera stored its temperatures as <code>int8</code>, one byte each. 127 is the largest int8, so watch what adding 10 does:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: temps = np.array([120, 85, 41], dtype=np.int8)\n\nIn [3]: temps + 10\nOut[3]: array([-126,   95,   51], dtype=int8)\n\nIn [4]: temps + 200\n---------------------------------------------------------------------------\nOverflowError                             Traceback (most recent call last)\nCell In[4], line 1\n----&gt; 1 temps + 200\n\nOverflowError: Python integer 200 out of bounds for int8</code></pre>\n<p>120 + 10 is 130, which does not fit in one byte, so the count runs past 127 and <strong>wraps</strong> round to -128 and on up: -126. NumPy gives <strong>no error and no warning</strong>, because checking every element of a big array would slow every sum down. The result keeps the array's dtype, and the wrong number looks like any other.</p>\n<p>The second line is different: <strong>200 itself</strong> does not fit in an int8, and NumPy refuses to turn it into one. So a number that is too big for the dtype raises <code>OverflowError</code>, but a sum that grows too big wraps quietly.</p>\n<p>The cure is a dtype big enough for the answer, before the sum:</p>\n<pre><code>In [5]: temps.astype(np.int16) + 10\nOut[5]: array([130,  95,  51], dtype=int16)</code></pre>\n<h3>Floats are close, not exact</h3><p>A float is stored in binary, and most decimals, like 0.1, have no exact binary form, the way 1/3 has no exact decimal one:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: x = 0.1 + 0.2\n\nIn [3]: x\nOut[3]: 0.30000000000000004\n\nIn [4]: x == 0.3\nOut[4]: False\n\nIn [5]: np.isclose(x, 0.3)\nOut[5]: np.True_</code></pre>\n<p>So <strong>never compare floats with ==</strong>. <code>np.isclose(a, b)</code> asks whether they are within a small tolerance, element by element; <code>np.allclose(a, b)</code> asks whether every element is. Both take <code>atol=</code>, the largest difference you accept, in the array's own units:</p>\n<pre><code>In [6]: w = np.array([453.9, 467.9])\n\nIn [7]: w32 = w.astype(np.float32)\n\nIn [8]: w32\nOut[8]: array([453.9, 467.9], dtype=float32)\n\nIn [9]: w32.astype(np.float64)\nOut[9]: array([453.8999939, 467.8999939])\n\nIn [10]: w32 == w\nOut[10]: array([False, False])\n\nIn [11]: np.allclose(w32, w, atol=0.05)\nOut[11]: True</code></pre>\n<p>float32 prints 453.9, but held as float64 again it shows what it really stores, 453.8999939: off by six millionths of a watt. Not equal, and well within 0.05 W.</p>\n<h3>When two dtypes meet</h3><p>Arithmetic between arrays of two dtypes gives one dtype that can hold both. This is called <strong>promotion</strong>:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: ints = np.array([440, 451])\n\nIn [3]: floats = np.array([0.5, 0.25])\n\nIn [4]: (ints + floats).dtype\nOut[4]: dtype('float64')\n\nIn [5]: small = np.array([3, 4], dtype=np.int8)\n\nIn [6]: medium = np.array([300, 400], dtype=np.int16)\n\nIn [7]: (small + medium).dtype\nOut[7]: dtype('int16')\n\nIn [8]: w32 = np.array([453.9, 467.9], dtype=np.float32)\n\nIn [9]: (w32 + 0.2).dtype\nOut[9]: dtype('float32')\n\nIn [10]: (w32 + np.array([0.2, 0.2])).dtype\nOut[10]: dtype('float64')</code></pre>\n<ul><li>Whole numbers with decimals give <strong>floats</strong>.</li><li>A small int with a bigger int gives the <strong>bigger int</strong>.</li><li>A plain <strong>Python number takes the array's dtype</strong> (NumPy 2's rule): float32 plus 0.2 stays float32, and int8 plus 10 stays int8, which is why the temperatures wrapped. A float64 <strong>array</strong> promotes it.</li></ul>\n<h3>Converting on purpose</h3><p><code>astype</code> makes a <strong>new array</strong> with the dtype you ask for and leaves the original as it was. The drone's thermal image is float64; as float32 it takes half the bytes and prints the same:</p>\n<pre><code>thermal = np.load(\"/workspace/data/thermal_c.npy\")\nsmall = thermal.astype(np.float32)\nprint(thermal.dtype, thermal.nbytes)\nprint(small.dtype, small.nbytes)\nprint(thermal[41, 40:44])\nprint(small[41, 40:44])</code></pre>\n<pre><code>float64 153600\nfloat32 76800\n[41.  53.3 54.4 59. ]\n[41.  53.3 54.4 59. ]</code></pre>\n<p>(<code>thermal[41, 40:44]</code> is four pixels of row 41; chapter 3 teaches it.) Going from floats to whole numbers <strong>cuts off</strong> the decimals, toward zero; it does not round. And any number becomes a bool by \"is it not zero\":</p>\n<pre><code>kw = np.array([3.9, -3.9, 0.6, 451.97])\nprint(kw.astype(int))\nflags = np.array([0, 2, 1, 0])\nprint(flags.astype(bool))\nprint(np.zeros(3, dtype=np.uint8))\nprint(np.array([1, 2, 3], dtype=np.float32))</code></pre>\n<pre><code>[  3  -3   0 451]\n[False  True  True False]\n[0 0 0]\n[1. 2. 3.]</code></pre>\n<p>When you know the dtype from the start, pass <strong><code>dtype=</code></strong> when you make the array, as the last two lines do, instead of making it and converting.</p>\n<h3>Arrays shaped like others</h3><p>Often you need a new array of the same shape as one you have: a fault map for the grid, a result to fill in. The <code>_like</code> functions copy the shape and dtype of an array, not its values:</p>\n<pre><code>row = np.array([441.2, 438.9, 0.0, 445.1])\nprint(np.zeros_like(row))\nprint(np.ones_like(row, dtype=int))\nprint(np.full_like(row, 540))\nprint(np.empty(3))\nprint(np.eye(3))\nprint(np.identity(2, dtype=int))</code></pre>\n<pre><code>[0. 0. 0. 0.]\n[1 1 1 1]\n[540. 540. 540. 540.]\n[1.39066133e-309 9.27121489e-310 9.80845537e-307]\n[[1. 0. 0.]\n [0. 1. 0.]\n [0. 0. 1.]]\n[[1 0]\n [0 1]]</code></pre>\n<ul><li><code>np.zeros_like</code>, <code>np.ones_like</code> and <code>np.full_like</code> take the shape and dtype from the array (<code>full_like</code> gave floats, from the row), unless you pass <code>dtype=</code>.</li><li><code>np.empty</code> only <strong>reserves the memory</strong> and does not clear it, so it holds whatever bytes were there: fast, and safe only when you fill every element yourself before reading it.</li><li><code>np.eye(n)</code> and <code>np.identity(n)</code> are a square grid with ones on the diagonal, which linear algebra (chapter 16) needs.</li></ul>\n<h3>One array in a file: .npy</h3><p><code>np.save</code> writes one array to a <code>.npy</code> file and <code>np.load</code> reads it back, with its <strong>shape and dtype</strong> kept. The file is the array's bytes plus a short header:</p>\n<pre><code>import os\n\nthermal = np.load(\"/workspace/data/thermal_c.npy\")\nnp.save(\"thermal_copy.npy\", thermal)\nback = np.load(\"thermal_copy.npy\")\nprint(back.shape, back.dtype)\nprint(os.path.getsize(\"thermal_copy.npy\"), thermal.nbytes)</code></pre>\n<pre><code>(120, 160) float64\n153728 153600</code></pre>\n<p>153,600 bytes of numbers and 128 of header. (<code>os.path.getsize</code> from Python's standard library gives a file's size in bytes.)</p>\n<h3>Several arrays in one file: .npz</h3><p><code>np.savez(path, name=array, ...)</code> keeps several arrays in one <code>.npz</code> file, each under the name you give it; <code>np.savez_compressed</code> does the same and <strong>compresses</strong> them, like a zip file. <code>np.load</code> of an <code>.npz</code> gives an <strong>NpzFile</strong>, and you read each array by its name, with square brackets as from a dict:</p>\n<pre><code>day = np.load(\"/workspace/data/power_day.npy\")\nthermal = np.load(\"/workspace/data/thermal_c.npy\")\nnp.savez(\"survey.npz\", day=day, thermal=thermal)\nnp.savez_compressed(\"survey_small.npz\", day=day, thermal=thermal)\nprint(os.path.getsize(\"survey.npz\"))\nprint(os.path.getsize(\"survey_small.npz\"))\n\nsurvey = np.load(\"survey_small.npz\")\nprint(survey)\nprint(survey.files)\nprint(survey[\"thermal\"].shape, survey[\"thermal\"].dtype)</code></pre>\n<pre><code>1997306\n222839\nNpzFile 'survey_small.npz' with keys: day, thermal\n['day', 'thermal']\n(120, 160) float64</code></pre>\n<p>Compressed, the bundle is <strong>a ninth</strong> of the size: the day has hours of zeros at night, and repeated bytes compress well. <code>.files</code> lists the names. Give every array a name: passed without one, they are saved as <code>arr_0</code>, <code>arr_1</code>, and nobody remembers which is which.</p>\n<h3>Text files: loadtxt and savetxt</h3><p><code>np.loadtxt</code> reads a text file of numbers into an array. Meenal's CSV has commas between columns and a header line of names, so tell it both:</p>\n<pre><code>path = \"/workspace/data/blocks_30d.csv\"\nnoon = np.loadtxt(path, delimiter=\",\", skiprows=49, max_rows=3,\n                  usecols=(1, 2, 4))\nprint(noon)\nprint(noon.shape, noon.dtype)</code></pre>\n<pre><code>[[  49.   968.  1069.4]\n [  50.   978.5 1076.6]\n [  51.   998.5 1094.2]]\n(3, 3) float64</code></pre>\n<ul><li><strong>delimiter=\",\"</strong>: what separates the columns.</li><li><strong>skiprows=</strong>: how many lines to skip at the top. The header is one line; here 48 more rows of the first day are skipped too, so reading starts at block 49.</li><li><strong>max_rows=</strong>: how many rows to read after that.</li><li><strong>usecols=</strong>: which columns, counting from 0; one number gives a 1-D array, a tuple gives one column for each.</li></ul>\n<p>Everything becomes float64 unless you pass <code>dtype=</code>. Leave out what is not a number, or loadtxt stops at the first piece of text:</p>\n<pre><code>ValueError: could not convert string 'date' to float64 at row 0, column 1.</code></pre>\n<p>(That is the last line; the file has a date column and a header.) The price column, <code>price_rs_mwh</code>, has five blanks, which loadtxt cannot read either: chapter 13 handles missing numbers.</p>\n<p><code>np.savetxt(path, array, fmt=..., delimiter=\",\")</code> writes a 1-D or 2-D array as text; <code>fmt=\"%.1f\"</code> writes one decimal, and <code>header=</code> adds a line of names (with <code>comments=\"\"</code>, or it starts with <code>#</code>):</p>\n<pre><code>noon_kw = np.array([[451.2, 0.0], [447.35, 455.8]])\nnp.savetxt(\"noon_kw.csv\", noon_kw, fmt=\"%.1f\", delimiter=\",\",\n           header=\"west,east\", comments=\"\")\nprint(open(\"noon_kw.csv\").read())</code></pre>\n<pre><code>west,east\n451.2,0.0\n447.4,455.8</code></pre>\n<h3>Text or binary</h3><p>Text is for people and spreadsheets; <code>.npy</code> is for NumPy. The whole day as text (made 2-D first with reshape, which chapter 7 teaches, because savetxt writes rows and columns):</p>\n<pre><code>day = np.load(\"/workspace/data/power_day.npy\")\nnp.savetxt(\"day.csv\", day.reshape(96, 2400), fmt=\"%.1f\", delimiter=\",\")\nprint(os.path.getsize(\"day.csv\"))\nprint(os.path.getsize(\"/workspace/data/power_day.npy\"))\nback = np.loadtxt(\"day.csv\", delimiter=\",\")\nprint(back.shape, back.dtype)</code></pre>\n<pre><code>1120484\n1843328\n(96, 2400) float64</code></pre>\n<p>The text is smaller here, because the night's zeros are three characters each, but it lost the shape: it comes back as (96, 2400), not (96, 40, 60), and with one decimal only. Reading it is much slower, because every number has to be parsed from characters:</p>\n<pre><code>In [1]: import numpy as np\n\nIn [2]: %timeit np.load(\"/workspace/data/power_day.npy\")\n125 μs ± 3.03 μs per loop (mean ± std. dev. of 7 runs, 10,000 loops each)\n\nIn [3]: %timeit np.loadtxt(\"day.csv\", delimiter=\",\")\n8.3 ms ± 1.03 ms per loop (mean ± std. dev. of 7 runs, 100 loops each)</code></pre>\n<p>0.125 ms against 8.3 ms, about 66 times. Keep your own arrays in <code>.npy</code> or <code>.npz</code>; read and write text when a person or another program needs it.</p>\n<h3>Your turn</h3><p>Four tasks, one file each. Task 1 halves the day's bytes with float32 and counts the bytes saved; mind that float32 is not smaller than every dtype. Task 2 saves the day's power and the peak ratings in one compressed bundle and reads one back by name. Task 3 reads one column of one day out of a CSV with loadtxt: work out how many lines to skip. Task 4 is an interview question: Bhanwar's photo wrapped from 250 to 4, and Imran will ask why there was no error and what a bigger dtype changes. Try each function in <code>ipython</code> first (<code>from shrink import shrink</code>), then press Check.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "shrink.py: half the bytes for the day",
+          "interview": false,
+          "body": [
+            "Write two functions in shrink.py:",
+            "shrink(day) returns the same readings as an array of dtype float32, of the same shape: for the day, shape (96, 40, 60). No reading may move by more than 0.05 W. The Check tries the day and a float64 array of shape (2, 3).",
+            "saved_bytes(a) returns, as a whole number, how many bytes the array a takes minus how many it would take as float32. For the day it is 921600. The Check also tries a float64 array of shape (10, 60) and an int16 array of 5 numbers; for the int16 array the answer is negative, because float32 takes more bytes than int16."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bundle.py: a bundle of arrays in one file",
+          "interview": false,
+          "body": [
+            "Write two functions in bundle.py:",
+            "save_bundle(path, power, peak_w) saves one compressed .npz file at exactly path (the Check gives a path ending in .npz), holding power under the name power and peak_w under the name peak_w, each with its own shape and dtype, and returns nothing. The Check reads the file back, compares both arrays and their dtypes, and checks the file is smaller than the same arrays saved without compression. It tries the day (96, 40, 60) and the noon grid (40, 60) as power, with a (40, 60) int array of peak ratings.",
+            "read_peak(path) returns the array stored under the name peak_w in the .npz file at path. The Check's files may hold other arrays too, and may be compressed or not."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "one_day.py: one column of one day, from a CSV file",
+          "interview": false,
+          "body": [
+            "Write one_day(path, col, d) in one_day.py. path is a CSV file like blocks_30d.csv: values separated by commas, one header line, then 96 rows for each day. col is a column's number, counting from 0 (in blocks_30d.csv, 2 is irradiance_wm2, 3 ambient_c, 4 plant_kw, 5 schedule_kw). d is a day's number, counting from 0 (0 is the first day, 29 the last of blocks_30d.csv).",
+            "Return the 96 values of column col for day d, as floats, shape (96,). one_day(path, 4, 29) is the plant's kW in each block of 14 October.",
+            "The Check tries columns 2 to 5 of blocks_30d.csv on several days (0, 7, 16 and 29), and a small file of its own with a header and two days of three columns."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: brighten.py, 250 plus 10 is 4",
+          "interview": true,
+          "body": [
+            "The drone's photo is uint8: whole numbers from 0 to 255 for each pixel's colour. Bhanwar's brighten(pixels, amount) returns pixels + amount, and with pixels = np.array([250, 251, 120], dtype=np.uint8) and amount 10 it gives [4 5 130], with no error. Fix it so it returns each pixel plus amount as whole numbers with no wrapping (250 plus 10 must be 260), in an array of the same shape as pixels. amount is a whole number from 0 to 255; the Check tries 10, 60 and 255, on the photo (180, 320, 3) and on small arrays. Floats fail: the task asks for whole numbers.",
+            "Imran will ask: why did 250 plus 10 give 4 with no error, and what does a bigger dtype change?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The dtypes: int8 to int64, uint8 to uint64, float16 to float64 and bool, with their sizes and ranges (np.iinfo, np.finfo).",
+        "Overflow and floats: whole numbers wrap with no error; decimals are close, not exact, so compare them with np.isclose.",
+        "Promotion: the dtype NumPy picks when two dtypes meet.",
+        "astype and dtype=: convert on purpose, or make the right dtype from the start; np.empty, the _like functions and np.eye.",
+        "Files: np.save and np.load for one array, np.savez_compressed for several, np.savetxt and np.loadtxt for text."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/why-numpy",
+          "text": "1. Why NumPy, and your first arrays"
+        },
+        {
+          "href": "/learn/numpy-python/indexing-and-slicing",
+          "text": "3. Indexing and slicing"
+        }
+      ],
+      "metaDescription": "Learn to choose a dtype for an array and say what it costs and what it can hold (np.iinfo, np.finfo), spot a silent overflow and a float that is only close…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/numpy-python/dtypes-and-files",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "indexing-and-slicing",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Indexing and slicing",
+      "eyebrow": "NumPy · Chapter 3 of 18",
+      "lead": "By the end of this chapter you can pick any element, row, column, block or stretch of time out of an array with indexes and slices (a[i], a[start:stop:step], a[r, c], day[b, r, c], ...), say the shape of what comes back before you run it, turn a block number into a time of day, and write into part of an array. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can pick any element, row, column, block or stretch of time out of an array with indexes and slices (a[i], a[start:stop:step], a[r, c], day[b, r, c], ...), say the shape of what comes back before you run it, turn a block number into a time of day, and write into part of an array. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>The day's readings are one array of shape (96, 40, 60), and nobody at DhoopGrid wants all 230,400 numbers at once. <strong>Bhanwar</strong> wants one panel's day to see when it woke up and when it stopped. <strong>Rukmini</strong> wants block C at noon, because block C has the new panels. The plant's wiring joins every other column into one string, and Bhanwar walks each row from the east end. Each of these is a <strong>piece</strong> of the array.</p>\n<p>With lists you would write a loop for each piece: a loop over the blocks to collect one panel, a loop over rows 20 to 29 and columns 0 to 59 for block C, an index variable going up by two for every other column. Every loop is a chance to be off by one, and every one is slow. NumPy gives each piece in one expression, as fast as reading one number.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "noon_grid.py: block C at noon",
+          "interview": false,
+          "body": [
+            "Write noon_grid(day) in noon_grid.py. day is the day's array, shape (96, 40, 60): 96 blocks of 15 minutes, 40 rows, 60 columns. Return block C's grid at noon: block 48 (12:00 to 12:15), the plant's rows 20 to 29 and every column, as floats of shape (10, 60). Row 0 of the result is the plant's row 20, and row 9 is row 29.",
+            "The Check also gives it another made-up day of the same shape, so take every value from day."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "one_panel.py: one panel through the day",
+          "interview": false,
+          "body": [
+            "Write three functions in one_panel.py. day has shape (96, 40, 60) and the panel is at row r, column c.",
+            "panel_day(day, r, c) returns the panel's 96 readings, one for each block in order, as floats of shape (96,).",
+            "morning(day, r, c) returns the panel's readings from 00:00 up to noon: the first 48 blocks (block 48 is noon), shape (48,).",
+            "reading_at(day, r, c, hour, minute) returns one number, the panel's reading in the block that holds that time. Block b starts at b // 4 hours and (b % 4) * 15 minutes, so 14:20 is in block 57, which starts at 14:15, and 06:59 is in block 27, which starts at 06:45.",
+            "The Check tries panels (0, 0), (25, 33), (7, 41) and (39, 59), and the times 12:00, 14:20, 06:59, 00:00, 23:45 and 09:14, on the day and on another made-up day."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "odd_strings.py: every other column, and a row from the east",
+          "interview": false,
+          "body": [
+            "Write two functions in odd_strings.py.",
+            "odd_strings(grid) takes a 2-D grid, rows by columns, and returns every row but only columns 1, 3, 5 and so on to the end (every other column, starting at column 1). For a grid of shape (40, 60) the result has shape (40, 30); for (3, 7), shape (3, 3). The Check tries the noon grid, a grid of shape (3, 7), and a grid of one column, shape (2, 1), which has no column 1, so the answer is an empty array of shape (2, 0).",
+            "from_east(row) takes a 1-D row and returns the same readings in reverse order, the last column first, with the same shape. The Check tries row 12 at noon, a row of 7 and a row of one."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: column.py, a column that is a row",
+          "interview": true,
+          "body": [
+            "Bhanwar's column_at(day, b, c) should return one column of the plant at one block: all 40 panels of column c at block b, row 0 first, as floats of shape (40,). It returns day[b][:][c], and column_at(day, 48, 5) has shape (60,), not (40,), while column_at(day, 40, 45) stops with IndexError: index 45 is out of bounds for axis 0 with size 40. Fix it. The Check tries blocks 0, 40, 48 and 95 with columns 0, 5, 45 and 59, on the day and on another made-up day.",
+            "Imran will ask: day[48][20:30] and day[48, 20:30] agree. Why do day[48][:][5] and day[48, :, 5] not?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Indexes: a[i] for one element, counting from 0, and from the end with negative numbers.",
+        "Slices: a[start:stop:step], which stops before stop, and ::-1 to go backwards.",
+        "Several axes: a[r, c], a row a[r], a column a[:, c], a block a[r0:r1, c0:c1], and the day's three axes with ....",
+        "Blocks and times: block b starts at b // 4 hours and (b % 4) × 15 minutes.",
+        "The rank trap: an index removes an axis, a slice keeps it.",
+        "Writing: putting a value or an array into an element or a slice."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/dtypes-and-files",
+          "text": "2. Dtypes and files"
+        },
+        {
+          "href": "/learn/numpy-python/views-and-memory",
+          "text": "4. Views and memory"
+        }
+      ],
+      "metaDescription": "Learn to pick any element, row, column, block or stretch of time out of an array with indexes and slices (a[i], a[start:stop:step], a[r, c], day[b, r, c]…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/indexing-and-slicing",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "views-and-memory",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Views and memory",
+      "eyebrow": "NumPy · Chapter 4 of 18",
+      "lead": "By the end of this chapter you can say how an array lies in memory (one block, its strides, C order), tell a view from a copy and check which one you have (np.shares_memory, .base), make a copy when you need one, say which operations copy and which do not, transpose and flatten without surprises, and read one piece of a file too big for memory with np.load(..., mmap_mode=\"r\"). <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say how an array lies in memory (one block, its strides, C order), tell a view from a copy and check which one you have (np.shares_memory, .base), make a copy when you need one, say which operations copy and which do not, transpose and flatten without surprises, and read one piece of a file too big for memory with np.load(..., mmap_mode=\"r\"). Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Bhanwar</strong> keeps a map of dead panels. He takes the plant's grid at noon from the day, sets the dead panel to zero on his map, and hands the day to Imran for the evening report. The report's noon total has gone down, though the panels made what they made. He changed only his map. Or did he?</p>\n<p>And <strong>Rukmini</strong> wants an archive of every day, one file that grows to hundreds of megabytes over a year. To look at one block of one day, <code>np.load</code> as you know it reads the whole file into memory first.</p>\n<p>Both come down to one question chapter 3 left open: when you slice an array, what do you get back? With lists, a slice is always a new list. NumPy does something faster and, until you know it, more surprising.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "views.py: a view and a copy of one plant block",
+          "interview": false,
+          "body": [
+            "Write two functions in views.py. day has shape (96, 40, 60), and the plant's blocks are ten rows each: block k is rows 10*k to 10*k + 9 (k is 0 for A, 1 for B, 2 for C and 3 for D).",
+            "block_view(day, k) returns every time block of plant block k, floats of shape (96, 10, 60), as a view: it shares the day's memory, so a change to it shows in day.",
+            "block_copy(day, k) returns the same readings as a copy with its own memory, so a change to it leaves day as it is.",
+            "The Check tries k = 0, 2 and 3, on the day and on another made-up day, and asks NumPy whether each result shares memory with the day it was given."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "strides.py: how far to the next panel",
+          "interview": false,
+          "body": [
+            "Write two functions in strides.py, each taking a 2-D array a and returning a whole number of bytes.",
+            "bytes_down(a) returns how many bytes apart in memory two neighbours down a column are (a[0, 0] and a[1, 0]). For the noon grid, (40, 60) float64, it is 480.",
+            "bytes_right(a) returns how many bytes apart two neighbours along a row are (a[0, 0] and a[0, 1]). For the noon grid, 8.",
+            "The Check tries the noon grid, a float32 grid of shape (40, 60), the noon grid transposed, every other row of it, every third column of it, and an int16 grid of shape (3, 5). For the transposed and stepped arrays, working it out from the shape and the itemsize gives the wrong answer."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "read_block.py: one block from a file, without reading it all",
+          "interview": false,
+          "body": [
+            "Write read_block(path, b) in read_block.py. path is a .npy file of a day-like array (blocks first, then rows and columns) and b is a block number. Open the file with np.load and mmap_mode, so only block b is read from the disk, and return block b only (shape (40, 60) for a day) with the file's dtype, as an array in memory: a copy, not tied to the file.",
+            "The Check looks for mmap_mode in your code, tries blocks 0, 48 and 95 of a day's file and block 3 of a small int16 file of shape (5, 3, 4), and then changes the file after your function has returned: your array must not change with it."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: marked.py, the map that changed the day",
+          "interview": true,
+          "body": [
+            "Bhanwar's marked(day, b, r, c) returns block b's grid of the plant, shape (40, 60), with panel (r, c) set to 0.0, for his map of dead panels. The map is right, but after he called it with b = 48, r = 21, c = 12, day[48, 21, 12] was 0.0 as well, and every total made from day afterwards was different. Fix it so it returns the marked grid, floats of shape (40, 60), and leaves day exactly as it was given. The Check tries block 48 with panels (21, 12) and (7, 41), block 40 with (0, 0) and block 60 with (39, 59), on the day and on another made-up day, and checks that the day it gave is unchanged.",
+            "Imran will ask: Bhanwar set one panel of his grid to zero and the day changed. Why? And what does day[b] give back?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Memory and strides: one block of bytes, and how many bytes to step along each axis.",
+        "C order and F order: rows next to each other, or columns; the flags that say which.",
+        "Views: a slice shares the array's memory, with its own shape and strides; writing into it writes into the original.",
+        "Checking and copying: np.shares_memory, np.may_share_memory, .base, and .copy().",
+        "What copies and what does not: slices and .T do not; arithmetic, astype and copy do.",
+        "Transpose, ravel and flatten, and np.ascontiguousarray.",
+        "mmap_mode: a view onto a file on disk."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/indexing-and-slicing",
+          "text": "3. Indexing and slicing"
+        },
+        {
+          "href": "/learn/numpy-python/masks-and-where",
+          "text": "5. Masks and where"
+        }
+      ],
+      "metaDescription": "Learn to say how an array lies in memory (one block, its strides, C order), tell a view from a copy and check which one you have (np.shares_memory, .base)…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/views-and-memory",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "masks-and-where",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Masks and where",
+      "eyebrow": "NumPy · Chapter 5 of 18",
+      "lead": "By the end of this chapter you can ask a question of every element at once and get a bool array (a mask) back, pick, count and change the elements where it is True, combine questions with &amp;, | and ~, add up a whole array with .sum(), .mean(), .max() and .min(), and choose between values with np.where, np.select and np.clip. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can ask a question of every element at once and get a bool array (a mask) back, pick, count and change the elements where it is True, combine questions with &, | and ~, add up a whole array with .sum(), .mean(), .max() and .min(), and choose between values with np.where, np.select and np.clip. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every evening <strong>Rukmini</strong> asks the same kind of question: how many panels made less than they should, and what share of the plant is that? <strong>Bhanwar</strong> wants each panel on his board as a code, dead, weak or ok, so he knows where to walk first. And the loggers glitch: a reading of -2.5 W, or 9,999 W from a panel rated 550, which nobody may add into a total.</p>\n<p>Every one of these is a test on each reading. With what you know so far you would write a loop over 40 rows and 60 columns with an <code>if</code> inside: 2,400 Python steps for one block, 230,400 for the day, and a new loop for every new question. NumPy asks the question of every element in one step, in C, and gives the answers back as an array you can count with, pick with, and write through.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "low_noon.py: the panels under a limit",
+          "interview": false,
+          "body": [
+            "Write three functions in low_noon.py. grid is an array of readings in watts, of any shape, and limit is a number. \"Under\" means less than: a reading equal to limit is not under.",
+            "count_low(grid, limit) returns how many readings are under limit, as a whole number.",
+            "share_low(grid, limit) returns the share of readings under limit, a float from 0 to 1 (0.25 is a quarter of them).",
+            "low_readings(grid, limit) returns the readings under limit as a 1-D array of floats, in the grid's order, row by row.",
+            "The Check tries the noon grid with 300, the grid at 14:30 with 200, a (2, 3) grid with readings on the limit, and the noon grid with a limit of 0, which nothing is under: then the answers are 0, 0.0 and an empty array."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "status.py: a status code for every panel",
+          "interview": false,
+          "body": [
+            "Write status(grid, dead_below, weak_below) in status.py. It returns an array of whole numbers of the same shape as grid: 0 (dead) for a reading under dead_below, 1 (weak) for a reading from dead_below up to, not including, weak_below, and 2 (ok) for a reading of weak_below or more. For [0.0, 120.5, 455.8] with 1.0 and 400.0 it is [0 1 2].",
+            "The Check tries the noon grid with 1.0 and 400.0, the grid at 14:30 with 50.0 and 350.0, and a (2, 4) grid with readings exactly on the thresholds. Floats fail: the codes are whole numbers."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "clip_sensor.py: readings that cannot be",
+          "interview": false,
+          "body": [
+            "Write two functions in clip_sensor.py. readings is an array of watts of any shape; low and high are numbers.",
+            "cleaned(readings, low, high) returns a new array of the same shape in which every reading under low becomes low, every reading over high becomes high, and the rest stay as they are. It must leave the readings it was given unchanged.",
+            "out_of_range(readings, low, high) returns how many readings are under low or over high, as a whole number. A reading equal to low or high is in range.",
+            "The Check tries a grid with five bad readings (-0.8, -2.5, 601, 4000 and 9999) with 0 and 600, a row of 6 with 0 and 560, and the noon grid with 0 and 600, which has none."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: in_band.py, and on arrays",
+          "interview": true,
+          "body": [
+            "Bhanwar's in_band(grid, low, high) should return a mask of the readings from low to high, both ends included, but it returns grid &gt;= low and grid &lt;= high, which stops with ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all(). Fix it so it returns a bool array of the same shape as grid, True where a reading is from low to high (both included) and False elsewhere. For [379.9, 380.0, 420.0, 420.1] with 380.0 and 420.0 it is [False True True False].",
+            "The Check tries the noon grid with 380.0 and 420.0, the grid at 10:00 with 0.0 and 0.0, and a row with readings on both ends.",
+            "Imran will ask: why does \"and\" fail on arrays, and what does &amp; need that \"and\" does not?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Masks: a comparison gives a bool array; a[mask] picks the True elements.",
+        "Whole-array sums: .sum(), .mean(), .max(), .min(), and a mask's sum is a count and its mean a share.",
+        "Combining: &, | and ~, with brackets round each comparison, and why and fails; np.any and np.all.",
+        "Masks over rows, and writing through a mask.",
+        "np.where to choose between two values, and to find positions; np.nonzero and np.argwhere.",
+        "np.select for more than two outcomes, np.clip for a range, and np.putmask."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/views-and-memory",
+          "text": "4. Views and memory"
+        },
+        {
+          "href": "/learn/numpy-python/fancy-indexing",
+          "text": "6. Fancy indexing"
+        }
+      ],
+      "metaDescription": "Learn to ask a question of every element at once and get a bool array (a mask) back, pick, count and change the elements where it is True, combine questions…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/masks-and-where",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "fancy-indexing",
+      "partNumber": 1,
+      "partTitle": "Arrays from zero",
+      "title": "Fancy indexing",
+      "eyebrow": "NumPy · Chapter 6 of 18",
+      "lead": "By the end of this chapter you can pick elements of an array by a list of positions, in any order and with repeats, turn panel numbers into rows and columns and back, take every listed row with every listed column with np.ix_, look values up in a table with np.take, and add at repeated positions correctly with np.add.at. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can pick elements of an array by a list of positions, in any order and with repeats, turn panel numbers into rows and columns and back, take every listed row with every listed column with np.ix_, look values up in a table with np.take, and add at repeated positions correctly with np.add.at. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Arrays from zero",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every morning <strong>Bhanwar</strong> gets a list from the overnight script: the panels to look at today, by number, in the order he will walk the rows. P1217, P1273, P1336. He wants each one's noon output beside its number, so he knows what \"weak\" means before he gets there. <strong>Meenal</strong> gets the week's fault reports, one line a fault, and wants the count for each of the twelve inverters, because a fault on an inverter's string costs more than a fault on one panel.</p>\n<p>What you know so far does not fit. A slice picks a run of neighbours, and Bhanwar's panels are scattered over the plant. A mask from chapter 5 picks by a condition, always in the array's own order, and each element at most once; Bhanwar's list has its own order, and a panel can be on it twice. With the panels' rows and columns in two arrays, you could loop and pick one panel at a time:</p>\n<pre><code>watts = []\nfor r, c in zip(rows, cols):\n    watts.append(grid[r, c])</code></pre>\n<p>That works, and it is Python work for every panel again: about 24 times slower than one NumPy indexing on 800 panels, measured below. NumPy can take the whole list of positions at once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "noon_by_id.py: Bhanwar's panels at noon",
+          "interview": false,
+          "body": [
+            "Bhanwar's list is panel numbers: P1273 is the number 1273. Write noon_watts(day, numbers) in noon_by_id.py. day is the day's array of shape (96, 40, 60); numbers is an int array of panel numbers from 1 to 2400, in the order he will walk them, and a number may appear more than once. Panel number n sits at row (n - 1) // 60 and column (n - 1) % 60.",
+            "Return every listed panel's output at noon (block 48), in watts, as a float array with one value per number, in the same order: for numbers [1, 61, 1] it has shape (3,), row 0 column 0, then row 1 column 0, then row 0 column 0 again.",
+            "The Check tries [1273, 1, 2400, 60, 61, 1273], [462], 50 other numbers, and a made-up day where every reading is different. Use no Python loop: a for, a while or a comprehension in noon_watts fails the task."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "clean_grid.py: the patch Bhanwar will clean",
+          "interview": false,
+          "body": [
+            "Write cleaning_grid(grid, rows, cols) in clean_grid.py. grid is one block's readings of shape (40, 60); rows and cols are int arrays of row and column numbers. Return every listed row with every listed column: an array of shape (len(rows), len(cols)) where [i, j] is grid[rows[i], cols[j]].",
+            "The Check tries 3 rows by 4 columns (rows 22 to 24, columns 30 to 33, the dusty patch), 1 row by 2 columns ([5] and [0, 59]), and 4 rows by 4 columns ([39, 0, 17, 2] and [7, 8, 9, 10]), where pairing the two arrays up gives only 4 panels and no error."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "inverter_lookup.py: each fault's inverter",
+          "interview": false,
+          "body": [
+            "Imran keeps a map of shape (40, 60): inverter_map[r, c] is the inverter number, 1 to 12, of the panel at row r and column c. Write inverter_of(inverter_map, numbers) in inverter_lookup.py. numbers is an int array of panel numbers from 1 to 2400; panel n is at the flat position n - 1 of the grid, counting along each row.",
+            "Return the inverter number of every reported panel, read from the map, as an int array of the same shape as numbers and in the same order.",
+            "The Check tries [1, 20, 21, 2400, 1273, 1273, 462] and 40 other numbers with DhoopGrid's map, and also passes another map with other numbers in it, so a formula for DhoopGrid's own layout fails: read the map. Use no Python loop."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fault_count.py, the faults that went missing",
+          "interview": true,
+          "body": [
+            "faults_per_inverter(inverters) in fault_count.py takes an int array with one inverter number, 1 to 12, for each fault report of the week, and returns how many reports each inverter had, as an int array of shape (12,): [0] is INV01's count and [11] is INV12's. For [8, 8, 3] it is 2 at [7], 1 at [2] and 0 everywhere else.",
+            "Bhanwar logged three faults on INV08, and the function says 1. Fix it so it counts every report. The Check tries [8, 8, 8, 1, 12, 3, 8], 200 reports, [5], and an empty array (twelve zeros). Use no Python loop: a for, a while or a comprehension fails the task.",
+            "Imran will ask: why did counts[ids] += 1 count each inverter only once, and what adds once for every repeat?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "An index array: a list or an int array inside the brackets picks those positions, in that order, repeats included.",
+        "Panel numbers to rows and columns: // and %, np.unravel_index, and np.ravel_multi_index back.",
+        "Two index arrays pair up: the first row with the first column, not every row with every column.",
+        "np.ix_: every listed row with every listed column, a grid.",
+        "Always a copy: fancy indexing never gives a view.",
+        "np.take and lookup tables: index a small table with a big array of codes.",
+        "The repeated-index trap: a[idx] += 1 adds once per position, and np.add.at adds once per repeat."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/masks-and-where",
+          "text": "5. Masks and where"
+        },
+        {
+          "href": "/learn/numpy-python/reshape-and-axes",
+          "text": "7. Reshape and axes"
+        }
+      ],
+      "metaDescription": "Learn to pick elements of an array by a list of positions, in any order and with repeats, turn panel numbers into rows and columns and back, take every…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/fancy-indexing",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "reshape-and-axes",
+      "partNumber": 2,
+      "partTitle": "Shapes and maths",
+      "title": "Reshape and axes",
+      "eyebrow": "NumPy · Chapter 7 of 18",
+      "lead": "By the end of this chapter you can give the same numbers a new shape with reshape (and let NumPy work out one length with -1), say when that is a view and when it is a copy, say what each axis of an array means, move axes with .T, transpose, swapaxes and moveaxis, and add or remove axes of length 1 with np.newaxis, np.expand_dims and np.squeeze. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can give the same numbers a new shape with reshape (and let NumPy work out one length with -1), say when that is a view and when it is a copy, say what each axis of an array means, move axes with .T, transpose, swapaxes and moveaxis, and add or remove axes of length 1 with np.newaxis, np.expand_dims and np.squeeze. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shapes and maths",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rukmini</strong> wants the last 30 days side by side: did the plant make less at 10:00 this week than the week before? <code>blocks_30d.csv</code> has one line a block, day after day, so its plant_kw column comes out of np.loadtxt as 2,880 numbers in one long row. To compare days she needs them as 30 rows of 96. <strong>Meenal</strong> settles the exchange by the hour, four blocks at a time. <strong>Imran</strong> reports by inverter, and an inverter is a rectangle of 10 rows by 20 columns inside the <code>(40, 60)</code> grid. <strong>Bhanwar</strong> thinks panel first: \"show me (21, 12)'s day\", and the day's array puts time first.</p>\n<p>With what you know, each of these is slicing in a loop: day d of the 30 is <code>kw[d * 96:(d + 1) * 96]</code>, thirty slices kept in a list, and a list of arrays cannot be sliced down a column (\"block 40 of every day\") the way an array can. The numbers are already in the right order. All that is missing is a different <strong>shape</strong> over the same block of memory, and NumPy can give an array a new shape without moving a single number.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "by_day.py: thirty days, one row each",
+          "interview": false,
+          "body": [
+            "blocks_30d.csv has one line a block: day 1's 96 blocks, then day 2's, and so on, so one of its columns read with np.loadtxt (for example plant_kw, column 4) is 2,880 numbers in a row. Write by_day(column) in by_day.py. column is a 1-D float array of a whole number of days of 96 blocks each. Return the same numbers with one row a day and one column a block, where [d, b] is day d's block b: shape (30, 96) for the 2,880 values, (7, 96) for 7 days, (1, 96) for one day.",
+            "Return a view of column, not a copy. The Check tries plant_kw's 30 days, its last 7 days, and one day of 96 numbers, so let NumPy work out the number of rows."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "inverter_view.py: the day, inverter by inverter",
+          "interview": false,
+          "body": [
+            "Each plant block is ten rows (rows 0 to 9 are block A, 10 to 19 block B, and so on), and each block's columns are three inverters of 20 columns (columns 0 to 19 of block A are INV01, 20 to 39 INV02, 40 to 59 INV03). Write inverter_view(day) in inverter_view.py. day has shape (n, 40, 60). Return the same readings with shape (n, 4, 10, 3, 20), where [t, k, r, i, c] is time block t, plant block k, row r inside that block, inverter i of that block and column c inside that inverter: for the day it is (96, 4, 10, 3, 20), and [48, 2, 1, 0, 12] is day[48, 21, 12].",
+            "Return a view, not a copy. The Check passes the day and a made-up day of 2 blocks, so take n from the array."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "panel_first.py: every panel's day",
+          "interview": false,
+          "body": [
+            "Write panel_first(day) in panel_first.py. day has shape (n, 40, 60), time first. Return the same readings with shape (40, 60, n), where [r, c, t] is day[t, r, c], so [r, c] is one panel's n readings in time order: (40, 60, 96) for the day.",
+            "Return a view, not a copy. A reshape to (40, 60, n) gets the shape right and puts the wrong numbers at [r, c]: the axes themselves must move. The Check passes the day and a made-up day of 5 blocks."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: drone_scan.py, the drone that flew down columns",
+          "interview": true,
+          "body": [
+            "The drone measures a block's panels flying down the columns: column 0 from row 0 to row 39, then column 1 from row 0 to row 39, and so on. Its scan is a 1-D array of 2,400 readings in that order. grid_from_scan(scan) in drone_scan.py must return them as the plant's grid: an array of shape (40, 60) where [r, c] is the panel at row r and column c.",
+            "Bhanwar's version returns shape (40, 60) with the panels in the wrong places: [0, 1] holds the reading of the panel at row 1, column 0. Fix it. The Check tries scans of the noon grid, of block 60 and of numbered panels.",
+            "Imran will ask: reshape(60, 40) and .T both give 60 rows of 40, so why are they not the same, and which did this scan need?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "reshape: the same elements, in the same C order, read with a new shape of the same size; -1 for \"work this length out\".",
+        "A view when it can: a reshape normally copies nothing, so it costs nanoseconds.",
+        "What an axis is: axis 0, 1 and 2 of the day, and negative axes that count from the end.",
+        ".T and transpose: the axes swap, and the elements go with them, which reshape never does.",
+        "swapaxes and moveaxis: move one axis and keep the others in order.",
+        "np.newaxis, np.expand_dims and np.squeeze: add or remove an axis of length 1."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/fancy-indexing",
+          "text": "6. Fancy indexing"
+        },
+        {
+          "href": "/learn/numpy-python/aggregation-and-running-totals",
+          "text": "8. Aggregation and running totals"
+        }
+      ],
+      "metaDescription": "Learn to give the same numbers a new shape with reshape (and let NumPy work out one length with -1), say when that is a view and when it is a copy, say what…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/reshape-and-axes",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "aggregation-and-running-totals",
+      "partNumber": 2,
+      "partTitle": "Shapes and maths",
+      "title": "Aggregation and running totals",
+      "eyebrow": "NumPy · Chapter 8 of 18",
+      "lead": "By the end of this chapter you can add up, average and find the largest along any axis of an array with axis=, say from the shape which axis disappeared, keep it with keepdims=True, find where the largest or smallest value is with argmax and argmin (and turn that into a row and a column with np.unravel_index), and follow a total through the day with cumsum, cumprod and np.diff. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can add up, average and find the largest along any axis of an array with axis=, say from the shape which axis disappeared, keep it with keepdims=True, find where the largest or smallest value is with argmax and argmin (and turn that into a row and a column with np.unravel_index), and follow a total through the day with cumsum, cumprod and np.diff. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shapes and maths",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Rukmini's</strong> evening report has three lines she reads first: the plant's output in every block of the day, each block of panels' energy, and the best and the worst panel. <strong>Meenal</strong> wants the energy so far, block by block, because the exchange settles against a running schedule. All of it comes from the same <code>(96, 40, 60)</code> array, added up in different directions.</p>\n<p>Chapter 5's <code>.sum()</code> and <code>.max()</code> give <strong>one number</strong> for the whole array: enough for the day's 7,708.5 kWh, and nothing about which block or which panel. To get one number per panel you would loop over the 2,400 panels and take each one's 96 readings; to get one per block, loop over the 96 blocks. Measured below, the panel loop is about 30 times slower than saying, once, <strong>which axis to add up along</strong>, and the code that does it is one word.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "block_power.py: each plant block's output",
+          "interview": false,
+          "body": [
+            "The plant's four blocks, A to D, are ten rows each: rows 0 to 9 are A, 10 to 19 B, 20 to 29 C, 30 to 39 D. In block_power.py, day has shape (n, 40, 60), in watts, one grid for each 15-minute time block. Write two functions:",
+            "block_kw(day) returns each plant block's total output in kW (1 kW is 1000 W) in every time block, as a float array of shape (n, 4), where [t, k] is plant block k at time block t: (96, 4) for the day.",
+            "block_kwh(day) returns each plant block's energy over all n time blocks in kWh, as a float array of shape (4,): a time block's energy in kWh is its kW times 0.25 h.",
+            "The Check passes the day and a made-up day of 3 time blocks."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "best_panel.py: the best panel of the day",
+          "interview": false,
+          "body": [
+            "In best_panel.py, day has shape (n, 40, 60), in watts. Write two functions:",
+            "panel_kwh(day) returns every panel's energy over the n time blocks in kWh, as a float array of shape (40, 60): each reading's energy is its watts times 0.25 h, divided by 1000.",
+            "best_panel(day) returns the row and column of the panel with the most energy, as a tuple of two whole numbers, (row, col): on a made-up day where only panel (39, 0) makes power it is (39, 0). argmax of a 2-D array gives one flat position, and one number fails the task.",
+            "The Check passes the day, a made-up day of 3 time blocks, and made-up days where only panel (39, 0) or (2, 57) makes power."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "half_day.py: when the day is half done",
+          "interview": false,
+          "body": [
+            "In half_day.py, day has shape (n, 40, 60), in watts. Write two functions:",
+            "energy_so_far(day) returns the plant's energy from the start of the day to the end of each time block, in kWh, as a float array of shape (n,): a time block's energy is all its panels' watts times 0.25 h, divided by 1000, and the last value is the whole day's energy, about 7,708.5 kWh for the day.",
+            "half_block(day) returns the first time block whose energy so far is at least half of the day's total, as a whole number from 0 to n - 1.",
+            "The Check passes the day, a made-up day of 3 time blocks, and a made-up day of 24 blocks whose energy so far is exactly half after block 10 (so the answer there is 10)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: row_totals.py, forty rows and sixty totals",
+          "interview": true,
+          "body": [
+            "row_totals(grid) in row_totals.py takes one time block's grid of shape (rows, cols), in watts, and should return each row's total output in watts, as a float array with one total per row: shape (40,) for the plant's (40, 60) grid, (3,) for a grid of 3 rows by 5.",
+            "Rukmini's report has 60 totals for 40 rows, and they are not the rows' totals. Fix the function. The Check passes the noon grid, a grid of 3 rows by 5, and a made-up grid of 40 by 60.",
+            "Imran will ask: axis=0 or axis=1 for each row's total, and what does the shape of the answer tell you?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "axis=: sum, mean, min, max, std and np.ptp along one axis; the axis you name disappears from the shape.",
+        "Several axes at once: axis=(1, 2) for one number per block.",
+        "keepdims=True: the axis stays, with length 1.",
+        "argmax and argmin with and without an axis, and np.unravel_index for the row and column.",
+        "prod, and any and all along an axis.",
+        "cumsum, cumprod and np.diff: running totals, running products, and the change from one element to the next.",
+        "Energy from power: watts times 0.25 h, divided by 1000, is kWh."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/reshape-and-axes",
+          "text": "7. Reshape and axes"
+        },
+        {
+          "href": "/learn/numpy-python/broadcasting",
+          "text": "9. Broadcasting"
+        }
+      ],
+      "metaDescription": "Learn to add up, average and find the largest along any axis of an array with axis=, say from the shape which axis disappeared, keep it with keepdims=True…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/aggregation-and-running-totals",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "broadcasting",
+      "partNumber": 2,
+      "partTitle": "Shapes and maths",
+      "title": "Broadcasting",
+      "eyebrow": "NumPy · Chapter 9 of 18",
+      "lead": "By the end of this chapter you can do arithmetic between arrays of different shapes: say whether two shapes fit by lining them up from the right, give every block, row, column or panel its own value with no loop, turn a 1-D array into a row or a column with np.newaxis, keep an aggregate's axes with keepdims so it lines up again, build a whole table of combinations from two short arrays, and read the error when shapes do not fit. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can do arithmetic between arrays of different shapes: say whether two shapes fit by lining them up from the right, give every block, row, column or panel its own value with no loop, turn a 1-D array into a row or a column with np.newaxis, keep an aggregate's axes with keepdims so it lines up again, build a whole table of combinations from two short arrays, and read the error when shapes do not fit. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shapes and maths",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>The panels at DhoopGrid are not all the same. Blocks A and B have 540 W panels from 2023, block C has 550 W panels and block D 555 W, from 2024. <strong>Rukmini</strong> wants every reading of the day as a percent of its own panel's rating, because 460 W is a good noon for a 540 W panel and a slightly weaker one for a 555 W panel. <strong>Meenal</strong> wants revenue tables for prices she does not know yet, and <strong>Bhanwar</strong> wants to see what each row would make after he cleans it.</p>\n<p>The day is shape <code>(96, 40, 60)</code>. The ratings, read from panels.csv, are one grid of shape <code>(40, 60)</code>. So far you can do arithmetic with one number, or between two arrays of exactly the same shape. Neither fits: you would loop over the 96 blocks and divide each <code>(40, 60)</code> grid by the ratings, and for a value per row you would loop over 40 rows. For a table of every block at every price you would write two nested loops. NumPy has one rule that does all of these in one line, with no copies: <strong>broadcasting</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "percent.py: every panel against its own rating",
+          "interview": false,
+          "body": [
+            "Write percent_of_peak(power, peak) in percent.py. power is the day's readings in watts, shape (96, 40, 60), or one block of shape (40, 60); peak is each panel's rating in watts, shape (40, 60) (540, 550 or 555 W, from panels.csv). Return every reading as a percent of its own panel's rating: the watts divided by the rating, times 100, as a float array of the same shape as power. A panel making 270 W of its 540 W is 50.0.",
+            "The Check calls it with the day and the ratings, with the noon block and the ratings, and with 2 blocks of a small plant of 2 rows of 3 panels and their (2, 3) ratings, so nothing may depend on 96, 40 or 60. Use no Python loop: a for, a while or a comprehension in percent_of_peak fails the task."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "block_gap.py: every panel against its block's average",
+          "interview": false,
+          "body": [
+            "Write gap_from_mean(day) in block_gap.py. day has shape (blocks, rows, cols), in watts. For every block, work out the mean of all its panels (one number a block), and return every reading minus its own block's mean: the watts above (positive) or below (negative) the plant's average at that time, as a float array of the same shape as day. In a block whose panels read 450, 450 and 0 W, the mean is 300 and the gaps are 150, 150 and -300.",
+            "One mean for the whole day is not right, and neither is a mean per row. The Check calls it with the day, shape (96, 40, 60), and with 3 blocks of a small plant of 2 rows of 3 panels, shape (3, 2, 3), one of them all zeros (night). Use no Python loop."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "scenarios.py: revenue at every price",
+          "interview": false,
+          "body": [
+            "Write revenue_table(kwh, prices) in scenarios.py. kwh is each block's energy, a 1-D array of n blocks in kWh; prices is a 1-D array of k possible prices in rupees a MWh. Return the revenue in rupees for every block at every price as a float array of shape (n, k): row i, column j is block i's kWh times price j, divided by 1000 (a MWh is 1000 kWh). Blocks go down the rows and prices across the columns.",
+            "The Check calls it with the day's 96 blocks and 3 prices (shape (96, 3)), with 4 blocks and 4 prices (so a table the wrong way round fails), and with 2 blocks and 1 price. Use no Python loop."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cleaning.py, a gain for every row",
+          "interview": true,
+          "body": [
+            "Bhanwar's after_cleaning(grid, gain) takes a grid of panels at noon, shape (rows, cols) in watts, and gain, a 1-D array of one number per row (1.22 means 22 % more after cleaning). It should return every panel's watts times its own row's gain: row r times gain[r], a float array of shape (rows, cols). On the plant, a (40, 60) grid with 40 gains, it stops with ValueError: operands could not be broadcast together with shapes (40,60) (40,); on a square grid of 3 rows of 3 it runs but gives wrong numbers. Fix it.",
+            "The Check calls it with the plant at noon and 40 gains, with a square (3, 3) grid and 3 gains, and with one row of 5 panels and 1 gain. Use no Python loop.",
+            "Imran will ask: why does (40, 60) with (40,) fail when (40, 60) with (40, 1) works? And what went wrong on the square grid?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Broadcasting: arithmetic between arrays of different shapes, when the shapes fit.",
+        "The rule: line the shapes up from the right; each pair of sizes is equal or one of them is 1; a missing axis counts as 1.",
+        "A value per block, row, column or panel: shapes (96, 1, 1), (40, 1), (60,) and (40, 60) against the day.",
+        "Nothing is copied: np.broadcast_to and a stride of 0.",
+        "np.newaxis for a column or a row, and outer tables from two 1-D arrays.",
+        "keepdims=True so an aggregate broadcasts back.",
+        "Reading the error, and np.broadcast_shapes to ask before you try."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/aggregation-and-running-totals",
+          "text": "8. Aggregation and running totals"
+        },
+        {
+          "href": "/learn/numpy-python/ufuncs-and-speed",
+          "text": "10. Ufuncs and speed"
+        }
+      ],
+      "metaDescription": "Learn to do arithmetic between arrays of different shapes: say whether two shapes fit by lining them up from the right, give every block, row, column or…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/broadcasting",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "ufuncs-and-speed",
+      "partNumber": 2,
+      "partTitle": "Shapes and maths",
+      "title": "Ufuncs and speed",
+      "eyebrow": "NumPy · Chapter 10 of 18",
+      "lead": "By the end of this chapter you can use NumPy's ufuncs, the functions that work element by element in C (np.sqrt, np.abs, np.round, np.floor, np.exp, np.log, np.sin, np.maximum, np.minimum and the operators themselves), say what dtype they give and what happens outside their domain, write results into an array you already have with out= and the in-place operators, compute only where a condition holds with where=, use the ufunc methods reduce, accumulate and outer, and measure code before making it fast. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can use NumPy's ufuncs, the functions that work element by element in C (np.sqrt, np.abs, np.round, np.floor, np.exp, np.log, np.sin, np.maximum, np.minimum and the operators themselves), say what dtype they give and what happens outside their domain, write results into an array you already have with out= and the in-place operators, compute only where a condition holds with where=, use the ufunc methods reduce, accumulate and outer, and measure code before making it fast. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shapes and maths",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>A panel in the Thar sun runs much hotter than the air, and above 25 °C it loses about 0.4 % of its output for every degree. <strong>Rukmini</strong> wants the plant's expected output corrected for heat: for every reading, the degrees above 25, but never below 0, because a cool morning does not add output. <strong>Meenal</strong> compares what the plant made with what it promised the grid, block by block, and at night the promise is 0. And the nightly script that works out the penalties calls a Python function once for every block of the year, through np.vectorize, and it is the slowest part of the night.</p>\n<p>With what you know, \"the larger of two numbers, for every element\" is a mask and two assignments, \"round to one decimal\" has no operator at all, and dividing by a schedule that is sometimes 0 prints warnings. NumPy has a whole family of functions made for this, the <strong>ufuncs</strong>, and they are also the reason NumPy is fast. This chapter meets them, and then measures what really makes NumPy code fast or slow.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "derate.py: hot panels make less",
+          "interview": false,
+          "body": [
+            "Write derated(power_w, ambient_c, irradiance_wm2) in derate.py. A panel's cells are at ambient_c + 0.03 * irradiance_wm2 degrees; the degrees over is that temperature minus 25, but never less than 0 (a cool panel gains nothing); the derated output is power_w * (1 - 0.004 * degrees over), rounded to 0.1 W (one decimal place). Return it as a float array of the shape of power_w. derated(500.0, 35.0, 1000.0) is 420.0: the cells are at 65 °C, 40 over, and 500 times 0.84 is 420.",
+            "The arguments may be arrays or single numbers, and they broadcast. The Check calls it with the noon grid, shape (40, 60), with one ambient temperature (33.0) and one irradiance (980.2); with the day's 96 block totals and an ambient temperature and an irradiance for each block; and with 4 readings on a cool morning, three of them with cells below 25 °C."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ratio.py: output against the schedule, with no warning",
+          "interview": false,
+          "body": [
+            "Write performance(plant_kw, schedule_kw) in ratio.py. Both are float arrays of the same shape, in kW. Return plant_kw divided by schedule_kw for every block whose schedule is above 0, and 0.0 for every block whose schedule is 0 (the night), as a float array of the same shape. For plant [50.0, 0.0, 30.0] and schedule [100.0, 0.0, 0.0] it is [0.5 0.  0. ].",
+            "The Check calls it with 30 days of blocks from blocks_30d.csv as shape (2880,) and as (30, 96), and with 4 blocks where one has output but a schedule of 0. It treats any warning as an error: dividing by 0 gives a RuntimeWarning even when that answer is thrown away afterwards, so divide only where the schedule is above 0. No element of the result may be nan."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "peak_so_far.py: the highest output so far",
+          "interview": false,
+          "body": [
+            "Write peak_so_far(kw) in peak_so_far.py. kw is the plant's output in kW, either one day's blocks, shape (96,), or many days, shape (days, 96). Return, at each block, the largest value from the start of that day up to and including that block, as a float array of the same shape. peak_so_far of [3.0, 1.0, 4.0, 1.0, 5.0] is [3. 3. 4. 4. 5.].",
+            "The Check calls it with the day's 96 blocks, with 30 days of 96 blocks (shape (30, 96): each day starts again from its own first block, so go along the last axis, not down the days), and with 6 blocks. Use no Python loop: a for, a while or a comprehension in peak_so_far fails the task."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: penalty.py, np.vectorize is not fast",
+          "interview": true,
+          "body": [
+            "The plant pays a penalty for every block where it made less than 90 % of its schedule: the kW short of 90 % of the schedule, times 0.25 h, times ₹3 a kWh; in other blocks it pays 0. The starter's block_penalty(plant_kw, schedule_kw) gives the right penalties, as a float array the shape of its inputs, through np.vectorize, and it is far too slow for a year of blocks. For plant [95.0, 80.0] and schedule [100.0, 100.0] it is [0.  7.5].",
+            "Rewrite block_penalty with whole-array maths so it gives the same numbers, with no np.vectorize anywhere in penalty.py and no Python loop in block_penalty. The Check compares the results for 30 days of blocks and for 5 blocks, then times it on 288,000 blocks: it must take under 25 ms (whole-array maths takes about 1 ms).",
+            "Imran will ask: np.vectorize takes the whole array, so why is it no faster than a loop?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Ufuncs: functions that work element by element in one C loop, with one input (np.sqrt, np.abs, np.round, np.floor, np.exp, np.log, np.sin) or two (np.maximum, np.minimum, np.hypot, and np.add, which is +).",
+        "The result's dtype, and nan with a RuntimeWarning outside a function's domain; np.errstate to silence it on purpose.",
+        "out= and the in-place operators (a *= 2), and the casting error when a float goes into an int array.",
+        "where=: compute only where a condition is True.",
+        "reduce, accumulate and outer: what every two-input ufunc can do.",
+        "np.vectorize is a Python loop, measured.",
+        "Making it fast: measure first, no Python loops, no needless new arrays, a contiguous layout."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/broadcasting",
+          "text": "9. Broadcasting"
+        },
+        {
+          "href": "/learn/numpy-python/joining-and-splitting",
+          "text": "11. Joining and splitting"
+        }
+      ],
+      "metaDescription": "Learn to use NumPy's ufuncs, the functions that work element by element in C (np.sqrt, np.abs, np.round, np.floor, np.exp, np.log, np.sin, np.maximum…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/ufuncs-and-speed",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "joining-and-splitting",
+      "partNumber": 2,
+      "partTitle": "Shapes and maths",
+      "title": "Joining and splitting",
+      "eyebrow": "NumPy · Chapter 11 of 18",
+      "lead": "By the end of this chapter you can join arrays along an axis they already have with np.concatenate or on a new axis with np.stack, use the shortcuts np.vstack, np.hstack, np.column_stack and np.dstack, say why np.append in a loop gets slower and slower, cut an array into equal or uneven pieces with np.split, np.array_split, np.hsplit and np.vsplit, and repeat an array's elements with np.repeat or the whole array with np.tile. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can join arrays along an axis they already have with np.concatenate or on a new axis with np.stack, use the shortcuts np.vstack, np.hstack, np.column_stack and np.dstack, say why np.append in a loop gets slower and slower, cut an array into equal or uneven pieces with np.split, np.array_split, np.hsplit and np.vsplit, and repeat an array's elements with np.repeat or the whole array with np.tile. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Shapes and maths",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>DhoopGrid's data rarely arrives as one array. <strong>Rukmini's</strong> weekly report starts from seven separate days. <strong>Bhanwar</strong> works one block of the plant at a time, and each inverter looks after its own grid of 10 rows by 20 columns, so the plant's <code>(40, 60)</code> grid has to be cut into the pieces he works on. <strong>Meenal's</strong> planning sheet has one schedule value an hour, and the grid wants one every 15 minutes. And the nightly script builds its long arrays by appending one day at a time, which gets slower every night the file grows.</p>\n<p>With what you know, you can slice one piece out at a time, <code>grid[0:10]</code>, <code>grid[10:20]</code>, and type the numbers in for every piece, or loop over the days and write each into a big array of zeros at the right offset. Both work and both break the day the plant gets a fifth block. NumPy has functions that join a list of arrays in one step and cut one array into a list of pieces, and they work out the sizes themselves.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "week.py: a week from seven days",
+          "interview": false,
+          "body": [
+            "Write two functions in week.py. Each takes days, a Python list of 1-D float arrays of the same length, each one day's plant output in kW, one value a block.",
+            "week_series(days) returns the days end to end as one 1-D float array: for 7 days of 96 blocks, shape (672,), day 0's blocks then day 1's and so on.",
+            "week_table(days) returns a 2-D float array with one row a day: for 7 days of 96 blocks, shape (7, 96).",
+            "The Check calls both with the last 7 days of blocks_30d.csv (96 blocks each) and with 3 days of 4 blocks."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "split_plant.py: the plant in pieces",
+          "interview": false,
+          "body": [
+            "Write two functions in split_plant.py. Each takes grid, the plant as a 2-D array of 40 rows of 60 panels, shape (40, 60), and returns a Python list of arrays.",
+            "plant_blocks(grid) returns the 4 blocks A to D, in order: rows 0 to 9, 10 to 19, 20 to 29 and 30 to 39, each of shape (10, 60).",
+            "inverter_grids(grid) returns the 12 inverter grids INV01 to INV12, in order, each of shape (10, 20): every block's rows cut into three groups of 20 columns, block A's three first (INV01 is rows 0 to 9 with columns 0 to 19, INV02 the same rows with columns 20 to 39, INV03 columns 40 to 59), then block B's, and so on.",
+            "The Check calls both with the noon grid, with the panel numbers 1 to 2400 as a (40, 60) grid, and with a small plant of shape (8, 6), whose blocks are 2 rows of 6 and whose inverter grids are 2 by 2. So always cut into 4 equal groups of rows and 3 equal groups of columns, and never type in 10 or 20."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "hourly.py: hours to blocks",
+          "interview": false,
+          "body": [
+            "Write two functions in hourly.py.",
+            "to_blocks(hourly) takes a 1-D float array of one value an hour and returns each value four times in a row (a block is 15 minutes), as a 1-D float array four times as long: to_blocks of [0.0, 350.0] is [  0.   0.   0.   0. 350. 350. 350. 350.].",
+            "repeat_days(profile, n_days) takes one day's values, a 1-D float array, and returns the whole profile n_days times end to end, as a 1-D float array: for [1.0, 2.0] and 2 days, [1. 2. 1. 2.].",
+            "The Check calls to_blocks with 24 hours and with 3 hours, and repeat_days with a profile of 96 blocks for 7 days and a profile of 3 blocks for 2 days and for 1 day."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: collect.py, appending in a loop",
+          "interview": true,
+          "body": [
+            "The nightly script's collect(days) takes a Python list of 1-D float arrays (of any lengths) and returns them end to end as one 1-D float array: collect of [1.5, 2.0] and [0.0] is [1.5 2.  0. ]. It gives the right answer by appending each day in a loop with np.append, and it gets slower and slower as the list grows.",
+            "Rewrite it to join the days in one step, with no np.append anywhere in collect.py. The Check compares the results for 30 days of 96 blocks and for 3 pieces of 2, 1 and 3 blocks, then times it on 800 pieces of 2,400 readings: it must take under 50 ms (one join takes about 1 ms).",
+            "Imran will ask: why does appending in a loop get slower the longer the array is?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "np.concatenate: join arrays end to end along an axis they already have.",
+        "np.stack: join arrays of the same shape on a new axis.",
+        "np.vstack, np.hstack, np.column_stack, np.dstack: shortcuts for the common cases.",
+        "np.append makes a full copy every time: a loop of appends, measured.",
+        "np.split, np.array_split, np.hsplit, np.vsplit: one array into a list of pieces, equal or uneven.",
+        "np.repeat against np.tile: each element again, or the whole array again."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/ufuncs-and-speed",
+          "text": "10. Ufuncs and speed"
+        },
+        {
+          "href": "/learn/numpy-python/sorting-and-unique",
+          "text": "12. Sorting and unique values"
+        }
+      ],
+      "metaDescription": "Learn to join arrays along an axis they already have with np.concatenate or on a new axis with np.stack, use the shortcuts np.vstack, np.hstack…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/joining-and-splitting",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "sorting-and-unique",
+      "partNumber": 3,
+      "partTitle": "Analysis",
+      "title": "Sorting and unique values",
+      "eyebrow": "NumPy · Chapter 12 of 18",
+      "lead": "By the end of this chapter you can sort an array with np.sort and a.sort(), along an axis, get the order that sorts it with np.argsort and use that order on other arrays, rank from the top with [::-1], find the top few with np.partition and np.argpartition, place values in sorted bands with np.searchsorted and np.digitize, count what is there with np.unique, and compare two lists with np.isin and NumPy's set functions. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can sort an array with np.sort and a.sort(), along an axis, get the order that sorts it with np.argsort and use that order on other arrays, rank from the top with [::-1], find the top few with np.partition and np.argpartition, place values in sorted bands with np.searchsorted and np.digitize, count what is there with np.unique, and compare two lists with np.isin and NumPy's set functions. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Analysis",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>The day's numbers are in arrays now, and the questions have changed from \"how much\" to \"which ones\". <strong>Bhanwar</strong> has one morning to walk the rows, so he wants the weakest panels <strong>in order</strong>, worst first, each with its id. <strong>Rukmini</strong> wants each row's best panels at noon, to see which rows keep up. <strong>Meenal</strong> wants every block's price put in a band (cheap, normal, dear, very dear) to plan when the plant should sell. And Bhanwar's list of suspect panels and the thermal drone's list overlap: which panels are on both, and which on only one?</p>\n<p>With what you know so far, \"the ten weakest\" means a loop that keeps the ten smallest seen so far, or Python's own sorted() on a list of 2,400 (energy, id) pairs. The loop is easy to get wrong at the edges, and Python's sort works on float objects one comparison at a time. NumPy sorts the numbers in their own block of memory, in C, and it can hand you the <strong>order</strong> instead of the sorted values, which is what \"with its id\" needs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "row_leaders.py: the best panels of every row",
+          "interview": false,
+          "body": [
+            "Write row_leaders(noon, k) in row_leaders.py. noon is one block's grid of output in watts, shape (rows, cols), such as the day's block 48 of shape (40, 60); k is a whole number. Return, for every row, the column numbers of that row's k highest readings, highest first, as an int array of shape (rows, k): row_leaders(noon, 3) for a (40, 60) grid has shape (40, 3), and row r holds the three columns of row r's best panels.",
+            "Return column numbers, not watts, and rank each row on its own. Two panels with exactly the same reading may come in either order. The Check tries blocks 48 and 40 of the day with k of 3 and of 1, and a grid of 2 rows by 4 columns with k of 2."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "price_band.py: the price band of every block",
+          "interview": false,
+          "body": [
+            "Write price_bands(prices, edges) in price_band.py. edges is a sorted array of prices in rupees a MWh, such as [3000, 5000, 7000]. Band 0 is below the first edge, band 1 from the first edge up to the second, and so on; with three edges the top band, 3, is 7000 and over. A price exactly on an edge goes in the band above it, so 5000 is band 2. Return every price's band as an int array of the same shape as prices: price_bands(np.array([2350.0, 5000.0, 9174.0]), np.array([3000.0, 5000.0, 7000.0])) is [0 2 3].",
+            "The Check tries 96 prices with the edges [3000, 5000, 7000], prices that sit exactly on those edges, the two edges [4000, 8000], and prices of shape (2, 3). Use no Python loop: a for, a while or a comprehension in price_bands fails the task."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_lists.py: two lists of suspect panels",
+          "interview": false,
+          "body": [
+            "Bhanwar's list of panels he thinks are weak and the thermal drone's list are arrays of panel ids as strings, such as \"P1273\", of different lengths, and a list may name a panel more than once. Write two functions in two_lists.py:",
+            "on_both(walked, drone) returns the ids that are on both lists, each once, sorted, as an array of strings.",
+            "on_one(walked, drone) returns the ids that are on exactly one of the two lists, each once, sorted, as an array of strings.",
+            "For walked [\"P1273\", \"P1336\", \"P1273\", \"P0462\"] and drone [\"P1336\", \"P1217\", \"P1273\"], on_both gives ['P1273' 'P1336'] and on_one gives ['P0462' 'P1217']. The Check also tries two lists with nothing in common (on_both is then an empty array) and two lists with the same ids (on_one is then empty)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: weakest.py, sorting the energies alone",
+          "interview": true,
+          "body": [
+            "weakest_panels(energy, ids, k) in weakest.py gets every panel's day energy in kWh, shape (2400,), and the panel ids in the same order (ids[i] made energy[i]). It must return a tuple of two arrays, (ids, kwh): the ids of the k panels that made the least energy, least first, and their energies in the same order. weakest_panels(energy, ids, 10) is a tuple of an array of 10 id strings and an array of 10 floats.",
+            "Its energies come back right, but Bhanwar walked to P0001, P0002 and P0003 and found nothing wrong. Fix it so that every id is the panel that made the energy beside it. Panels with the same energy (the three dead panels make 0 kWh) may come in any order. The Check uses the whole day with k of 10 and of 1, and 6 panels with k of 2.",
+            "Imran will ask: why was sorting the energies on their own a bug, and what keeps each id with its energy?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "np.sort and a.sort(): a sorted copy, or the array sorted in place, along any axis.",
+        "np.argsort: the positions that would sort an array, to put other arrays in the same order.",
+        "Descending order: reverse with [::-1].",
+        "np.partition and np.argpartition: the top or bottom few, without sorting everything.",
+        "np.searchsorted and np.digitize: where values fall among sorted edges.",
+        "np.unique: each value once, with counts, first positions and the inverse.",
+        "np.isin and the set functions: np.intersect1d, np.union1d, np.setdiff1d and np.setxor1d."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/joining-and-splitting",
+          "text": "11. Joining and splitting"
+        },
+        {
+          "href": "/learn/numpy-python/nan-and-missing-data",
+          "text": "13. Missing data and nan"
+        }
+      ],
+      "metaDescription": "Learn to sort an array with np.sort and a.sort(), along an axis, get the order that sorts it with np.argsort and use that order on other arrays, rank from…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/sorting-and-unique",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "nan-and-missing-data",
+      "partNumber": 3,
+      "partTitle": "Analysis",
+      "title": "Missing data and nan",
+      "eyebrow": "NumPy · Chapter 13 of 18",
+      "lead": "By the end of this chapter you can say what nan is and where it comes from, read a messy file with np.genfromtxt, find missing values with np.isnan (never with == np.nan), work around them with np.nansum, np.nanmean, np.nanmax and np.nanargmax, fill gaps with a fixed value, the previous value or np.interp, and tell nan from inf with np.isinf, np.isfinite and np.errstate. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what nan is and where it comes from, read a messy file with np.genfromtxt, find missing values with np.isnan (never with == np.nan), work around them with np.nansum, np.nanmean, np.nanmax and np.nanargmax, fill gaps with a fixed value, the previous value or np.interp, and tell nan from inf with np.isinf, np.isfinite and np.errstate. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Analysis",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Until now every array in this lab was complete: every panel, every block, a number. Real logs are not. INV07's logger lost its link from 11:05 to 11:50 on the 14th, so <code>inverter_log.csv</code> has ten blank cells in its column, and INV11 wrote <code>ERR</code> twice in the afternoon. Five blocks of the 30-day file have no price at all, because the exchange's feed dropped them.</p>\n<p><strong>Rukmini</strong> still wants every inverter's energy for the day, and to know how much of the log is missing. <strong>Meenal</strong> needs a reading for every 5 minutes in her report, so the gap must be filled with something believable. Neither can be done by pretending the blanks are 0: a 0 says \"INV07 made nothing for 50 minutes\", which is false, and every total and average built on it is quietly wrong. What you know so far cannot even read the file: np.loadtxt stops at the first blank cell. This chapter gives the gap its own value, <strong>nan</strong>, and shows how NumPy works with it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "load_log.py: read the inverter log, gaps and all",
+          "interview": false,
+          "body": [
+            "/workspace/data/inverter_log.csv has a header line, a time column, then one column of kW for each inverter, a row every 5 minutes. Some cells are blank (INV07 lost its link for 50 minutes) and two say ERR (INV11). Write load_log(path) in load_log.py: read the file at path and return the inverters' readings as a float array, one row a reading and one column an inverter, without the time column, with nan wherever a cell is blank or not a number. load_log(\"/workspace/data/inverter_log.csv\") has shape (156, 12).",
+            "np.loadtxt stops at the first blank cell. The Check also reads a small log of 3 rows with 3 inverters, so keep every column after the time instead of counting them by hand. A blank or an ERR must become nan, never 0."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gaps.py: energy, and the minutes that are missing",
+          "interview": false,
+          "body": [
+            "Write two functions in gaps.py. log is the array from task 1: one row every 5 minutes, one column an inverter, in kW, with nan where a reading is missing.",
+            "inverter_kwh(log) returns each inverter's energy in kWh from the readings it has, skipping the missing ones: every reading in kW times 5 minutes (5 / 60 of an hour), added up. For a (156, 12) log it is a float array of shape (12,).",
+            "minutes_missing(log) returns, for each inverter, how many minutes of its log are missing, 5 for every nan, as an int array: shape (12,) for a (156, 12) log.",
+            "The Check uses the whole log and a log of 4 readings by 3 inverters whose last inverter has no readings at all (its energy is then 0.0, not nan)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "fill_gap.py: fill INV07's gap",
+          "interview": false,
+          "body": [
+            "Write fill_gaps(minutes, kw) in fill_gap.py. minutes is the time of each reading in minutes since midnight (06:00 is 360), increasing; kw is one inverter's readings at those times, with nan where one is missing; both have shape (n,). Return a new float array of shape (n,) with no nan: the readings that were there, unchanged, and each nan replaced by the value on the straight line from the reading before it to the reading after it, at its own time. A nan before the first reading takes the first reading, and a nan after the last takes the last.",
+            "Go by the times, not by the positions: the Check tries INV07 and INV11 of the log, readings with no gap, and 5 readings at 600, 610, 615, 640 and 660 minutes with gaps at both ends. Do not change the kw array you are given."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: nan_count.py, readings == np.nan",
+          "interview": true,
+          "body": [
+            "Imran's count_missing(readings) in nan_count.py should return how many values in an array of readings, of any shape, are nan, as one whole number: count_missing(log) for the (156, 12) log is the count of nan in it. It says 0, but INV07 alone has 10 missing readings. Fix it.",
+            "The Check tries the whole log, one inverter's column, readings with no nan (the count is 0), and a grid of 2 by 3.",
+            "Imran will ask: why did readings == np.nan find nothing, and what finds a nan?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "nan: \"not a number\", a float that marks a value as missing.",
+        "Where it comes from: a blank in a file, 0 / 0.",
+        "np.genfromtxt: reads a messy text file, with nan for what it cannot read.",
+        "nan spreads and nan is not equal to nan: why np.isnan and never == np.nan.",
+        "np.nansum, np.nanmean, np.nanmax, np.nanargmax: answers that skip the gaps.",
+        "Filling gaps: a fixed value, the previous value, or a straight line with np.interp.",
+        "inf and -inf: division by zero, with np.isinf, np.isfinite and np.errstate."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/sorting-and-unique",
+          "text": "12. Sorting and unique values"
+        },
+        {
+          "href": "/learn/numpy-python/statistics",
+          "text": "14. Statistics"
+        }
+      ],
+      "metaDescription": "Learn to say what nan is and where it comes from, read a messy file with np.genfromtxt, find missing values with np.isnan (never with == np.nan), work around…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/nan-and-missing-data",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "statistics",
+      "partNumber": 3,
+      "partTitle": "Analysis",
+      "title": "Statistics",
+      "eyebrow": "NumPy · Chapter 14 of 18",
+      "lead": "By the end of this chapter you can choose between the mean and the median and say why, measure spread with np.var and np.std (and know what ddof changes), read percentiles and quantiles, count values into bins with np.histogram, take a weighted average with np.average, measure how two things move together with np.cov and np.corrcoef, add up groups with np.bincount, and turn readings into z-scores. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can choose between the mean and the median and say why, measure spread with np.var and np.std (and know what ddof changes), read percentiles and quantiles, count values into bins with np.histogram, take a weighted average with np.average, measure how two things move together with np.cov and np.corrcoef, add up groups with np.bincount, and turn readings into z-scores. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Analysis",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>DhoopGrid's questions now need one honest number for many: what does a <strong>typical</strong> panel make at noon, which panels are <strong>well below</strong> the panels beside them, what price is the plant <strong>really</strong> paid, and does the output follow the sun or the heat?</p>\n<p>The tools you have give the wrong answer to most of them. <code>.mean()</code> of a row with one dead panel is pulled down by 0 W, so every healthy panel in that row looks a little better than \"typical\" and a weak one can hide. The plain mean of the exchange's prices is ₹4,740 a MWh, but the plant sells most of its energy at noon, when power is cheapest, so <strong>Meenal</strong> is paid far less than that. And <strong>Imran</strong> cannot tell from two columns of 2,880 numbers how closely the output follows the irradiance without a number that measures it. This chapter gives you those numbers, and NumPy computes each of them in one call over the whole array.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "weak_panels.py: weak panels against their own row",
+          "interview": false,
+          "body": [
+            "Write weak_panels(noon) in weak_panels.py. noon is one block's grid of output in watts, shape (rows, cols), such as the day's block 48 of shape (40, 60). A panel is weak when its reading is under 85 % of its own row's median at that block: strictly less than 0.85 times the median of its row. Return a bool array of the same shape as noon, True for every weak panel; a dead panel (0 W) is weak.",
+            "Each row has its own median, not the whole grid's. The Check tries blocks 48, 44 and 56 (the cloud) of the day, and a grid of 2 rows by 5 columns whose two rows have very different levels."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "paid_price.py: the price DhoopGrid is really paid",
+          "interview": false,
+          "body": [
+            "Write paid_price(kwh, price) in paid_price.py. kwh is the energy the plant sold in each block and price the exchange's price for that block in rupees a MWh, both of shape (n,). Return one number: the average price weighted by the energy, so each block's price counts as much as the kWh sold in it (the sum of price times kWh, divided by the sum of kWh).",
+            "Some prices are missing (nan): leave those blocks out, both their price and their kWh. The plain mean of the prices is not the answer. The Check tries the 30 days of blocks_30d.csv (kWh is plant_kw times 0.25 h; five prices are missing), the last day alone, and 4 blocks with one price missing."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "correlation.py: what moves the plant's output",
+          "interview": false,
+          "body": [
+            "Write correlations(irradiance, ambient, plant_kw) in correlation.py. The three arrays have the same shape (n,): irradiance in W/m², air temperature in °C and the plant's output in kW, one value a block. Return an array of 2 floats, shape (2,): first the correlation coefficient of irradiance with plant_kw, then that of ambient with plant_kw (Pearson's r, each between -1 and 1).",
+            "The Check tries the 2,880 blocks of blocks_30d.csv, only the blocks with sunlight (irradiance above 0), and 5 made-up blocks."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: typical.py, mean or median",
+          "interview": true,
+          "body": [
+            "Rukmini's typical_output(readings) in typical.py gets readings in watts, of any shape, and should return one number: the output of a typical panel. For row 22 at noon (block 48), where 15 panels are dusty and one has a hot spot, it says 442.7 W, while 44 of the row's 60 panels make more than that. Fix it so the answer is the output of the panel in the middle: half the panels make at least as much and half at most as much, so a few dead or dusty panels hardly move it.",
+            "The Check tries row 22 at noon, the whole grid of block 40, and a row of 5 panels with one dead.",
+            "Imran will ask: mean or median for \"a typical panel\", and why?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "np.median: the middle value, which a few outliers hardly move.",
+        "np.var and np.std: the spread, and ddof for a sample.",
+        "np.percentile and np.quantile: the value below which a share of the data falls.",
+        "np.histogram: counts in bins, with no plot.",
+        "np.average with weights: an average in which some values count more.",
+        "np.cov and np.corrcoef: how two arrays move together.",
+        "np.bincount: counts and sums by an integer label.",
+        "z-scores: how many standard deviations from the mean, with broadcasting."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/nan-and-missing-data",
+          "text": "13. Missing data and nan"
+        },
+        {
+          "href": "/learn/numpy-python/random-and-simulation",
+          "text": "15. Random numbers and simulation"
+        }
+      ],
+      "metaDescription": "Learn to choose between the mean and the median and say why, measure spread with np.var and np.std (and know what ddof changes), read percentiles and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/statistics",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "random-and-simulation",
+      "partNumber": 3,
+      "partTitle": "Analysis",
+      "title": "Random numbers and simulation",
+      "eyebrow": "NumPy · Chapter 15 of 18",
+      "lead": "By the end of this chapter you can make a Generator with np.random.default_rng and a seed, say why the seed matters, draw numbers with random, integers, uniform, normal and choice (with and without replacement, with p=), reorder arrays with permutation and shuffle, recognise the old np.random.seed style, and use random numbers to answer questions: a Monte Carlo simulation with its P10, P50 and P90, and a bootstrap interval. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make a Generator with np.random.default_rng and a seed, say why the seed matters, draw numbers with random, integers, uniform, normal and choice (with and without replacement, with p=), reorder arrays with permutation and shuffle, recognise the old np.random.seed style, and use random numbers to answer questions: a Monte Carlo simulation with its P10, P50 and P90, and a bootstrap interval. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Analysis",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Some of DhoopGrid's questions have no single answer in the data. <strong>Meenal</strong> must tell the bank what October may earn, and October has not happened: it depends on how many cloudy days it brings. <strong>Bhanwar</strong> checks 24 panels a week, and they must be picked fairly, so no panel is skipped for months, and <strong>Rukmini</strong> wants to be able to repeat any week's draw. <strong>Imran</strong> measured 30 panels at noon and wants to know how far their mean might be from the plant's.</p>\n<p>You cannot list every possible October with a loop over cases. What you can do is <strong>simulate</strong> many Octobers with random cloudy days, and look at the spread of the results. With NumPy, 10,000 simulated months are one array of shape (10000, 31), made and summed without a Python loop.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "inspection.py: a fair inspection sample",
+          "interview": false,
+          "body": [
+            "Write inspection_sample(ids, seed) in inspection.py. ids is an array of panel id strings and seed a whole number. Make a Generator with np.random.default_rng(seed), then call its choice method once: from ids, size 24, without replacement (replace=False). Return what it gives: an array of 24 id strings with no id twice, the same 24 every time for the same seed.",
+            "The Check uses the 2,400 ids with seeds 7 and 2026 and compares with exactly that draw, so make no other draws from the Generator before it, and use the seed you are given."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "month_revenue.py: October's revenue, simulated",
+          "interview": false,
+          "body": [
+            "Write simulate_month(clear_day_rs, rng, n) in month_revenue.py. rng is a NumPy Generator: draw every random number from it. Simulate n Octobers of 31 days. Each day is cloudy with probability 1/6 and then earns a share of clear_day_rs drawn uniformly between 0.4 and 0.8; otherwise it is clear and earns a share drawn uniformly between 0.92 and 1.0. A month's revenue is the sum of its 31 days. Return an array of 3 floats: the 10th, 50th and 90th percentiles (P10, P50, P90) of the n months' revenues, in rupees, lowest first.",
+            "The Check calls simulate_month(28000.0, rng, 10000) and simulate_month(21500.0, rng, 2000) and accepts answers within 1 % and 2 % of its own (random answers differ a little). It also calls it twice with Generators made from the same seed (the answers must be equal) and with two different seeds (they must differ). Use no Python loop: a for, a while or a comprehension in simulate_month fails the task; draw arrays of shape (n, 31)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "bootstrap.py: how sure is the mean?",
+          "interview": false,
+          "body": [
+            "Write bootstrap_interval(values, rng, n) in bootstrap.py. values is a 1-D array of readings in watts, rng a NumPy Generator and n how many new samples to draw. Each new sample has as many readings as values, drawn from values with replacement. Return an array of 2 floats: the 2.5th and the 97.5th percentiles of the n samples' means, a 95 % interval for the mean, lowest first.",
+            "The Check uses n of 5,000 on Bhanwar's 30 noon readings and on 20 readings of row 12, and accepts answers within 2 W of its own. It also calls it twice with Generators made from the same seed (equal answers) and with two different seeds. Use no Python loop: a for, a while or a comprehension in bootstrap_interval fails the task; draw all n samples as one array of shape (n, number of readings)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: seeded.py, np.random.seed",
+          "interview": true,
+          "body": [
+            "sensor_noise(n, seed) in seeded.py makes made-up sensor noise for Imran's checks with np.random.seed(seed) and np.random.normal. Since it was added, the program's other random numbers, drawn later from NumPy's global functions, are the same on every run. Rewrite it with a Generator: make one with np.random.default_rng(seed), then draw with its normal method, mean 0, standard deviation 2.0, size n, and return that array of n floats. It must not touch NumPy's global random state.",
+            "The Check tries n of 5 with seed 42 and n of 1,000 with seed 7, compares with exactly that draw, and checks that the global random numbers drawn after your function are the ones they would have been without it.",
+            "Imran will ask: why default_rng with a seed, and not np.random.seed?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "np.random.default_rng(seed): a Generator, the object every random number comes from.",
+        "Why a seed: the same numbers on every run, for checks and for reports someone must repeat.",
+        "random, integers, uniform, normal: the draws you will use most.",
+        "choice: picking from an array, with or without replacement, with p= for unequal chances; permutation and shuffle.",
+        "The old style: np.random.seed and np.random.rand, to recognise.",
+        "Monte Carlo: many random runs, then percentiles (P10, P50, P90).",
+        "The bootstrap: how much a statistic of a sample may vary."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/statistics",
+          "text": "14. Statistics"
+        },
+        {
+          "href": "/learn/numpy-python/linear-algebra",
+          "text": "16. Linear algebra"
+        }
+      ],
+      "metaDescription": "Learn to make a Generator with np.random.default_rng and a seed, say why the seed matters, draw numbers with random, integers, uniform, normal and choice…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/random-and-simulation",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "linear-algebra",
+      "partNumber": 4,
+      "partTitle": "Real work",
+      "title": "Linear algebra",
+      "eyebrow": "NumPy · Chapter 16 of 18",
+      "lead": "By the end of this chapter you can tell from @, predict the shape of a matrix product, turn a group sum into one matrix times a vector, solve a small system with np.linalg.solve, fit a straight-line model to data with np.linalg.lstsq and a design matrix, measure how far the data sits from the model, and say in a line what det, matrixrank, eig and svd are for. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can tell from @, predict the shape of a matrix product, turn a group sum into one matrix times a vector, solve a small system with np.linalg.solve, fit a straight-line model to data with np.linalg.lstsq and a design matrix, measure how far the data sits from the model, and say in a line what det, matrixrank, eig and svd are for. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real work",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Two questions came in this week. <strong>Meenal</strong> wants each inverter's output in every block, because the exchange pays the plant but the bank that financed block D wants its own three inverters' share. The plant has 12 inverters of 200 panels each, and 96 blocks a day: a loop over 2,400 panels per block, or a mask per inverter, works, but it is twelve operations where one would do.</p>\n<p><strong>Rukmini</strong> asks a harder one: \"How much should we have made today?\" A cloudy day makes less, and that is nobody's fault. A sunny day that makes less is dust or a fault, and Bhanwar should go and look. To tell them apart Imran needs a <strong>model</strong>: a formula that says what the plant makes for a given sun and heat, fitted to 30 days of blocks. You cannot get one by sorting, masking or averaging. You need a line through 2,880 points in the best place, which is a question of linear algebra, and NumPy answers it in one call.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "inverters.py: inverter totals with one matrix product",
+          "interview": false,
+          "body": [
+            "Write two functions in inverters.py.",
+            "inverter_map(inverter_of, n_inverters): inverter_of is an int array with one number a panel, the inverter it belongs to (0 is INV01), in panel order (P0001 first). Return an array of shape (n_inverters, number of panels) with 1 where panel j belongs to inverter i and 0 everywhere else. inverter_map(np.array([1, 0, 1]), 2) is [[0. 1. 0.] [1. 0. 1.]]. The Check tries the plant's 2,400 panels with 12 inverters, 6 panels with 3 inverters, and 3 panels that all belong to inverter 0 of 2 (so inverter 1's row is all zeros).",
+            "inverter_totals_kw(mapping, grid): mapping is a map like that; grid is one block of the day in watts, shape (rows, cols), whose panels read row by row are in the map's column order. Return each inverter's total in kW, a float array of shape (n_inverters,), with a matrix product. The Check tries the plant's (12, 2400) map with blocks 48 and 30 of the day (shape (40, 60)), and a map of 2 inverters with a (2, 2) grid."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "model.py: fit the plant's model",
+          "interview": false,
+          "body": [
+            "Imran's model of the plant is plant_kw = a + b × irradiance + c × ambient, fitted by least squares. Write two functions in model.py.",
+            "fit_plant(irradiance, ambient, plant_kw): three 1-D arrays of the same length, one value a block. Return the least squares coefficients as an array of 3 floats in the order a (the constant), b (per W/m²), c (per °C). The Check fits the 30 days of blocks_30d.csv (2,880 blocks) and 5 blocks that lie exactly on 5 + 2 × irradiance − 3 × ambient, for which the answer is [ 5.  2. -3.].",
+            "predict_kw(coef, irradiance, ambient): coef is an array [a, b, c]; irradiance and ambient are 1-D arrays of the same length. Return the model's kW for each block, a 1-D float array of that length. The Check tries the last day's 96 blocks, 4 blocks, and coef [5, 2, -3] on 5 blocks."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "below_model.py: the days below the model",
+          "interview": false,
+          "body": [
+            "Write worst_days(coef, irradiance, ambient, plant_kw, k) in below_model.py. coef is the model's [a, b, c] (as in task 2); irradiance, ambient and plant_kw are 1-D arrays of whole days, 96 blocks a day, the first day's 96 blocks first. A block's miss is its plant_kw minus the model's kW (a + b × irradiance + c × ambient); a day's shortfall in kWh is the sum of its 96 misses times 0.25.",
+            "Return the indexes of the k days with the lowest shortfall (furthest below the model), worst first, as an int array of k numbers (day 0 is the first day). The Check tries the 30 days of blocks_30d.csv with their own fit and k = 3 and k = 5, and 4 made-up days with k = 2."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: contract.py, * or @",
+          "interview": true,
+          "body": [
+            "DhoopGrid sells part of its energy on a contract with one price for each of the day's 96 blocks, the same every day. Meenal's daily_revenue(kwh, price_rs_mwh) takes kwh of shape (days, 96), each block's energy in kWh, and price_rs_mwh of shape (96,), each block's price in rupees a MWh. For 30 days it returns an array of shape (30, 96) instead of 30 revenues.",
+            "Fix it so it returns each day's revenue in rupees: the sum over the day's blocks of kWh times price, divided by 1000 (a MWh is 1000 kWh), a float array of shape (days,). The Check tries 30 days, 2 days and 1 day of 96 blocks, and 2 days of 3 blocks with 3 prices.",
+            "Imran will ask: * or @ here, and what do the shapes say?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "* against @: elementwise multiplication against the matrix product.",
+        "The matrix product's shapes: (m, n) @ (n, p) is (m, p), and the inner sizes must agree.",
+        "A matrix times a vector: a group sum, a weighted sum, in one product; np.dot and np.matmul.",
+        "np.linalg.solve: the exact answer to a small system, and why not np.linalg.inv.",
+        "np.linalg.lstsq: the best fit when there are more equations than unknowns, with a design matrix built by np.column_stack.",
+        "Residuals and np.linalg.norm: how far the data is from the fit.",
+        "det, matrix_rank, eig and svd: what each one tells you, in one section."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/random-and-simulation",
+          "text": "15. Random numbers and simulation"
+        },
+        {
+          "href": "/learn/numpy-python/grids-and-images",
+          "text": "17. Grids and images"
+        }
+      ],
+      "metaDescription": "Learn to tell from @, predict the shape of a matrix product, turn a group sum into one matrix times a vector, solve a small system with np.linalg.solve, fit…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/linear-algebra",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "grids-and-images",
+      "partNumber": 4,
+      "partTitle": "Real work",
+      "title": "Grids and images",
+      "eyebrow": "NumPy · Chapter 17 of 18",
+      "lead": "By the end of this chapter you can make arrays of coordinates with np.indices, np.meshgrid, np.mgrid and np.ogrid (and avoid meshgrid's rows-and-columns trap), compute a value for every point of a grid such as a distance with np.hypot, treat a thermal image and a colour photo as the arrays they are, crop, flip and rotate them, turn three channels into one with a weighted sum over the last axis, find hot spots with a mask and argmax, and change a uint8 image without wrapping round. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can make arrays of coordinates with np.indices, np.meshgrid, np.mgrid and np.ogrid (and avoid meshgrid's rows-and-columns trap), compute a value for every point of a grid such as a distance with np.hypot, treat a thermal image and a colour photo as the arrays they are, crop, flip and rotate them, turn three channels into one with a weighted sum over the last axis, find hot spots with a mask and argmax, and change a uint8 image without wrapping round. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real work",
+        "4 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Bhanwar</strong> flew the thermal drone over block C this morning. Its camera does not see panels: it sees 19,200 temperatures, a (120, 160) array of °C, and somewhere in it are two cell hot spots and a failed diode. He also took a colour photo of two rows for the dust, a (180, 320, 3) array of whole numbers from 0 to 255. Both are arrays, so everything you know works on them; what is new is thinking of rows and columns as <strong>places</strong>.</p>\n<p><strong>Rukmini</strong> asks a question about places too: the cables from the far panels to the inverter station are long, and long cables lose power. \"How far is every panel from the station?\" Each of the 2,400 panels needs its own row and column number to work out its position, and so far the only way you have to give it one is a loop over rows and columns. NumPy makes the coordinates themselves into arrays, and then the distance is one line of arithmetic, for every panel at once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "hot_spot.py: the hottest pixel, and its panel",
+          "interview": false,
+          "body": [
+            "Write two functions in hot_spot.py.",
+            "hottest_pixel(image): image is a 2-D float array (the thermal image is (120, 160), in °C). Return the row and the column of its hottest pixel as two whole numbers (a tuple of two is fine): for an image whose hottest pixel is at row 37, column 3, (37, 3). The Check tries the thermal image and a made-up (50, 70) image.",
+            "panel_at(pixel_row, pixel_col, first_row, first_col): the image shows a rectangle of panels whose top left panel is plant row first_row, column first_col, and each panel fills 30 rows by 20 columns of pixels (its border included). Return the id of the panel the pixel lies on, as a string: panel (r, c) of the plant is P followed by r × 60 + c + 1 in four digits. panel_at(0, 0, 0, 0) is 'P0001'; pixel (31, 0) with first_row 20 and first_col 10 is on panel (21, 10), 'P1271'. The Check tries the thermal image's hottest pixel with 20 and 10, the last pixel of a panel (29, 19), the first of the next (30, 20), the image's last pixel (119, 159), and other first rows and columns."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gray.py: the photo in grayscale",
+          "interview": false,
+          "body": [
+            "Write to_gray(photo) in gray.py. photo is a colour image of shape (height, width, 3), dtype uint8, with red, green and blue in the last axis. Each pixel's gray is 0.299 × red + 0.587 × green + 0.114 × blue, rounded to the nearest whole number. Return an array of shape (height, width) with dtype uint8: for the drone's (180, 320, 3) photo, (180, 320). (The Check allows a difference of 1 on any pixel, because correct ways of summing can round a value that is very close to .5 either way.)",
+            "The Check tries the drone's photo, a (2, 2, 3) image with a white pixel, a black one and two coloured ones, and a (60, 40, 3) crop of the photo."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "distance.py: every panel's distance from the station",
+          "interview": false,
+          "body": [
+            "Write panel_distances(n_rows, n_cols, station_y, station_x) in distance.py. Panel (r, c) sits at y = 5.0 × r metres and x = 1.2 × c metres (rows are 5.0 m apart, panels in a row 1.2 m apart). Return an array of shape (n_rows, n_cols) of floats: each panel's straight-line distance in metres from the point (station_y, station_x). panel_distances(1, 2, 0.0, 0.0) is [[0.  1.2]].",
+            "The plant's station is at y = 97.5, x = -8.0. The Check tries (40, 60, 97.5, -8.0), (3, 4, 0.0, 0.0), (1, 5, 0.0, 2.4) and (6, 2, 12.0, 30.0). Use no Python loop: a for, a while or a comprehension in panel_distances fails the task."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: brighten.py, + 60 turned the sky yellow",
+          "interview": true,
+          "body": [
+            "Bhanwar brightened the drone's photo by adding 60 to every channel. The sky turned yellow-green, the sand turned turquoise, and brighten(photo, -80) stops with OverflowError: Python integer -80 out of bounds for uint8.",
+            "Fix brighten(photo, amount) in brighten.py. photo is a colour image of shape (height, width, 3), dtype uint8; amount is a whole number from -255 to 255. Add amount to every channel of every pixel; a value above 255 becomes 255 and a value below 0 becomes 0. Return an array of the photo's shape with dtype uint8: for a pixel [250, 10, 128] and amount 10, [255, 20, 138]. The Check tries the drone's photo with 60 and with -80, and a (1, 2, 3) image with 10 and with 0.",
+            "Imran will ask: why did + 60 turn the sky yellow, and what has to happen before the add?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "np.indices, np.meshgrid, np.mgrid: arrays that hold each point's row or column.",
+        "indexing=\"xy\" against \"ij\": why meshgrid's grids come out the other way round.",
+        "np.ogrid: open grids, a column and a row that broadcast into the full grid.",
+        "Distance fields with np.hypot on coordinate grids.",
+        "Images are arrays: a thermal image of floats, a photo of uint8 with three channels; cropping, np.flip and np.rot90.",
+        "A weighted sum over the last axis: three channels into one number a pixel.",
+        "The uint8 trap: adding to an image wraps round."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/linear-algebra",
+          "text": "16. Linear algebra"
+        },
+        {
+          "href": "/learn/numpy-python/capstone",
+          "text": "18. Capstone: the nightly report and the dust"
+        }
+      ],
+      "metaDescription": "Learn to make arrays of coordinates with np.indices, np.meshgrid, np.mgrid and np.ogrid (and avoid meshgrid's rows-and-columns trap), compute a value for…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/grids-and-images",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Real work",
+      "title": "Capstone: the nightly report and the dust",
+      "eyebrow": "NumPy · Chapter 18 of 18",
+      "lead": "By the end of this chapter you have rebuilt DhoopGrid's nightly report end to end with NumPy alone, from the pieces of the whole lab: the day's 230,400 readings and the inverter log loaded and their gaps filled, totals by block with a reshape and by inverter with a bincount, every panel's status against its row's median, the day's revenue and penalty against the schedule, all printed as eleven lines, and fast because you measured first. Then you solve Imran's puzzle: dust spreading across the plant by the rules of the Game of Life, with no loop over the panels. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have rebuilt DhoopGrid's nightly report end to end with NumPy alone, from the pieces of the whole lab: the day's 230,400 readings and the inverter log loaded and their gaps filled, totals by block with a reshape and by inverter with a bincount, every panel's status against its row's median, the day's revenue and penalty against the schedule, all printed as eleven lines, and fast because you measured first. Then you solve Imran's puzzle: dust spreading across the plant by the rules of the Game of Life, with no loop over the panels. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Real work",
+        "5 tasks",
+        "NumPy",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every evening at seven <strong>Rukmini</strong> reads one page: how much the plant made, where it peaked, how each block and inverter did, which panels Bhanwar must look at tomorrow, and what the day earned. Today that page comes from the old script you met in chapter 1, which loops over every reading. It takes long enough that nobody runs it twice, and when the inverter log has a gap it quietly reports less energy than the plant made.</p>\n<p><strong>Meenal</strong> needs the money on the same page. The exchange pays for every kWh at its block's price, and DhoopGrid pays a penalty for every block in which it made under 90 % of the schedule it gave the grid: the missing energy at that block's price. A cloud from 14:00 to 15:15 on the 14th means that this page has penalties on it.</p>\n<p><strong>Imran</strong> has the last word: \"There is nothing new to learn for the report. It is chapters 1 to 17, all at once.\" And then a puzzle for the end, because dust does not stay where Bhanwar found it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "log.py: the inverter log, every gap filled",
+          "interview": false,
+          "body": [
+            "Write clean_log(path) in log.py. path is a CSV file like /workspace/data/inverter_log.csv: a header line, then one line every 5 minutes with the time and 12 inverters' kW (INV01 to INV12); some cells are blank and some say ERR. Return a float array of shape (lines, 12), the kW with no nan left: each gap filled along a straight line between the readings before and after it in the same inverter's column, using the line numbers 0, 1, 2 ... as the times. A gap at the start or the end of a column takes that column's nearest reading. For the real log the shape is (156, 12).",
+            "The Check tries the real log, and a log of 8 lines with gaps at the start, in the middle and at the end of columns, and two ERR."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "totals.py: totals by block and by inverter",
+          "interview": false,
+          "body": [
+            "Write two functions in totals.py. day has the shape (blocks, 40, 60) in watts; a panel's energy over those blocks in kWh is the sum of its readings times 0.25 / 1000.",
+            "block_kwh(day): the plant's blocks A, B, C and D are rows 0 to 9, 10 to 19, 20 to 29 and 30 to 39. Return each block's energy in kWh, a float array of shape (4,), A first.",
+            "inverter_kwh(day, inverter_of): inverter_of is an int array of shape (40, 60), each panel's inverter from 0 (INV01) to 11 (INV12). Return each inverter's energy in kWh, a float array of shape (12,), INV01 first, always 12 values: an inverter with no panels gets 0.",
+            "The Check tries the whole day and 20 of its blocks for block_kwh, the plant's real inverters, and 8 blocks with made-up labels in which INV12 has no panels."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: faults.py, measure first, then make it fast",
+          "interview": true,
+          "body": [
+            "faults.py holds the old nightly script's panel_status(day): right, but the slowest part of the report. Make it fast: the same result with no Python loop. day has the shape (blocks, 40, 60) in watts; a panel's day energy is the sum of its readings times 0.25 / 1000 (kWh). Each panel gets a status by its energy against the median day energy of its own row: 0 dead (energy exactly 0), 1 weak (under 75 % of its row's median, and not dead), 2 dusty (75 % or more but under 90 %), 3 ok (90 % or more). Return an int array of shape (40, 60); for the real day 3 panels are 0, 3 are 1 and 60 are 2.",
+            "The Check compares the result on the real day, on a changed day and on a day where block A made 20 % less (each row has its own median); then a for, a while or a comprehension in panel_status fails the task; then it times it, and it must take under 0.01 s (the old one takes about 0.08 s on the lab's half CPU, a whole-array one well under 0.001 s).",
+            "Imran will ask: where did the old function spend its time, and how do you know before you change anything?"
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "report.py: Rukmini's nightly report",
+          "interview": false,
+          "body": [
+            "report.py uses your log.py, totals.py and faults.py: tasks 1 to 3 must pass first. Keep its three file lines as they are: DAY = \"/workspace/data/power_day.npy\", LOG and BLOCKS. The Check runs the report again with the DAY line changed to other days.",
+            "First write money(plant_kw, schedule_kw, price_rs_mwh): three arrays of one day's 96 blocks, the plant's kW, the schedule's kW and the price in rupees a MWh. A block's energy is its kW times 0.25 (kWh). A block is short when the plant made under 90 % of the schedule; its penalty is the missing energy (schedule minus plant, in kWh) times the price / 1000. Return three values, (revenue, penalty, short): the day's revenue in rupees (every block's kWh times its price / 1000, summed), the penalties summed, and the number of short blocks as an int. The Check tries 14 October and 4 made-up blocks, and accepts rupees within half a paisa.",
+            "Then, under if __name__ == \"__main__\":, print the report for the day in DAY. The schedule and the price are the last 96 lines of BLOCKS (its last two columns). The plant's kW in a block is the sum of all its panels / 1000, and its energy for the day the sum of those times 0.25. Panel (r, c) is on inverter (r // 10) × 3 + c // 20 (0 is INV01). The inverter log's energy is the sum of clean_log(LOG) times 5 / 60. For the real day it prints exactly these eleven lines:",
+            "DhoopGrid nightly report",
+            "Energy: 7708.5 kWh",
+            "Peak: block 48 at 12:00, 1102.7 kW",
+            "Blocks: A 1913.7, B 1913.8, C 1914.0, D 1966.9 kWh",
+            "Inverters, best first: INV11 INV10 INV12 INV07 INV09 INV06 INV05 INV02 INV01 INV03 INV04 INV08",
+            "Inverter log: 7555.9 kWh, 98.0 % of the panels",
+            "Dead: P0462 P1084 P2033",
+            "Weak: P1217 P1273 P1336",
+            "Dusty: 60 panels",
+            "Revenue: Rs 27276.55",
+            "Short blocks: 4, penalty Rs 633.24",
+            "Energies, kW and the percent have one decimal, rupees two. The peak is the block with the most kW, and its time is that block's start. Dead, weak and dusty are task 3's statuses 0, 1 and 2; the ids are in panel order (P0001 first), separated by spaces, and the word none when there are none. Inverters are ranked by task 2's inverter_kwh, the most first. The percent is the log's energy over the day's energy, times 100.",
+            "The Check runs it with the real day, with another day (a panel fixed, new faults, dust and a second cloud), and with a day with no faults at all (Dead: none, Weak: none, Dusty: 0 panels), so work out every line from the data."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: life.py, dust that jumped the edge",
+          "interview": true,
+          "body": [
+            "Imran models dust spreading on the (40, 60) grid by the rules of Conway's Game of Life. dusty is a bool array, True where a panel is dusty; each panel has 8 neighbours, and in one step all panels change at once: a dusty panel stays dusty when 2 or 3 of its neighbours are dusty and is cleaned otherwise; a clean panel turns dusty when exactly 3 of its neighbours are dusty. Nothing is outside the plant: a panel on the edge has fewer neighbours, and those outside count as clean.",
+            "Bhanwar ran the starter's dust_step with dust near the east edge (column 59), and a few steps later dust appeared on the west edge, column 0. On a (3, 3) grid that is all dusty, every panel comes out clean, though the four corners have only 3 neighbours and should stay dusty.",
+            "Fix dust_step(dusty) in life.py so it counts only real neighbours and returns the next step as a bool array of the same shape, with no Python loop in it (a for, a while or a comprehension in dust_step fails the task). dust_after(dusty, steps) is done: it calls dust_step that many times. The Check tries the all-dusty (3, 3) grid, dust moving off the east and the south edges, a row of three in the middle for 1 and 2 steps, and a random (40, 60) grid for 5 steps.",
+            "Imran will ask: why did the dust jump from column 59 to column 0, and how do you count neighbours without that?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Loading and gaps (chapters 2 and 13): np.load, np.genfromtxt, nan, np.interp.",
+        "Totals (7, 8 and 14): reshape into blocks, sums along axes, np.bincount as a group-by.",
+        "Statuses (5, 8 and 14): a median along an axis with keepdims, np.select.",
+        "Money (5 and 9): masks over the 96 blocks, sums.",
+        "Ranking and ids (6 and 12): argsort, np.nonzero, f-strings.",
+        "Speed (10): measure first, then remove the loops.",
+        "New for the puzzle: np.roll, and the rules of the Game of Life."
+      ],
+      "pager": [
+        {
+          "href": "/learn/numpy-python/grids-and-images",
+          "text": "17. Grids and images"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have rebuilt DhoopGrid's nightly report end to end with NumPy alone, from the pieces of the whole lab: the day's 230,400…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/numpy-python/capstone",
+      "index": 17,
+      "number": 18
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:36:12.842Z"
+}

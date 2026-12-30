@@ -1,0 +1,1113 @@
+{
+  "title": "Node.js traps",
+  "description": "Sixteen Node.js bugs from production, from a blocked event loop and stream backpressure to an unhandled error event, ESM and CommonJS imports, exit before flush and a server that will not shut down.",
+  "story": "Parda's booking backend has run on Node for a year, and Nikhil keeps handing you incidents where Node did exactly what the team told it. Each is a runtime trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in Node.js. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen Node.js bugs from production, from a blocked event loop and stream backpressure to an unhandled error event, ESM and CommonJS imports, exit before flush and a server that will not shut down. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Make a Node runtime trap happen every time, on purpose",
+    "Fix it with the right tool: the thread pool, pipeline, AsyncLocalStorage, execFile, unref, AbortController",
+    "Explain the event loop, streams and processes clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The event loop",
+      "chapters": [
+        "blocking-crypto",
+        "nexttick-starvation",
+        "error-event-crash",
+        "listener-leak",
+        "utf8-split-chunks",
+        "backpressure",
+        "pipe-leaks",
+        "request-context"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Modules",
+      "chapters": [
+        "cjs-default-import",
+        "paths-from-cwd",
+        "exec-shell",
+        "env-strings",
+        "exit-before-flush",
+        "timer-keeps-alive",
+        "close-waits-for-streams",
+        "fetch-without-timeout"
+      ]
+    }
+  ],
+  "id": "node-traps",
+  "source": "https://labs.chaicode.com/learn/node-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "blocking-crypto",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "A sync call that blocks the event loop",
+      "eyebrow": "Node.js traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a blocked event loop from its symptoms, show it on purpose with a health check that has to wait, move the work onto Node's thread pool, and guard it with a test that counts turns of the event loop.</p>\n<h3>The ticket</h3><p><strong>PAR-711: The site stops answering at 9:55 every morning.</strong> Assigned to you by Nikhil. Priority: high. Since: the security release on the 3rd.</p>\n<p>Asha, in the operations channel at 9:58 am: \"Same as yesterday. At five to ten the box office and gate staff at all twelve venues sign in for the morning shows, and for a few seconds nobody can book. Two customers in the Rangdeep queue paid and saw a spinning wheel. Then the site comes back on its own.\"</p>\n<p>The load balancer's log and the API's own lines, from this morning:</p>\n<pre><code>09:55:01.208  lb    GET /healthz api-1: no answer in 2000 ms (1 of 3)\n09:55:02.415  api   login: Meenal Joshi signed in\n09:55:02.731  api   login: Ravi Shinde signed in\n09:55:03.210  lb    GET /healthz api-1: no answer in 2000 ms (2 of 3)\n09:55:05.212  lb    api-1 marked down after 3 failed checks, restarting</code></pre>\n<p>Nikhil: \"The security review asked us to raise password hashing to 600,000 iterations, and we shipped it on the 3rd. One login is about 300 ms on our API servers. The login function is async, so I assumed it could not hold anyone up. Look at what the API is doing between those two login lines. Reproduce it, fix it, and make sure it never comes back. You are in <code>staff-login.js</code>.\"</p>\n<h3>One thread for every request</h3><p>Node runs your JavaScript on <strong>one thread</strong>, the event loop. It takes one callback, runs it to the end, then picks the next: a request, a timer, a payment's answer. That is why Node handles thousands of connections cheaply, and it has one rule: <strong>no callback may take long</strong>. While one runs, nothing else does, not even the health check.</p>\n<p>The surprise is that <code>async</code> does not change this. An async function runs <strong>synchronously until its first <code>await</code></strong>. Here is a ticket checker with heavy work and no await in it:</p>\n<pre><code>async function checkTicket(code) {\n  console.log('checking', code);\n  for (let i = 0; i &lt; 300_000_000; i++); // heavy, synchronous work\n  console.log('checked', code);\n  return true;\n}\n\nsetImmediate(() =&gt; console.log('health check answered'));\nconst answer = checkTicket('T0023-E7');\nconsole.log('checkTicket returned', answer);\nawait answer;</code></pre>\n<pre><code>checking T0023-E7\nchecked T0023-E7\ncheckTicket returned Promise { true }\nhealth check answered</code></pre>\n<p>The function returned a promise that was <strong>already settled</strong>: all the work happened inside the call. The health check, due on the very next turn, waited until the end.</p>\n<h3>Where the slow work can go</h3><p>Some of Node's built-ins do their heavy work <strong>off the event loop</strong>, on libuv's <strong>thread pool</strong> (four threads by default, <code>UV_THREADPOOL_SIZE</code>): hashing, compression, file reads. Each comes in two forms. The one whose name ends in <code>Sync</code> runs on the event loop and returns the answer. The other takes a callback (or, with <code>promisify</code> from <code>node:util</code>, returns a promise), hands the work to the pool and returns at once.</p>\n<p>You can see the difference by <strong>counting turns of the event loop</strong> while the work runs: a <code>setImmediate</code> callback that counts and asks to run again. Here with compression, on a 20 MB poster file:</p>\n<pre><code>import { gzip, gzipSync } from 'node:zlib';\nimport { promisify } from 'node:util';\n\nconst gzipAsync = promisify(gzip);\nconst poster = Buffer.alloc(20_000_000, 'Pune 52 ');\n\n// Counts turns of the event loop until work() settles.\nasync function turnsDuring(work) {\n  let turns = 0;\n  let done = false;\n  const tick = () =&gt; {\n    turns += 1;\n    if (!done) setImmediate(tick);\n  };\n  setImmediate(tick);\n  await work();\n  done = true;\n  return turns;\n}\n\nconsole.log('gzipSync:', await turnsDuring(async () =&gt; gzipSync(poster)));\nconsole.log('gzip:', await turnsDuring(() =&gt; gzipAsync(poster)));</code></pre>\n<pre><code>gzipSync: 0\ngzip: 30965</code></pre>\n<p>Zero turns: nothing else could run. Thirty thousand turns: the loop was free the whole time (that number changes from run to run; zero never does). For CPU work of your own there is no ready-made async version; you split it into chunks or move it to a worker thread.</p>\n<h3>Making it happen on purpose</h3><p>A stall is easy to replay without any clock: start a <strong>health check</strong> that asks for the next turn (<code>setImmediate</code>), start the logins at the same moment, and write down <strong>who finished first</strong>. Order is the same every run, on any machine, fast or slow.</p>\n<h3>A test that would have caught it</h3><p>Order catches the original code, but a fix that waits one turn and then blocks anyway would put the health check first and still freeze the site. So the guard <strong>counts turns</strong> while three logins run, as above, and expects the loop to keep turning; it also expects every login to sign in, so a fix that stops checking passwords fails.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, hold up the health check on purpose and run it with <code>node repro.js</code> in the case's folder. In <code>staff-login.js</code>, move the hashing off the event loop, keeping today's hashes valid. In <code>staff-login.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that waits a turn first. Then answer Nikhil's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: hold up the health check on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make one staff record with hashPassword from staff-login.js (any email, name and password, with 100,000 iterations so it runs fast), spread it into { email, name, ...record }, and make a login with createLogin([record]). Then, before waiting for anything, start a health check (a Promise around setImmediate whose callback pushes 'health' onto a list) and three logins with the right password, each pushing 'login' onto the same list when it resolves. Wait for all four and resolve to the list.",
+            "The check runs your reproduce() twice: beside the original staff-login.js it must resolve to ['login', 'login', 'login', 'health'] (the health check waited for every login), and beside a fixed staff-login.js to ['health', 'login', 'login', 'login']. No real waiting and no setTimeout: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "staff-login.js: logins that let every other request through",
+          "interview": false,
+          "body": [
+            "Fix hashPassword(password, salt?, iterations?) and createLogin(staff) in staff-login.js, so the password hashing runs off the event loop and the API keeps answering while logins run. login(email, password) must resolve to { ok: true, name } for the right password, and log login: &lt;name&gt; signed in; to { ok: false } for a wrong password or an email nobody has. hashPassword must resolve to { salt, iterations, hash }.",
+            "Keep the exports, ITERATIONS (600,000), the log line and the hash itself (PBKDF2 with SHA-256, 32 bytes, as hex, with each record's own salt and iterations), so the hashes stored today still sign in. The check uses its own staff records, made with node:crypto, and counts how many turns of the event loop go by while three logins with 100,000 iterations run at once, and while three hashPassword calls run: at least 5 each time."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "staff-login.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, staff-login.test.js, that would have caught the stall before the iterations went up. The check runs your file three times: beside the original staff-login.js, where at least one test must fail; beside the fixed staff-login.js, where every test must pass; and beside a wrong fix that waits one turn of the event loop and then hashes with the blocking call anyway, where at least one test must fail.",
+            "So make a staff record with 100,000 iterations, start a pinger (a setImmediate callback that counts and schedules itself again until the logins are done), run three logins at once, and check both sides: the pinger ran at least 5 times while they ran, and every login resolved to { ok: true, name }. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: hold up the health check on purpose",
+        "staff-login.js: logins that let every other request through",
+        "staff-login.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/nexttick-starvation",
+          "text": "2. process.nextTick starves I/O"
+        }
+      ],
+      "metaDescription": "A sync call that blocks the event loop: chapter 1 of Node.js traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/node-traps/blocking-crypto",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "nexttick-starvation",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "process.nextTick starves I/O",
+      "eyebrow": "Node.js traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell when a \"small steps\" loop is still holding the event loop, show it on purpose with a health check and a backlog, fix it with batches that take turns with everyone else, and guard it with a test that counts what ran before the health check.</p>\n<h3>The ticket</h3><p><strong>PAR-715: Kiosks froze when Hamlet in Hinglish was cancelled.</strong> Assigned to you by Nikhil. Priority: high. Since: the SMS worker moved into the API process.</p>\n<p>Datta, in the support channel at 6:12 pm: \"We cancelled Saturday's Hamlet in Hinglish at 6:05 and pressed Refund all. For about ten seconds every kiosk at Kala Talkies showed the spinner, and two people at the counter could not pay for tonight's show. After that, all the refund messages went out and everything was fine.\"</p>\n<p>The load balancer's log and the API's own line, from this evening:</p>\n<pre><code>18:05:31.140  lb    GET /healthz api-2: no answer in 2000 ms (1 of 3)\n18:05:35.144  lb    api-2 marked down after 3 failed checks, restarting\n18:05:41.902  api   sms: sent 5000 messages</code></pre>\n<p>Nikhil: \"In August we moved the SMS worker into the API process to save a server. It sends one message at a time and schedules the next one, so I was sure it could never hold the loop for long. 5,000 refund messages went into the queue at once. Reproduce it, fix it, and make sure it never comes back. You are in <code>sms-queue.js</code>.\"</p>\n<h3>The queue that runs before the loop</h3><p>Case 1 showed that one long callback holds the event loop. Here no callback is long: each one sends a single message. The trap is <strong>where the next one goes</strong>. Node keeps several queues. Timers, I/O and <code>setImmediate</code> callbacks are handled by the event loop, one phase after another. <code>process.nextTick</code> callbacks are different: Node empties the <strong>nextTick queue completely</strong> after the current operation, <strong>before</strong> the loop moves on to anything else. Promise callbacks (microtasks) are emptied at the same point.</p>\n<p>So a step that schedules the next step with <code>process.nextTick</code> never lets the queue empty. Here is a reminder list that \"prints\" one name per tick, with a kiosk request (a <code>setImmediate</code>) waiting:</p>\n<pre><code>const names = Array.from({ length: 100_000 }, (_, i) =&gt; `seat holder ${i + 1}`);\nlet printed = 0;\n\nfunction next() {\n  if (printed === names.length) return;\n  printed += 1; // pretend to print names[printed - 1]\n  process.nextTick(next);\n}\n\nsetImmediate(() =&gt; console.log('kiosk answered after', printed, 'names'));\nnext();</code></pre>\n<pre><code>kiosk answered after 100000 names</code></pre>\n<p>A hundred thousand small steps behaved exactly like one huge one.</p>\n<h3>Taking turns</h3><p><code>setImmediate</code> puts the next step <strong>behind</strong> everything the loop is already waiting for: I/O, timers, other requests. Do a batch, then let the loop take a turn:</p>\n<pre><code>function next() {\n  for (let n = 0; n &lt; 500 &amp;&amp; printed &lt; names.length; n++) printed += 1;\n  if (printed &lt; names.length) setImmediate(next);\n}</code></pre>\n<pre><code>kiosk answered after 500 names</code></pre>\n<p>The batch size is a trade: bigger batches finish the job sooner, smaller ones keep each turn short. And a microtask is not a way out: with <code>queueMicrotask(next)</code> in place of <code>process.nextTick(next)</code>, the same script prints <code>kiosk answered after 100000 names</code>.</p>\n<h3>Making it happen on purpose</h3><p>No clock is needed. Fill the queue with a backlog, start the drain, and <strong>right after it</strong> start a health check with <code>setImmediate</code>, which remembers how many messages had gone out when it was answered. Beside the bug the answer is the whole backlog; beside a fix it is one batch. The <code>send</code> you hand the queue is your window into it: it only counts.</p>\n<h3>A test that would have caught it</h3><p>The guard does the same and expects <strong>at most one batch</strong> before the health check. It also checks the other side: in the end every message was sent, once, in order, so a fix that sends fewer, or drops the ones that arrive while draining, fails too.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.js</code>, make the health check wait for the backlog and run it with <code>node repro.js</code> in the case's folder. In <code>sms-queue.js</code>, send in batches of at most 100 and let the loop take a turn between them. In <code>sms-queue.test.js</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that uses microtasks. Then answer Nikhil's interview question at the bottom of the case, in your own words.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: make the health check wait for the backlog",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a queue with createSmsQueue({ send }) from sms-queue.js, where send only counts the messages it is given, and push 2,000 messages (any { to, text }). Call drain(), and right after it start a health check: a Promise around setImmediate whose callback resolves to how many messages had been sent when it ran. Wait for both and resolve to that number.",
+            "The check runs your reproduce() twice: beside the original sms-queue.js it must resolve to 2000 (the health check waited for every message), and beside a fixed sms-queue.js to 100 (it ran after the first batch). Call drain() first, then start the health check, before you wait for either. No real waiting and no setTimeout: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "sms-queue.js: a drain that takes turns with everyone else",
+          "interview": false,
+          "body": [
+            "Fix drain() in sms-queue.js so it sends in batches of at most 100 messages, and lets the event loop take a turn between batches. Every message must be sent exactly once, in the order it was pushed; messages pushed while the queue drains are sent by the same drain, after the others. When the queue is empty, drain() resolves to how many messages it sent and logs sms: sent &lt;n&gt; messages; an empty queue resolves to 0.",
+            "Keep the exports and the log line as they are. The check uses its own messages (750, with 5 more pushed while it drains), counts the turns of the event loop with a setImmediate pinger and fails if more than 100 messages are sent in one turn."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sms-queue.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, sms-queue.test.js, that would have caught the freeze before the cancelled show. The check runs your file three times: beside the original sms-queue.js, where at least one test must fail; beside the fixed sms-queue.js, where every test must pass; and beside a wrong fix that swaps process.nextTick for queueMicrotask, where at least one test must fail.",
+            "So push 2,000 messages, call drain() and start a health check with setImmediate right after it, and check both sides: when the health check ran, at most 100 messages had been sent; and in the end every message was sent once, in order, and drain() resolved to 2000. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: make the health check wait for the backlog",
+        "sms-queue.js: a drain that takes turns with everyone else",
+        "sms-queue.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/blocking-crypto",
+          "text": "1. A sync call that blocks the event loop"
+        },
+        {
+          "href": "/learn/node-traps/error-event-crash",
+          "text": "3. An 'error' event with no listener"
+        }
+      ],
+      "metaDescription": "process.nextTick starves I/O: chapter 2 of Node.js traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/node-traps/nexttick-starvation",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "error-event-crash",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "An 'error' event with no listener",
+      "eyebrow": "Node.js traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: crash the gate on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make two stand-in scanners with createScanner('G1') and createScanner('G2') from scanner.js, and start the gate with startGate([g1, g2]) from gate.js. Then, inside one try and in this order: G1 scans 'T0023-E7', G2 fails with the message 'cable unplugged', G1 scans 'T0023-E8'. If one of them throws, resolve to 'crashed: ' followed by the error's message; if none does, resolve to the gate's scanned() list.",
+            "The check runs your reproduce() twice: beside the original gate.js it must resolve to 'crashed: cable unplugged' (the failure nobody listened for took the gate down), and beside a fixed gate.js to ['T0023-E7', 'T0023-E8'] (G1 kept scanning). No real waiting: the stand-in emits at once, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gate.js: one scanner fails, the gate keeps scanning",
+          "interview": false,
+          "body": [
+            "Fix startGate(scanners) in gate.js so a failing scanner is handled on its own. When a scanner emits 'error', nothing may throw: log gate: scanner &lt;id&gt; failed (&lt;the error's message&gt;), reconnecting, set that scanner's status to 'reconnecting' and call its reconnect(). The same must happen every time it fails, not only the first time. When it scans again, its status is 'scanning' again. Other scanners keep scanning, and every scan is still counted.",
+            "Keep the scan log line (gate: &lt;id&gt; scanned &lt;code&gt;), scanned() (the codes in the order they came) and status() ({ &lt;id&gt;: 'scanning' or 'reconnecting' }) as they are. The check makes its own scanners (EventEmitters with an id and a reconnect it counts) and fails the same scanner more than once."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gate.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, gate.test.js, that would have caught the crash before the scanners went live. The check runs your file three times: beside the original gate.js, where at least one test must fail; beside the fixed gate.js, where every test must pass; and beside a wrong fix that listens for a scanner's first failure only (with once), where at least one test must fail.",
+            "So start the gate with two stand-in scanners from scanner.js, make one of them fail twice, and check both sides: failing does not throw, its status is 'reconnecting', its reconnects() is 2, and the other scanner's scans are still in scanned(). Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: crash the gate on purpose",
+        "gate.js: one scanner fails, the gate keeps scanning",
+        "gate.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/nexttick-starvation",
+          "text": "2. process.nextTick starves I/O"
+        },
+        {
+          "href": "/learn/node-traps/listener-leak",
+          "text": "4. A listener leak"
+        }
+      ],
+      "metaDescription": "An 'error' event with no listener: chapter 3 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/error-event-crash",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "listener-leak",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "A listener leak",
+      "eyebrow": "Node.js traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: pile up listeners on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make the booking service's emitter with new EventEmitter() from node:events, and a feed with createSeatFeed(seatEvents) from seat-feed.js. Then, 15 times, one after another: make a page with createClient() from live-client.js, subscribe it to show 'T0023' with feed.subscribe, and close it with its close(). Resolve to seatEvents.listenerCount('seat-sold').",
+            "The check runs your reproduce() twice: beside the original seat-feed.js it must resolve to 15 (every closed page left its listener behind), and beside a fixed seat-feed.js to 0. Beside the original, Node also prints a MaxListenersExceededWarning: that is part of the bug. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "seat-feed.js: forget a page once it is closed",
+          "interview": false,
+          "body": [
+            "Fix subscribe(showId, client) in seat-feed.js. An open page must get the line seat &lt;seat&gt; sold for every 'seat-sold' event of its own show, and nothing for other shows. When the page emits 'close', its listener must be removed from seatEvents (only that page's), and the page is never written to again. Once every page has closed, seatEvents has no 'seat-sold' listeners left.",
+            "Keep the export, the event name and the line as they are. The check uses its own emitter, shows and pages: it counts listeners as pages close, sells several seats to a page that stays open (one update only is not enough), and opens and closes 50 pages one after another, expecting no listeners left and no MaxListenersExceededWarning. Turning the warning off does not pass."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "seat-feed.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, seat-feed.test.js, that would have caught the leak before the opening week. The check runs your file three times: beside the original seat-feed.js, where at least one test must fail; beside the fixed seat-feed.js, where every test must pass; and beside a wrong fix that turns the warning off with setMaxListeners(0) and still never removes listeners, where at least one test must fail.",
+            "So open pages with createClient() from live-client.js and check both sides: an open page gets the updates for its own show, and after the pages close, seatEvents.listenerCount('seat-sold') is 0 and the closed pages had nothing written after close (writesAfterClose() is 0). Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: pile up listeners on purpose",
+        "seat-feed.js: forget a page once it is closed",
+        "seat-feed.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/error-event-crash",
+          "text": "3. An 'error' event with no listener"
+        },
+        {
+          "href": "/learn/node-traps/utf8-split-chunks",
+          "text": "5. A character split across chunks"
+        }
+      ],
+      "metaDescription": "A listener leak: chapter 4 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/listener-leak",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "utf8-split-chunks",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "A character split across chunks",
+      "eyebrow": "Node.js traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: break a Marathi name on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a stand-in for the feed's socket: a Readable from node:stream whose read() does nothing, so you push the chunks yourself. Take the bytes of the feed 'नेहा बापट\\nPranav Joshi\\n' with Buffer.from, push the first 4 bytes as one chunk and the rest as a second chunk, then push null to end the stream. Hand the stream to readNames from box-office-feed.js and resolve to the names it gives.",
+            "The check runs your reproduce() twice: beside the original box-office-feed.js the names must have a � (U+FFFD) in them, and beside a fixed box-office-feed.js they must be exactly ['नेहा बापट', 'Pranav Joshi']. No real socket and no waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "box-office-feed.js: names that arrive whole, however the bytes are cut",
+          "interview": false,
+          "body": [
+            "Fix readNames(stream) in box-office-feed.js so every name comes out exactly as the old box office sent it, wherever the chunks are cut: a letter cut between two chunks, every byte in its own chunk, ₹ (3 bytes) and an emoji (4 bytes) all come out whole. It resolves to the names, one per line of the feed, in order, skipping empty lines and keeping a last name that has no newline after it, and it rejects with the stream's error when the stream fails.",
+            "Keep the export and the log line feed: &lt;n&gt; names read as they are. The check uses its own feed of Marathi and English names, ₹240 and an emoji, cut into two chunks after every byte, then one byte per chunk. Removing the � from the text is not a fix: the letter is lost, and the check notices."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "box-office-feed.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, box-office-feed.test.js, that would have caught the broken names before the kiosks printed them. The check runs your file three times: beside the original box-office-feed.js, where at least one test must fail; beside the fixed box-office-feed.js, where every test must pass; and beside a wrong fix that removes the � from the text (so the cut letter is lost), where at least one test must fail.",
+            "So push a feed into a Readable in chunks cut inside a letter (a Marathi or Hindi name, or ₹), and expect the exact names back, letter for letter. A feed of English names only passes every version. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: break a Marathi name on purpose",
+        "box-office-feed.js: names that arrive whole, however the bytes are cut",
+        "box-office-feed.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/listener-leak",
+          "text": "4. A listener leak"
+        },
+        {
+          "href": "/learn/node-traps/backpressure",
+          "text": "6. Ignoring backpressure"
+        }
+      ],
+      "metaDescription": "A character split across chunks: chapter 5 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/utf8-split-chunks",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "backpressure",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "Ignoring backpressure",
+      "eyebrow": "Node.js traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: fill the server's memory on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make 5,000 CSV lines, one booking each (any text of about 50 characters ending in a newline, say 'booking B10001,show T0023,Kala Talkies,Balcony,240\\n'), a Readable of them with Readable.from from node:stream, and a slow client with createSlowClient() from slow-client.js (16 KB, the default). Start sendExport(rows, client) from settlement-export.js without waiting for it, let the event loop turn once (a Promise around setImmediate), and read client.peakBuffered(). Then call client.release(), wait for the export, and resolve to the peak you read.",
+            "The check runs your reproduce() twice: beside the original settlement-export.js it must resolve to more than 100,000 (the whole export waited in memory, about 255,000 bytes), and beside a fixed settlement-export.js to at most 16,384 and one line (under 16,600). No real waiting and no setTimeout: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "settlement-export.js: an export that waits for a slow client",
+          "interview": false,
+          "body": [
+            "Fix sendExport(rows, res) in settlement-export.js, so it reads the rows only as fast as the client takes them. While the client takes nothing, at most about its highWaterMark of bytes may wait in the response (its highWaterMark and one line), never the whole export. Once the client catches up, every line must arrive, in order, and the response must be ended. The promise must resolve only when the client has received everything (the response's 'finish'), not when the rows run out, and reject with the rows' error when the rows fail.",
+            "Keep the export and its arguments as they are. The check uses its own rows (4,000 lines of different lengths) and its own slow client with an 8 KB buffer, looks at the buffer after two turns of the event loop while the client takes nothing, then lets it catch up, and finally sends rows that fail after three lines."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "settlement-export.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, settlement-export.test.js, that would have caught the memory blow-up before the Nashik download. The check runs your file three times: beside the original settlement-export.js, where at least one test must fail; beside the fixed settlement-export.js, where every test must pass; and beside a wrong fix that awaits 'drain' inside an async 'data' handler, where at least one test must fail.",
+            "So export a few thousand lines to a slow client from slow-client.js, let the event loop turn once while it takes nothing, and check both sides: client.peakBuffered() is at most 16,384 and one line (under 16,600), and after client.release() the export resolves and client.text() is every line, in order. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: fill the server's memory on purpose",
+        "settlement-export.js: an export that waits for a slow client",
+        "settlement-export.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/utf8-split-chunks",
+          "text": "5. A character split across chunks"
+        },
+        {
+          "href": "/learn/node-traps/pipe-leaks",
+          "text": "7. pipe() does not clean up"
+        }
+      ],
+      "metaDescription": "Ignoring backpressure: chapter 6 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/backpressure",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "pipe-leaks",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "pipe() does not clean up",
+      "eyebrow": "Node.js traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "<p>A leaked descriptor makes no log line and uses almost no memory. The process has a limit on open files; each cancelled download takes one more, and the day it reaches the limit every <code>open</code> fails, for every customer, until a restart. In the lab, with the limit set to 64:</p>\n<pre><code>46 files open\nError: EMFILE: too many open files, open '/tmp/poster.webp'</code></pre>\n<p>(The other 18 were already in use by Node itself.)</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: leave five files open on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make the stand-in files with createTicketFiles() from ticket-files.js. Then, five times, one after another: make a download the customer leaves after 40,000 bytes with createDownload({ stopAfter: 40_000 }), start sendTicket(files, name, res) from ticket-download.js with any ticket name, and wait until res emits 'close' (once from node:events). After the five, let one more turn of the event loop pass with setImmediate, and resolve to files.openCount().",
+            "The check runs your reproduce() twice: beside the original ticket-download.js it must resolve to 5 (every cancelled download left its file open), and beside a fixed ticket-download.js to 0. Wait for 'close' on the response, not for sendTicket: the original does not return a Promise. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ticket-download.js: every download closes its file",
+          "interview": false,
+          "body": [
+            "Fix sendTicket(files, name, res) in ticket-download.js so the file and the response are closed together, however the download ends. When the download finishes, the customer gets every byte (131,072 for a whole ticket), the response ends and the file is closed. When the customer goes away early (the response closes), the file is closed too. When the file fails while it is read, the response is destroyed, the file is closed, and one line is logged: download: &lt;name&gt; stopped (&lt;code&gt;), for example download: T0023-H9.pdf stopped (EIO).",
+            "sendTicket must return a Promise that resolves once the download has finished or stopped, and never rejects. The check uses its own stand-ins from ticket-files.js: it cancels downloads after 1,000, 20,000 and 100,000 bytes, sends a whole ticket, and fails a read halfway, and counts the open files after each."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ticket-download.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ticket-download.test.js, that would have caught the leak before the busy Saturday. The check runs your file three times: beside the original ticket-download.js, where at least one test must fail; beside the fixed ticket-download.js, where every test must pass; and beside a wrong fix that adds an 'error' listener to each stream and still uses pipe(), where at least one test must fail.",
+            "So use the stand-ins from ticket-files.js: cancel a download halfway with createDownload({ stopAfter }), wait for the response's 'close' and one more turn, and expect files.openCount() to be 0; and check the other side too: a download nobody cancels still gets all 131,072 bytes. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: leave five files open on purpose",
+        "ticket-download.js: every download closes its file",
+        "ticket-download.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/backpressure",
+          "text": "6. Ignoring backpressure"
+        },
+        {
+          "href": "/learn/node-traps/request-context",
+          "text": "8. Request data in a module variable"
+        }
+      ],
+      "metaDescription": "pipe() does not clean up: chapter 7 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/pipe-leaks",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "request-context",
+      "partNumber": 1,
+      "partTitle": "The event loop",
+      "title": "Request data in a module variable",
+      "eyebrow": "Node.js traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The event loop",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: put the wrong name on a receipt on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Start two bookings with withRequest from request-context.js: one with the context { id: 'req-81', member: 'Neha Bapat' } and one with { id: 'req-82', member: 'Pranav Joshi' }. Inside each, wait for that booking's own seat check (a promise you hold back with Promise.withResolvers), then give back the receipt's greeting: 'Dear ' followed by the member from currentRequest(). Start both bookings before releasing any seat check; then release Neha's, wait for her booking, release Pranav's, wait for his, and resolve to the two greetings, Neha's first.",
+            "The check runs your reproduce() twice: beside the original request-context.js it must resolve to ['Dear Pranav Joshi', 'Dear undefined'] (Neha's receipt got Pranav's name), and beside a fixed request-context.js to ['Dear Neha Bapat', 'Dear Pranav Joshi']. No real waiting and no setTimeout: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "request-context.js: every request keeps its own context",
+          "interview": false,
+          "body": [
+            "Fix withRequest(ctx, fn) and currentRequest() in request-context.js, so every request sees its own context all the way through. Inside withRequest, currentRequest() must give ctx: at the start, after any await, inside a setImmediate or setTimeout callback and inside a .then that the request started. Two or three requests at once must each see their own ctx, whichever finishes first. A withRequest inside another gives the inner ctx inside it and the outer one after it. Outside every request, and after every request has finished or failed, currentRequest() gives undefined.",
+            "Keep the exports and what they give: withRequest resolves to what fn gives and rejects with fn's error; log(message) prints [&lt;ctx.id&gt;] &lt;message&gt; inside a request and just &lt;message&gt; outside one. The check uses its own contexts, holds three requests back at once and releases them in the order they started, then in the other order."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "request-context.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, request-context.test.js, that would have caught the mix-up before the 9:30 rush. The check runs your file three times: beside the original request-context.js, where at least one test must fail; beside the fixed request-context.js, where every test must pass; and beside a wrong fix that saves the previous request and puts it back at the end, where at least one test must fail.",
+            "So start two requests with withRequest, hold both back with Promise.withResolvers, release the request that started first first, and check both sides: each request reads its own context from currentRequest() after its await. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: put the wrong name on a receipt on purpose",
+        "request-context.js: every request keeps its own context",
+        "request-context.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/pipe-leaks",
+          "text": "7. pipe() does not clean up"
+        },
+        {
+          "href": "/learn/node-traps/cjs-default-import",
+          "text": "9. A default import from CommonJS"
+        }
+      ],
+      "metaDescription": "Request data in a module variable: chapter 8 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/request-context",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "cjs-default-import",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "A default import from CommonJS",
+      "eyebrow": "Node.js traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "<p>TypeScript, bundlers and <strong>vitest's module loader</strong> all read the <code>__esModule</code> marker and unwrap <code>default</code> for you. The same import in a vitest test (its report trimmed to the result line):</p>\n<pre><code>import { it, expect } from 'vitest';\nimport totalFee from './fee.cjs';\n\nit('charges ₹20 a seat', () =&gt; {\n  expect(totalFee(3)).toBe(60);\n});</code></pre>\n<pre><code> ✓ chapters/fee-demo/fee.test.js (1 test) 2ms</code></pre>\n<p>So the tests ran the code one way and the kiosk another. The lesson is wider than this file: <strong>test the way production loads the code</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: crash the kiosk's printer on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Print one ticket with printTicket from ticket-print.js (any booking: { code, show, venue, time, seat, className, price }) and resolve to the text it returned. When printTicket throws, catch the error and resolve to its message instead.",
+            "The check runs your reproduce() twice, each time in a plain node process, the way the kiosk runs: beside the original ticket-print.js it must resolve to 'qr is not a function', and beside a fixed ticket-print.js to the printed ticket (five lines, PARDA first, its [QR &lt;code&gt;] line last). Try it with node repro.js, not only in vitest: vitest loads CommonJS its own way and hides the crash. reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ticket-print.js: tickets that print in Node, not only in tests",
+          "interview": false,
+          "body": [
+            "Fix ticket-print.js so printTicket(booking) prints the ticket both when plain node runs the module, as the kiosk does, and inside vitest. It returns five lines joined with a newline: PARDA, the show, '&lt;venue&gt;, &lt;time&gt;', 'Seat &lt;seat&gt;, &lt;className&gt;, ₹&lt;price&gt;', and '[QR &lt;code&gt;]' from qr-legacy.cjs's function, and it logs printer: ticket &lt;code&gt; printed.",
+            "Keep the layout, the log line and the export as they are, and do not change qr-legacy.cjs. The check uses its own bookings, prints them in a plain node process and in vitest, and compares the text."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ticket-print.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ticket-print.test.js, that would have caught the crash before Tuesday's release. The check runs your file three times: beside the original ticket-print.js, where at least one test must fail; beside the fixed ticket-print.js, where every test must pass; and beside a wrong fix that imports the module's namespace and calls qr.default, where at least one test must fail.",
+            "In vitest the original code prints fine, so a test that only imports printTicket passes the bug. Start plain node yourself with execFileSync from node:child_process, in this file's folder, have it import ticket-print.js and print a ticket, and check what it printed: the ticket's lines and its [QR &lt;code&gt;] line. Each test must finish within 10 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: crash the kiosk's printer on purpose",
+        "ticket-print.js: tickets that print in Node, not only in tests",
+        "ticket-print.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/request-context",
+          "text": "8. Request data in a module variable"
+        },
+        {
+          "href": "/learn/node-traps/paths-from-cwd",
+          "text": "10. Paths relative to the working directory"
+        }
+      ],
+      "metaDescription": "A default import from CommonJS: chapter 9 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/cjs-default-import",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "paths-from-cwd",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "Paths relative to the working directory",
+      "eyebrow": "Node.js traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: start the job from another folder on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Remember the current folder (process.cwd()), move the process into another one with process.chdir (os.tmpdir() from node:os, like the scheduler starting the job from /), call renderSettlement from settlement-mail.js for { name: 'Kala Talkies', tickets: 412, amount: 61840 }, and put the old folder back with process.chdir in a finally, whatever happened. Resolve to the error's code (err.code) when it rejected, and to the mail's first line when it worked.",
+            "The check runs your reproduce() twice: beside the original settlement-mail.js it must resolve to 'ENOENT' (no template in that folder), and beside a fixed settlement-mail.js to '&lt;h1&gt;Settlement for Kala Talkies&lt;/h1&gt;'. Started from the case's own folder the original works, so the repro must change folder itself, and it must leave the process where it found it. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "settlement-mail.js: find the template wherever the job starts",
+          "interview": false,
+          "body": [
+            "Fix renderSettlement(venue) in settlement-mail.js so it reads settlement-template.html from next to settlement-mail.js, whatever folder the process was started in. The mail stays as it is: the template without its &lt;!-- --&gt; note lines, with {{venue}}, {{tickets}} and {{amount}} filled in (the amount with Indian commas, 2345600 as 23,45,600).",
+            "Keep the export and the template file as they are, and read the template from the file each time. The check renders its own venue with the process in the case's folder, in the temporary folder and in /, puts a copy of your module beside a template of its own and expects that template's text, and runs your module in plain node started from /, where an ES module has no __dirname (vitest gives it one, so code that uses it passes in vitest and crashes there)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "settlement-mail.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, settlement-mail.test.js, that would have caught the failure before the job moved to the scheduler. The check runs your file three times: beside the original settlement-mail.js, where at least one test must fail; beside the fixed settlement-mail.js, where every test must pass; and beside a wrong fix that builds the path with path.resolve, which still starts from the working folder, where at least one test must fail.",
+            "So move into another folder (process.chdir to os.tmpdir()), render a venue's mail, put the old folder back in a finally, and check both sides: the mail came back, and it has the venue's name, the tickets and the amount with Indian commas. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: start the job from another folder on purpose",
+        "settlement-mail.js: find the template wherever the job starts",
+        "settlement-mail.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/cjs-default-import",
+          "text": "9. A default import from CommonJS"
+        },
+        {
+          "href": "/learn/node-traps/exec-shell",
+          "text": "11. exec runs a shell"
+        }
+      ],
+      "metaDescription": "Paths relative to the working directory: chapter 10 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/paths-from-cwd",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "exec-shell",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "exec runs a shell",
+      "eyebrow": "Node.js traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: print a title wrong on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Print a label with printLabel from label-printer.js for the ticket's exact title, Datta's \"Pick\" $(echo of the week) (an apostrophe, two double quotes, and a $( ) with an echo in it), and resolve to the label it printed. Write the title in a template literal so both kinds of quote fit.",
+            "The check runs your reproduce() twice: beside the original label-printer.js it must resolve to Datta's Pick of the week (the shell removed the quotes and ran the echo), and beside a fixed label-printer.js to the title exactly as written. No real waiting: reproduce() must finish within 5 seconds (starting the printer program takes a fraction of that)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "label-printer.js: every title printed as it was written",
+          "interview": false,
+          "body": [
+            "Fix printLabel(title) in label-printer.js so the title reaches the printer program, print-label.js, exactly as it was written, whatever characters it has, and no part of it ever runs as a command: semicolons, apostrophes, double quotes, $( ), backticks, &amp;&amp;, a dollar sign, a pipe and line breaks are all printed as they are.",
+            "Keep the log line labels: printed &lt;label&gt; and the return value: a Promise of the label the program printed (its stdout without the last newline). The check prints its own ten titles, one of them with an apostrophe, two of them built to create a file if any part of them ran, and checks that no file appears."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "label-printer.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, label-printer.test.js, that would have caught the wrong labels before they printed. The check runs your file three times: beside the original label-printer.js, where at least one test must fail; beside the fixed label-printer.js, where every test must pass; and beside a wrong fix that wraps the title in single quotes inside the same command string, where at least one test must fail.",
+            "So print titles with characters a shell treats as its own and expect each label to be the title exactly: double quotes and a $( ) (the original changes them), and an apostrophe (the single-quote fix fails on it). Each test must finish within 10 seconds (each label starts a program)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: print a title wrong on purpose",
+        "label-printer.js: every title printed as it was written",
+        "label-printer.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/paths-from-cwd",
+          "text": "10. Paths relative to the working directory"
+        },
+        {
+          "href": "/learn/node-traps/env-strings",
+          "text": "12. Environment variables are strings"
+        }
+      ],
+      "metaDescription": "exec runs a shell: chapter 11 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/exec-shell",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "env-strings",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "Environment variables are strings",
+      "eyebrow": "Node.js traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: read staging's settings the way the API did",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Call loadConfig from config.js with staging's settings, written the way the environment hands them over, as strings: { SEND_SMS: 'false', PORT: '8080' }. Resolve to an object with two of the settings it gave back: { sendSms, adminPort }. Pass the settings as an object; do not change process.env.",
+            "The check runs your reproduce() twice: beside the original config.js it must resolve to { sendSms: 'false', adminPort: '80801' } (a truthy string, and a port glued on instead of added), and beside a fixed config.js to { sendSms: false, adminPort: 8081 }. No real waiting: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "config.js: settings that mean what they say",
+          "interview": false,
+          "body": [
+            "Fix loadConfig(env = process.env) in config.js so every setting is read as what it means. PORT and MAX_SEATS are whole numbers: PORT from 1 to 65535 (3000 when unset), MAX_SEATS from 1 to 20 (10 when unset), and adminPort is PORT + 1, a number. SEND_SMS is true for 'true' or '1', and false for 'false', '0', an empty string or no variable at all. An empty string counts as unset for the numbers too. Any other value throws an Error whose message names the variable (SEND_SMS, PORT or MAX_SEATS).",
+            "Keep the export, the shape { port, adminPort, sendSms, maxSeats } and the log line config: port &lt;port&gt;, admin port &lt;admin&gt;, sms &lt;on or off&gt; as they are. The check uses its own settings: every spelling above, values like '8080.5', '30s', '0', '70000', 'ten' and 'yes please', and process.env itself when no argument is given."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "config.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, config.test.js, that would have stopped staging's SMS before they went out. The check runs your file three times: beside the original config.js, where at least one test must fail; beside the fixed config.js, where every test must pass; and beside a wrong fix that reads the numbers right but turns SEND_SMS into Boolean(the string), where at least one test must fail.",
+            "So call loadConfig with settings written as strings, the way the environment gives them, and check both sides: 'false' gives sendSms false and 'true' gives true, and PORT '8080' gives port 8080 and adminPort 8081, as numbers. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: read staging's settings the way the API did",
+        "config.js: settings that mean what they say",
+        "config.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/exec-shell",
+          "text": "11. exec runs a shell"
+        },
+        {
+          "href": "/learn/node-traps/exit-before-flush",
+          "text": "13. process.exit() before the file is written"
+        }
+      ],
+      "metaDescription": "Environment variables are strings: chapter 12 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/env-strings",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "exit-before-flush",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "process.exit() before the file is written",
+      "eyebrow": "Node.js traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: lose last night's settlement on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. main in settlement-job.js ends the process it runs in, so run it the way the scheduler does, in a node process of its own: make a temporary folder (mkdtempSync in os.tmpdir()), then start a child with spawnSync from node:child_process, with process.execPath, the arguments '--input-type=module', '-e' and a small script that imports main from './settlement-job.js', makes 1,240 rows ({ booking, show, seats, amount }, any values) and awaits main(rows, &lt;a file in your folder&gt;), and the options { cwd: import.meta.dirname, timeout: 5000 }. Once it has ended, count the rows in the file (the lines after the header, or 0 when there is no file), remove the folder and resolve to the count.",
+            "The check runs your reproduce() twice: beside the original settlement-job.js it must resolve to 0 (the log said 1240 rows, the file has none), and beside a fixed settlement-job.js to 1240. Never call main in the repro's own process. No real waiting beyond the child itself: reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "settlement-job.js: a settlement file that is whole when the job ends",
+          "interview": false,
+          "body": [
+            "Fix writeSettlement(rows, outPath) and main(rows, outPath) in settlement-job.js. writeSettlement must resolve to the row count only once the file holds the header and every row, in order (with no rows: the header only), and must reject with the stream's error when the file cannot be made (for example in a folder that does not exist). main, run as a script in a node process of its own, must leave a whole file, log settlement: &lt;count&gt; rows written and end with exit code 0.",
+            "Keep the exports, the header booking,show,seats,amount, the row format and the log line as they are. The check uses its own rows, reads the file the moment writeSettlement resolves, runs main with 3,000 rows in a separate node process and reads the file after the process ended, and writes into a folder that does not exist."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "settlement-job.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, settlement-job.test.js, that would have caught the empty file before it reached a venue owner. The check runs your file three times: beside the original settlement-job.js, where at least one test must fail; beside the fixed settlement-job.js, where every test must pass; and beside a wrong fix that ends the stream but does not wait for it to finish, where at least one test must fail.",
+            "So call writeSettlement with some rows and a file in a temporary folder, and the moment it resolves (no waiting of your own), read the file and check both sides: it resolved to the row count, and the file holds the header and every row. Reading a missing file throws, so treat that as an empty file. Never call main in the test, as it would end vitest's own process. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: lose last night's settlement on purpose",
+        "settlement-job.js: a settlement file that is whole when the job ends",
+        "settlement-job.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/env-strings",
+          "text": "12. Environment variables are strings"
+        },
+        {
+          "href": "/learn/node-traps/timer-keeps-alive",
+          "text": "14. A timer that keeps the process alive"
+        }
+      ],
+      "metaDescription": "process.exit() before the file is written: chapter 13 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/exit-before-flush",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "timer-keeps-alive",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "A timer that keeps the process alive",
+      "eyebrow": "Node.js traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: catch the timer holding on, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Count the 'Timeout' entries in process.getActiveResourcesInfo() (the things that keep this process alive), start metrics with startMetrics from metrics.js (a flush that does nothing, everyMs 60,000), count one event, count the 'Timeout' entries again, call stop(), and resolve to the second count minus the first.",
+            "The check runs your reproduce() twice: beside the original metrics.js it must resolve to 1 (one interval holds the process open), and beside a fixed metrics.js to 0. Count before and after, because other timers may already be there. No real waiting: call stop() before you resolve, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "metrics.js: metrics that never hold the process open",
+          "interview": false,
+          "body": [
+            "Fix startMetrics({ flush, everyMs }) in metrics.js, so its timer never keeps the process alive, while it still flushes for as long as something else (the API's server) keeps the process running. Every everyMs it calls flush with the counts since the last flush, as { name: number }, and skips the flush when nothing was counted; after stop() it never flushes again. A script that only starts metrics, counts and prints must exit by itself.",
+            "Keep the export, count, stop and what flush receives as they are. The check moves fake time on for several minutes and expects every flush, counts the 'Timeout' entries of process.getActiveResourcesInfo() before and after startMetrics with real timers (no new one), and runs a small script in a separate node that must end within 8 seconds."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "metrics.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, metrics.test.js, that would have caught the hanging report. The check runs your file three times: beside the original metrics.js, where at least one test must fail; beside the fixed metrics.js, where every test must pass; and beside a wrong fix with a one-time timer that flushes once and never again, where at least one test must fail.",
+            "So check both sides. One test, with real timers: count the 'Timeout' entries of process.getActiveResourcesInfo() before and after startMetrics, expect no new one, then call stop(). Another, with fake timers: count events, move time on by everyMs, count more, move on again, and expect two flushes with the right counts. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: catch the timer holding on, on purpose",
+        "metrics.js: metrics that never hold the process open",
+        "metrics.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/exit-before-flush",
+          "text": "13. process.exit() before the file is written"
+        },
+        {
+          "href": "/learn/node-traps/close-waits-for-streams",
+          "text": "15. server.close() waits for open connections"
+        }
+      ],
+      "metaDescription": "A timer that keeps the process alive: chapter 14 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/timer-keeps-alive",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "close-waits-for-streams",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "server.close() waits for open connections",
+      "eyebrow": "Node.js traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: make the shutdown hang on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a server with createLiveServer() from live-server.js, listen on port 0 on 127.0.0.1 and wait for its 'listening' event (once from node:events). Open two live seat maps with http.get from node:http, on the paths '/live/T0023' and '/live/T0038', and wait until each one has sent its first event (the response's first 'data'). Keep both open, then call shutdown() and resolve to what it resolves to.",
+            "The check runs your reproduce() twice, each time in its own node process: beside the original live-server.js it must still be waiting when the check stops it after 3 seconds (the open streams keep close() waiting), and beside a fixed live-server.js it must resolve to 'closed'. No deadline or setTimeout of your own: the hang is the result. Before your fix, node repro.js hangs; press Ctrl+C to stop it."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "live-server.js: a shutdown that finishes",
+          "interview": false,
+          "body": [
+            "Fix shutdown() in live-server.js, so the deploy's shutdown finishes while seat maps are open. Every live stream still open gets a last event, the text event: bye, a new line, data: reconnect and a blank line (so the page reconnects to the new server), and then ends; then the server closes and shutdown() resolves to 'closed'. After shutdown, new connections are refused. A stream whose page closed earlier needs nothing more.",
+            "Keep createLiveServer() returning { server, shutdown }, the routes (/live/&lt;showtime&gt; opens a stream that starts with the hello event, /health answers ok), and the log lines live: &lt;showtime&gt; stream opened and live: shutting down. The check opens its own streams on localhost (one closed by its page before the deploy) and gives shutdown() 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "live-server.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, live-server.test.js, that would have caught the hanging deploys before the live seat map shipped. The check runs your file three times: beside the original live-server.js, where at least one test must fail; beside the fixed live-server.js, where every test must pass; and beside a wrong fix that closes only the idle connections before close(), where at least one test must fail.",
+            "So open two live streams on a server listening on port 0, race shutdown() against a deadline of 500 ms (setTimeout from node:timers/promises), and check both sides: shutdown gave 'closed' before the deadline, and each stream's text ended with the bye event. A failing test must not leave the server running: close every connection at the end with server.closeAllConnections(). Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: make the shutdown hang on purpose",
+        "live-server.js: a shutdown that finishes",
+        "live-server.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/timer-keeps-alive",
+          "text": "14. A timer that keeps the process alive"
+        },
+        {
+          "href": "/learn/node-traps/fetch-without-timeout",
+          "text": "16. A request with no timeout"
+        }
+      ],
+      "metaDescription": "server.close() waits for open connections: chapter 15 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/close-waits-for-streams",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "fetch-without-timeout",
+      "partNumber": 2,
+      "partTitle": "Modules",
+      "title": "A request with no timeout",
+      "eyebrow": "Node.js traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Modules",
+        "3 tasks",
+        "Node.js",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.js: keep a refund waiting on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.js. Make a pretend clock with createClock() from fake-clock.js and a gateway with createGateway() from gateway.js, and call gateway.hang() so it takes the request and never answers. Make the refunds with createRefunds({ fetch: gateway.fetch, clock }) from refunds.js, leaving timeoutMs at its default of 10,000. Start one refund (any booking id, say 'B-2041') without awaiting it, and keep a word for its state: 'still waiting' to begin with, 'refunded' when it resolves, 'timed out' when it rejects. Then move the clock on 10 seconds with await clock.tick(10_000), and resolve to the word.",
+            "The check runs your reproduce() twice: beside the original refunds.js it must resolve to 'still waiting' (nothing ever gave up), and beside a fixed refunds.js to 'timed out'. Never await the refund itself: beside the original code it never settles. No real waiting: the pretend clock moves 10 seconds at once, and reproduce() must finish within 2 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "refunds.js: refunds that give up on a silent gateway",
+          "interview": false,
+          "body": [
+            "Fix createRefunds({ fetch, clock, timeoutMs }) in refunds.js so refund(bookingId) gives up on a gateway that does not answer within timeoutMs (10,000 by default), and closes the request when it does. When the gateway answers in time, refund resolves to its refundId, logs refunds: &lt;id&gt; refunded (&lt;refundId&gt;) and leaves no timer on the clock. When it answers with a status that is not ok, refund rejects with the Error refund &lt;id&gt;: gateway said &lt;status&gt;, and leaves no timer. When it does not answer, nothing happens before timeoutMs; at timeoutMs the request is aborted through the signal passed to fetch, refund rejects with the Error refund &lt;id&gt;: gateway timed out after &lt;timeoutMs&gt; ms, and no request and no timer is left.",
+            "Keep the exports, the URL, the POST, the log line and the messages as they are. Use the clock you are given (clock.setTimeout and clock.clearTimeout), never the global timers or AbortSignal.timeout, which use real time. The check uses its own gateway, which holds every answer back, counts the requests still open and moves a pretend clock."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "refunds.test.js: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, refunds.test.js, that would have caught the stuck refunds before they reached production. The check runs your file three times: beside the original refunds.js, where at least one test must fail; beside the fixed refunds.js, where every test must pass; and beside a wrong fix that races the request against a timer, so refund rejects but the request is never aborted, where at least one test must fail.",
+            "So use the pretend clock and a gateway that hangs, start a refund without awaiting it and keep its outcome, move the clock past timeoutMs, and check both sides: the refund rejected with the timed out message, and gateway.open() is 0. Each test must finish within 3 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.js: keep a refund waiting on purpose",
+        "refunds.js: refunds that give up on a silent gateway",
+        "refunds.test.js: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/node-traps/close-waits-for-streams",
+          "text": "15. server.close() waits for open connections"
+        }
+      ],
+      "metaDescription": "A request with no timeout: chapter 16 of Node.js traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/node-traps/fetch-without-timeout",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:20:01.409Z"
+}

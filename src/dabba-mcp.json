@@ -1,0 +1,896 @@
+{
+  "title": "MCP server project",
+  "description": "A real MCP server in Python for a real business: tools, resources, prompts, Streamable HTTP and stdio, tokens per member, permissions with approval, tracing, evals and tests.",
+  "story": "DabbaDrop wants AI assistants like Claude Desktop to order for its members, safely. You build the MCP server that lets them, and only as the member who allowed it.",
+  "summary": "12 chapters and 36 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "A real MCP server in Python for a real business: tools, resources, prompts, Streamable HTTP and stdio, tokens per member, permissions with approval, tracing, evals and tests. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Expose an API as MCP tools, resources and prompts",
+    "Secure it with member tokens, scopes and approval before paying",
+    "Write tool descriptions models understand, test the server and ship it to real clients"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The protocol",
+      "chapters": [
+        "what-mcp-is",
+        "stdio-and-the-inspector"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "What the server offers",
+      "chapters": [
+        "tools-with-schemas",
+        "resources",
+        "prompts"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "One member at a time",
+      "chapters": [
+        "streamable-http",
+        "tokens-per-member",
+        "permissions-and-approval"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Ready for every assistant",
+      "chapters": [
+        "errors-and-logging",
+        "descriptions-and-evals",
+        "testing-the-server",
+        "shipping"
+      ]
+    }
+  ],
+  "id": "dabba-mcp",
+  "source": "https://labs.chaicode.com/learn/dabba-mcp",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "what-mcp-is",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "What MCP is",
+      "eyebrow": "MCP server project · Chapter 1 of 12",
+      "lead": "By the end of this chapter you can say what MCP is and why DabbaDrop wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC messages a client and a server send each other, and run DabbaDrop's first MCP server with one tool, find_slots, that any assistant can discover and call. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what MCP is and why DabbaDrop wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC messages a client and a server send each other, and run DabbaDrop's first MCP server with one tool, find_slots, that any assistant can discover and call. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Members have started asking their own AI assistants to order lunch. In October DabbaDrop's team kept <strong>4 integrations</strong> going: a custom GPT action for one member, a Python script for an office manager who uses Claude Desktop, a plugin for the support team's IDE, and the ordering agent with tools of its own. All four did the same five things (find a dish, find a slot, order, list orders, pay), <strong>four different ways</strong>. Each one needed Tara's password or an admin's cookie to work. The office script ran with <strong>Bhavna</strong>'s admin session, so it could see <strong>every member's orders</strong>, not only the office manager's.</p>\n<p><strong>Farah</strong>, the founder, wants <strong>one</strong> way in for every assistant from launch week (Monday 2 November 2026). Each assistant should connect the same way, find the same tools, and act for one member only. <strong>Kunal</strong>, DabbaDrop's senior developer, builds it with you over 12 chapters.</p>\n<p>The ordering API cannot do this on its own: it is built for DabbaDrop's app, and every new assistant means one more integration. DabbaDrop needs one standard that every assistant already speaks. That standard is <strong>MCP</strong>.</p>",
+      "lesson": "<h3>What MCP is</h3><p>MCP, the <strong>Model Context Protocol</strong>, is an open standard for how an AI assistant talks to a service. Without it, every assistant needs its own code for every service: 4 assistants and 1 DabbaDrop meant 4 integrations, and 4 assistants and 10 services would mean 40. With MCP, each service writes <strong>one server</strong>, each assistant writes <strong>one client</strong>, and any client can talk to any server. That is N plus M, not N times M.</p>\n<p>An AI assistant is made of a few parts. Learn their names now; every chapter uses them.</p>\n<ul><li><strong>The host</strong> is the app the person uses: Claude Desktop, VS Code, DabbaDrop's own chat. It runs the conversation and shows the screens.</li><li><strong>The model</strong> is the language model inside the host. It reads the conversation and writes text, or asks for a tool to be called.</li><li><strong>A client</strong> lives inside the host. It keeps <strong>one connection to one server</strong>. A host with three servers has three clients.</li><li><strong>A server</strong> is a program that offers things to clients. DabbaDrop's server is the one you build.</li></ul>\n<p>The model never talks to your server: it asks the host, the host's client sends a message to the server, and the answer comes back the same way.</p>\n<h3>Tools, resources and prompts</h3><p>A server can offer three kinds of thing. The difference is <strong>who decides when each is used</strong>.</p>\n<ul><li><strong>Tools</strong> are actions or lookups: <code>find_slots</code>, later <code>place_order</code>. The <strong>model</strong> decides when to call one, from its name, its description and its arguments.</li><li><strong>Resources</strong> are things to read, each with a URI, like a menu page. The <strong>app</strong> (the host) decides which to read and give to the model. Chapter 4 builds them.</li><li><strong>Prompts</strong> are ready-made messages, like \"plan my week\". The <strong>member</strong> picks one, the way you pick a menu item. Chapter 5 builds them.</li></ul>\n<p>This chapter has one tool.</p>\n<h3>Tour of the codebase</h3><p>The ordering backend is the take-home of <em>Project: DabbaDrop's ordering backend</em>, given whole and unchanged. The MCP server lives beside it in <code>mcp_server/</code>:</p>\n<pre><code>app/ alembic/ scripts/ tests/   the ordering API (the backend project's take-home)\nmcp_server/__main__.py          python -m mcp_server: migrations, the seed, the server\nmcp_server/main.py              create_app(): the ordering API with /mcp added\nmcp_server/config.py            INSTRUCTIONS and mcp_settings (name, version, ...)\nmcp_server/transport.py         POST /mcp: the SDK's HTTP endpoint, mounted in the API\nmcp_server/dabba_api.py         DabbaApi, ApiError: the ordering API, called as a member\nmcp_server/member.py            who a call acts for (Tara, user 2, until chapter 7)\nmcp_server/descriptions.py      what each tool says about itself\nmcp_server/tools/catalog.py     zone_named, find_slots: the first tool\nmcp_server/peek.py              python -m mcp_server.peek: JSON-RPC by hand\nmcp_server/server.py            yours: build_server (Task 1)\nmcp_server/rpc.py               yours: message, reply_of, result_of (Task 2), kind (Task 3)</code></pre>\n<p>One process, one port: <code>main.py</code> takes the API's own <code>create_app()</code> and adds <code>/mcp</code>. But the tools never touch the ordering tables. <code>find_slots</code> calls the API with HTTP requests, as the member, the way the app on Tara's phone does (<code>dabba_api.py</code>). So the API's rules hold for every assistant, and the server log shows every call a tool made.</p>\n<p>With the starter, the app does not start: <code>main.py</code> calls your <code>build_server()</code> when it loads.</p>\n<pre><code>$ python -m mcp_server\n...\n  File \"/tmp/w/01-what-mcp-is-starter/mcp_server/server.py\", line 32, in build_server\n    raise NotImplementedError(\"Task 1: build_server is not written yet\")\nNotImplementedError: Task 1: build_server is not written yet</code></pre>\n<p>Once Task 1 is done:</p>\n<pre><code>$ python -m mcp_server\n...\nMigrations: up to date\nINFO:     Will watch for changes in these directories: ['/tmp/w/01-what-mcp-is-solution/app', '/tmp/w/01-what-mcp-is-solution/mcp_server']\nINFO:     Uvicorn running on http://127.0.0.1:8101 (Press CTRL+C to quit)\n...\nINFO:     Application startup complete.</code></pre>\n<p>(These runs were on port 8101; yours is on 8000.)</p>\n<h3>A server in a few lines</h3><p>The official MCP Python SDK (<code>mcp</code>, version 2.3.0 here) does the protocol for you. Its server class is <code>MCPServer</code>. Version 1 of the SDK called the same class <strong>FastMCP</strong> (<code>from mcp.server.fastmcp import FastMCP</code>), so older code you read online uses that name.</p>\n<p>Here is a server that is not DabbaDrop's, a made-up chutney shop, with one tool:</p>\n<pre><code>from mcp.server.mcpserver import MCPServer\n\nserver = MCPServer(\"chutney-shop\", title=\"Chutney Shop\", version=\"0.1.0\", log_level=\"WARNING\")\n\n\n@server.tool(name=\"find_chutneys\", description=\"The chutneys a zone's kitchen makes today.\")\nasync def find_chutneys(zone: str, spicy: bool = False) -&gt; list[str]:\n    return [\"Green chutney\", \"Imli chutney\"]</code></pre>\n<ul><li><strong>The constructor</strong> holds what the server says about itself when a client connects: its <code>name</code>, a <code>title</code> for people, its <code>version</code>, and <code>instructions</code>, text that hosts often put in the model's prompt. <code>log_level=\"WARNING\"</code> keeps the SDK's own log to warnings and errors.</li><li><strong><code>server.tool(...)</code></strong> takes the tool's name and description and returns a <strong>decorator</strong>. Put it on a function, and the function is a tool. A decorator is only a function that takes a function, so you can also call it with one that lives in another module.</li><li><strong>The parameters become the tool's input schema.</strong> The SDK reads the type hints: <code>zone: str</code> is a required string, <code>spicy: bool = False</code> an optional boolean.</li></ul>\n<p>Connected with the SDK's own client, in memory:</p>\n<pre><code>chutney-shop 0.1.0\nfind_chutneys {'type': 'object', 'properties': {'zone': {'title': 'Zone', 'type': 'string'}, 'spicy': {'default': False, 'title': 'Spicy', 'type': 'boolean'}}, 'required': ['zone'], 'title': 'find_chutneysArguments'}\nFalse {'result': ['Green chutney', 'Imli chutney']}</code></pre>\n<p>The common mistake is <code>@server.tool</code> with no brackets. The server does not even load:</p>\n<pre><code>TypeError: The @tool decorator was used incorrectly. Did you forget to call it? Use @tool() instead of @tool</code></pre>\n<p>DabbaDrop's settings and instructions are already written in <code>config.py</code>, and find_slots is in <code>tools/catalog.py</code>. <code>build_server</code> puts them together, and makes a <strong>new</strong> server each time it is called: the HTTP endpoint makes one, and every check and test makes its own.</p>\n<h3>JSON-RPC 2.0: the messages</h3><p>Every MCP message is a <strong>JSON-RPC 2.0</strong> message. JSON-RPC is a small, old standard for \"call a method on another program\": plain JSON objects, each with <code>\"jsonrpc\": \"2.0\"</code>. There are three kinds.</p>\n<ul><li>A <strong>request</strong> asks for something and wants an answer. It has an <code>id</code> (any number the sender picks), a <code>method</code> (what to do) and usually <code>params</code> (the arguments).</li><li>A <strong>reply</strong> answers one request. It carries the <strong>same id</strong>, and either a <code>result</code> (it worked) or an <code>error</code> with a <code>code</code>, a <code>message</code> and sometimes <code>data</code> (the request itself failed).</li><li>A <strong>notification</strong> has a <code>method</code> and <strong>no id</strong>. Nobody replies to it.</li></ul>\n<p>The id lets a client match replies to requests. The error codes are JSON-RPC's own: -32601 \"Method not found\", -32602 \"Invalid params\", -32600 \"Invalid request\", -32603 \"Internal error\".</p>\n<h3>The handshake, on the wire</h3><p>Start the server and run <code>python -m mcp_server.peek tools/list</code>. Peek is a small client that uses your <code>rpc.py</code>, and it prints every message: <code>-&gt;</code> what it sent, <code>&lt;-</code> the HTTP status and what came back.</p>\n<pre><code>$ python -m mcp_server.peek tools/list\n-&gt; {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": \"2025-11-25\", \"capabilities\": {}, \"clientInfo\": {\"name\": \"peek\", \"version\": \"1.0\"}}}\n&lt;- 200 {\"jsonrpc\": \"2.0\", \"id\": 1, \"result\": {\"capabilities\": {\"prompts\": {\"listChanged\": false}, \"resources\": {\"listChanged\": false, \"subscribe\": false}, \"tools\": {\"listChanged\": false}}, \"instructions\": \"DabbaDrop delivers home-style lunch dabbas in Mumbai: three kitchens, six zones (Andheri West, Goregaon, Malad, Dadar, Bandra, Thane) and half-hour lunch slots at 12:00, 12:30 and 13:00. Use these tools to find dishes and free slots, place orders and list the member's orders. Every call acts for one signed-in member. Prices are whole rupees; dates are Mumbai's (YYYY-MM-DD).\", \"protocolVersion\": \"2025-11-25\", \"serverInfo\": {\"name\": \"dabbadrop\", \"title\": \"DabbaDrop\", \"version\": \"1.0.0\"}}}\n-&gt; {\"jsonrpc\": \"2.0\", \"method\": \"notifications/initialized\"}\n&lt;- 202 (no body)\n-&gt; {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"tools/list\"}\n&lt;- 200 {\"jsonrpc\": \"2.0\", \"id\": 2, \"result\": {\"tools\": [{\"description\": \"Wraps GET /zones/{zone_id}/slots for a day.\", \"inputSchema\": {\"properties\": {\"zone\": {\"title\": \"Zone\", \"type\": \"string\"}, \"date\": {\"title\": \"Date\", \"type\": \"string\"}, \"time\": {\"anyOf\": [{\"type\": \"string\"}, {\"type\": \"null\"}], \"default\": null, \"title\": \"Time\"}}, \"required\": [\"zone\", \"date\"], \"type\": \"object\", \"title\": \"find_slotsArguments\"}, \"name\": \"find_slots\", \"outputSchema\": {\"properties\": {\"result\": {\"items\": {\"additionalProperties\": true, \"type\": \"object\"}, \"title\": \"Result\", \"type\": \"array\"}}, \"required\": [\"result\"], \"type\": \"object\", \"title\": \"find_slotsOutput\"}}]}}\n...</code></pre>\n<p>Three messages, in this order, start every MCP conversation:</p>\n<ol><li><strong><code>initialize</code></strong>, a request. The client says which <strong>protocol version</strong> it speaks (a date: <code>2025-11-25</code>), what it can do (<code>capabilities</code>) and who it is (<code>clientInfo</code>).</li><li>Its <strong>result</strong>: the version the server agrees to, what the server offers (tools, resources, prompts), its <code>serverInfo</code> (your name, title and version) and its <code>instructions</code>.</li><li><strong><code>notifications/initialized</code></strong>, a notification: \"I am ready\". It has no id, so there is no reply, only HTTP 202 and an empty body.</li></ol>\n<p>Then the real work: <code>tools/list</code> gives every tool with its name, its description and its <code>inputSchema</code>, a JSON schema of its arguments (it came from the type hints). Chapter 3 makes those schemas much richer.</p>\n<h3>How the reply comes over HTTP</h3><p>The server is at <strong>POST /mcp</strong>. Each message is one POST, and the reply is in the answer. With the SDK's defaults (chapter 6 changes them), two things are worth knowing now.</p>\n<p><strong>Replies come as server-sent events</strong>, a simple text format for streaming: blocks of lines, an empty line after each block. The JSON is on the lines that start with <code>data:</code>. This is the raw answer to initialize, with curl:</p>\n<pre><code>HTTP/1.1 200 OK\ncontent-type: text/event-stream\nmcp-session-id: 4f791201dec049738df44d6a276166a7\n...\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"capabilities\":{\"prompts\":{\"listChanged\":false}, ...</code></pre>\n<p>A body may hold more than one event (a progress notification, then the reply), and one event's JSON may be split over several <code>data:</code> lines. The reply is the event that carries an id. Your <code>reply_of</code> reads it. So the client must say it accepts both formats; with only <code>accept: application/json</code>, the server answers 406:</p>\n<pre><code>{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Not Acceptable: Client must accept both application/json and text/event-stream\"}}</code></pre>\n<p><strong>initialize starts a session.</strong> The <code>mcp-session-id</code> header names it, and every later request sends it back. Without it the server answers 400 <code>Bad Request: Missing session ID</code>; with one it does not know (after a restart, say) 404 <code>Session not found</code>. The request pane keeps the session id for you; after <code>python -m mcp_server</code> reloads, send \"Start a session\" again.</p>\n<h3>A tool call, and a tool that fails</h3><p>The saved request \"Call find_slots: Thane, Tuesday\" sends <code>tools/call</code> with the tool's name and its arguments. Peek shows the same call:</p>\n<pre><code>-&gt; {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"tools/call\", \"params\": {\"name\": \"find_slots\", \"arguments\": {\"zone\": \"Thane\", \"date\": \"2026-11-03\", \"time\": \"12:30\"}}}\n&lt;- 200 {\"jsonrpc\": \"2.0\", \"id\": 2, \"result\": {\"content\": [{\"text\": \"{\\n  \\\"slot_id\\\": 80,\\n  \\\"starts_at\\\": \\\"2026-11-03T12:30:00+05:30\\\",\\n  \\\"ends_at\\\": \\\"2026-11-03T13:00:00+05:30\\\",\\n  \\\"places_left\\\": 30\\n}\", \"type\": \"text\"}], \"isError\": false, \"structuredContent\": {\"result\": [{\"slot_id\": 80, \"starts_at\": \"2026-11-03T12:30:00+05:30\", \"ends_at\": \"2026-11-03T13:00:00+05:30\", \"places_left\": 30}]}}}</code></pre>\n<p>A tool's result has two copies of the answer: <code>content</code>, a list of parts for the model to read (here one text part per slot), and <code>structuredContent</code>, the data itself for code (a list is wrapped in <code>{\"result\": [...]}</code>). And <code>isError</code>.</p>\n<p>The server log shows the call from the inside. The POST to /mcp, then the two API requests find_slots made, each on its own line:</p>\n<pre><code>{\"id\": \"c1cbd6fc45db4dd9afa81c877ce2979f\", \"method\": \"POST\", \"path\": \"/mcp\", \"status\": 200, \"ms\": 3.8, \"user_id\": null}\nINFO:     127.0.0.1:53152 - \"POST /mcp HTTP/1.1\" 200 OK\n{\"id\": \"9a0b364bd1d845e5b3f1e9b1717acaa4\", \"method\": \"GET\", \"path\": \"/zones\", \"status\": 200, \"ms\": 7.1, \"user_id\": null}\n{\"id\": \"336dddd57fea4f61a84310c2e1566d00\", \"method\": \"GET\", \"path\": \"/zones/6/slots\", \"status\": 200, \"ms\": 7.9, \"user_id\": null}</code></pre>\n<p>Now two failures that look alike. find_slots for Powai, where DabbaDrop does not deliver:</p>\n<pre><code>&lt;- 200 {\"jsonrpc\": \"2.0\", \"id\": 2, \"result\": {\"content\": [{\"text\": \"Error executing tool find_slots: DabbaDrop does not deliver to Powai. It delivers to Andheri West, Goregaon, Malad, Dadar, Bandra, Thane.\", \"type\": \"text\"}], \"isError\": true}}</code></pre>\n<p>And a method that does not exist, <code>tools/lst</code>:</p>\n<pre><code>&lt;- 200 {\"jsonrpc\": \"2.0\", \"id\": 2, \"error\": {\"code\": -32601, \"message\": \"Method not found\", \"data\": \"tools/lst\"}}\n\nError -32601: Method not found</code></pre>\n<p>Look at where the failure sits. The first is a <code>result</code>; the second is an <code>error</code>. That difference is Task 3's question.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, server.py, <code>build_server</code></strong>: a new <code>MCPServer</code> named from the settings, titled DabbaDrop, with the version, the instructions and log level WARNING, and find_slots as its one tool with its description. The trap: returning the same server every time.</li><li><strong>Task 2, rpc.py, <code>message</code>, <code>reply_of</code>, <code>result_of</code></strong>: write a request or a notification as a dict, read the reply out of an HTTP answer (JSON, server-sent events, or an empty 202), and give back the result or raise <code>RpcError</code>. The trap: taking the first <code>data:</code> line, which may be a notification, or half of a reply.</li><li><strong>Task 3, rpc.py, <code>kind</code></strong>: request, notification, result, error or invalid. Kunal will ask: find_slots for Powai answered with <code>\"isError\": true</code> inside a <code>\"result\"</code>. Was that a JSON-RPC error? Who reads that message?</li></ul>\n<p>Run <code>python -m mcp_server</code>, then send the saved requests in order: \"Is the app up?\", \"Start a session (initialize)\", \"What tools are there?\", the two find_slots calls and \"A method that does not exist\". Try <code>python -m mcp_server.peek tools/list</code> (it needs your Task 2). Then press Check. A <code>kind</code> that calls a tool's failure an error gets:</p>\n<pre><code>kind(find_slots' reply for Powai) returned \"error\"; the task wants \"result\"</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.py: a server with one tool",
+          "interview": false,
+          "body": [
+            "Write build_server() in mcp_server/server.py. It returns a new MCPServer named mcp_settings.name (dabbadrop), with the title DabbaDrop, the version mcp_settings.version, the instructions INSTRUCTIONS and log_level WARNING, and with one tool: find_slots from mcp_server/tools/catalog.py, named find_slots, described by DESCRIPTIONS[\"find_slots\"].",
+            "The Check connects an MCP client to your server in memory and reads what it says about itself: its name, title, version and instructions, and its tools (only find_slots, with that description and the parameters zone, date and time). Then it calls find_slots for Thane on 2026-11-03 (slots 79, 80 and 81) and at 12:30 (slot 80), and sends initialize to POST /mcp of the whole app."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rpc.py: JSON-RPC messages by hand",
+          "interview": false,
+          "body": [
+            "Write message, reply_of and result_of in mcp_server/rpc.py. message(id, method, params=None) returns {\"jsonrpc\": \"2.0\", \"id\", \"method\", \"params\"}, with no id key when id is None (a notification) and no params key when params is None. reply_of(content_type, body) returns the JSON-RPC reply in an HTTP answer: None for an empty body; the parsed JSON when the content type is not text/event-stream; for server-sent events, the JSON of the first event's data lines that has an id. result_of(reply) returns the reply's result, or raises RpcError(code, message, data) when it has an error.",
+            "The Check builds requests and notifications with your message, sends them to POST /mcp of the whole app, and reads the server's real answers (server-sent events, and an empty 202) with your reply_of and result_of: tools/list gives find_slots, and a method that does not exist raises RpcError -32601."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: rpc.py, what kind of message?",
+          "interview": true,
+          "body": [
+            "Write kind(msg) in mcp_server/rpc.py. It returns \"request\" for a message with a method and an id, \"notification\" for a method and no id, \"error\" for an id and an error, \"result\" for an id and a result, and \"invalid\" for anything else: a value that is not a dict, or a dict whose jsonrpc is not \"2.0\".",
+            "The Check sorts real messages from the server (an initialize request and its result, the initialized notification, the error for a method that does not exist, find_slots' answer for Powai) and a few broken ones.",
+            "Kunal will ask: find_slots for Powai answered with \"isError\": true inside a \"result\". Was that a JSON-RPC error? Who reads that message?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What MCP is: one protocol between AI assistants and the services they use, so N assistants and M services need N plus M pieces of code, not N times M.",
+        "Hosts, clients and servers: who runs the model, who holds the connection, who offers the tools.",
+        "Tools, resources and prompts: the three things a server offers, and who decides when each is used.",
+        "JSON-RPC 2.0: requests, replies with a result or an error, and notifications, exactly as they go over the wire.",
+        "The initialize handshake: what a client and a server agree on before any tool is called.",
+        "The SDK's MCPServer: a server in a few lines, and a tool from a plain Python function."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/stdio-and-the-inspector",
+          "text": "2. stdio and the inspector"
+        }
+      ],
+      "metaDescription": "Learn to say what MCP is and why DabbaDrop wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/what-mcp-is",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "stdio-and-the-inspector",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "stdio and the inspector",
+      "eyebrow": "MCP server project · Chapter 2 of 12",
+      "lead": "By the end of this chapter DabbaDrop's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and stdout. You know why nothing else may print to stdout, and you have your own inspector, a real MCP client that starts the server, describes it and calls its tools, with only the environment the server needs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter DabbaDrop's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and stdout. You know why nothing else may print to stdout, and you have your own inspector, a real MCP client that starts the server, describes it and calls its tools, with only the environment the server needs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "3 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Tara uses <strong>Claude Desktop</strong>. The office manager's script from October ran on a laptop too. Assistants on a person's own computer usually do not reach a server over HTTP: they <strong>start the server themselves</strong>, as a program on the same machine, and talk to it through its input and output. That is the <strong>stdio</strong> transport. Farah's one way in has to work there too, or Tara's assistant is left out of launch week.</p>\n<p>Chapter 1's server only answers POST /mcp. It has no way to run as a child process. And so far you have only been the client by hand: peek and the request pane send one message at a time. Before Claude Desktop ever starts DabbaDrop's server, Kunal wants a client of your own that does what it does (start the server, shake hands, list the tools, call one) and shows you the answers. The lab has no internet, so there is no inspector to download: you write it.</p>\n<p>There is a trap on the way, and it is real. The ordering API prints a log line for every request it answers. Over HTTP that line is harmless. Over stdio it lands where the client is reading protocol messages.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>New or changed since chapter 1:</p>\n<pre><code>mcp_server/__main__.py    changed: python -m mcp_server --stdio calls stdio.run_stdio()\nmcp_server/server.py      given now: chapter 1's build_server\nmcp_server/rpc.py         given now: chapter 1's message, reply_of, result_of, kind\nmcp_server/stdio.py       yours: run_stdio (Task 1)\nmcp_server/inspector.py   yours: stdio_params, describe, call (Task 2), server_env (Task 3);\n                          the command line at the bottom is given</code></pre>\n<p><code>python -m mcp_server</code> without <code>--stdio</code> is still the development server on port 8000, with POST /mcp. The saved requests are chapter 1's handshake, done in full this time: initialize, \"Say you are ready\" (<code>notifications/initialized</code>, answered 202 with no body), tools/list and one find_slots call.</p>\n<h3>stdio: a conversation through a pipe</h3><p>Every process has three standard streams: <strong>stdin</strong> (what it reads), <strong>stdout</strong> (what it writes) and <strong>stderr</strong> (a second output, meant for errors and logs). When one program starts another, the parent can hold the other ends of those streams. That is a <strong>child process</strong>.</p>\n<p>The stdio transport uses exactly that. The client starts the server with a command, writes each JSON-RPC message to the server's stdin as <strong>one line of JSON</strong>, and reads each reply from the server's stdout, one line each. No port, no URL, no network: the server lives as long as the client keeps it.</p>\n<p>Here is the finished server, driven by hand: three lines in (initialize, the initialized notification, a find_slots call), and what came out on stdout:</p>\n<pre><code>$ (cat three-lines.jsonl; sleep 3) | python -m mcp_server --stdio\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"capabilities\":{\"prompts\":{\"listChanged\":false},\"resources\":{\"listChanged\":false,\"subscribe\":false},\"tools\":{\"listChanged\":false}},\"instructions\":\"DabbaDrop delivers home-style lunch dabbas in Mumbai: ...\",\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"dabbadrop\",\"title\":\"DabbaDrop\",\"version\":\"1.0.0\"}}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\n  \\\"slot_id\\\": 80,\\n  \\\"starts_at\\\": \\\"2026-11-03T12:30:00+05:30\\\",\\n  \\\"ends_at\\\": \\\"2026-11-03T13:00:00+05:30\\\",\\n  \\\"places_left\\\": 30\\n}\",\"type\":\"text\"}],\"isError\":false,\"structuredContent\":{\"result\":[{\"slot_id\":80,\"starts_at\":\"2026-11-03T12:30:00+05:30\",\"ends_at\":\"2026-11-03T13:00:00+05:30\",\"places_left\":30}]}}}</code></pre>\n<p>The same messages as chapter 1, without HTTP around them: two replies, and nothing for the notification. There is no session id either: the process itself is the session. The <code>sleep 3</code> keeps stdin open while the tool runs. Without it, stdin ends at once, the server takes that as the client hanging up, and the call is cut short:</p>\n<pre><code>{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32000,\"message\":\"Connection closed\"}}</code></pre>\n<p>With the SDK, serving a server over stdio is one call, <code>server.run(\"stdio\")</code>. It reads stdin and writes stdout until the client hangs up. The same <code>MCPServer</code> serves both ways: <code>build_server()</code> does not change.</p>\n<h3>stdout is the protocol</h3><p>The client reads <strong>every</strong> line on stdout as a JSON-RPC message. A line that is anything else is an error on the client's side. Here is a made-up chutney server whose tool prints a log line with <code>print</code>:</p>\n<pre><code>@server.tool(name=\"find_chutneys\", description=\"The chutneys a zone's kitchen makes today.\")\nasync def find_chutneys(zone: str) -&gt; list[str]:\n    print(json.dumps({\"tool\": \"find_chutneys\", \"zone\": zone}))\n    return [\"Green chutney\", \"Imli chutney\"]</code></pre>\n<p>Started over stdio by the SDK's client, which calls the tool once:</p>\n<pre><code>{'result': ['Green chutney', 'Imli chutney']}\nFailed to parse JSONRPC message from server\nTraceback (most recent call last):\n  File \"/usr/local/lib/python3.13/site-packages/mcp/client/stdio.py\", line 222, in _parse_line\n...\npydantic_core._pydantic_core.ValidationError: 11 validation errors for union[JSONRPCRequest,JSONRPCNotification,JSONRPCResponse,JSONRPCError]\nJSONRPCRequest.jsonrpc\n  Field required [type=missing, input_value={'tool': 'find_chutneys', 'zone': 'Dadar'}, input_type=dict]\n...</code></pre>\n<p>The line was JSON, but not JSON-RPC: no <code>jsonrpc</code>, no id, no method. The client tried each kind of message and none fitted. With <code>print(..., file=sys.stderr)</code> the same line goes to stderr instead, the client shows it as the server's log, and nothing fails:</p>\n<pre><code>{\"tool\": \"find_chutneys\", \"zone\": \"Dadar\"}\n{'result': ['Green chutney', 'Imli chutney']}</code></pre>\n<p>Notice when the bad line arrived: <strong>after</strong> the result. SDK 2.3.0 points stdout at stderr while it serves, so a stray <code>print</code> cannot land in the middle of a reply. But <code>print</code> keeps its text in Python's output buffer, and that buffer is written out when the process ends, to the real stdout, which the client is still reading. Version 1 of the SDK did not move stdout at all. Do not lean on either: <strong>only the SDK writes to stdout</strong>.</p>\n<h3>The ordering API's log is the trap</h3><p>DabbaDrop's tools call the ordering API inside the same process, and the API's request log is a <code>print</code> of one JSON line per request. In <code>app/main.py</code>:</p>\n<pre><code>quiet = os.environ.get(\"LOG_REQUESTS\") == \"off\"\napp.middleware(\"http\")(request_log(write=(lambda line: None) if quiet else print))</code></pre>\n<p>The variable is read <strong>once, when the API is made</strong>. The tools make it the first time they need it (<code>ordering_api()</code> in <code>dabba_api.py</code>). So <code>run_stdio</code> has to switch it off before anything can make the API, which is why the stub says to import <code>build_server</code> inside the function, after setting it.</p>\n<p>Forget it, and the inspector, after its call worked, prints:</p>\n<pre><code>Failed to parse JSONRPC message from server\n...\nJSONRPCRequest.jsonrpc\n  Field required [type=missing, input_value={'id': 'df08b75f6a32470c9...: 13.5, 'user_id': None}, input_type=dict]\n...</code></pre>\n<p>Those are the API's <code>GET /zones</code> and <code>GET /zones/6/slots</code> lines. Timed from a client that writes the three lines and then waits:</p>\n<pre><code> 0.53s {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"capabilities\":{\"prompts\":{\"listChanged\":false},\"resourc\n 0.78s {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\n  \\\"slot_id\\\": 79,\\n  \\\"starts_at\n 3.07s closing stdin\n 3.07s {\"id\": \"094d08cee06845329161d333bfef4d94\", \"method\": \"GET\", \"path\": \"/zones\", \"status\": 20\n 3.07s {\"id\": \"d76f0a2061014f65947865f178f89b46\", \"method\": \"GET\", \"path\": \"/zones/6/slots\", \"sta</code></pre>\n<p>(Each line cut at 90 characters.) The replies came on time; the log lines came when the client hung up and the server stopped.</p>\n<h3>The inspector: a client of your own</h3><p>The SDK has a client too, <code>Client</code> (<code>from mcp import Client</code>). Give it <code>StdioServerParameters</code> and it starts the server, does the whole handshake, and gives you methods for the rest. Here is a client of the chutney server:</p>\n<pre><code>params = StdioServerParameters(command=sys.executable, args=[\"chutney_stdio.py\"])\n\nasync with Client(params) as client:\n    result = await client.call_tool(\"find_chutneys\", {\"zone\": \"Dadar\"})\n    print(result.structured_content)</code></pre>\n<ul><li><strong><code>StdioServerParameters</code></strong> says how to start the server: <code>command</code> and <code>args</code> (the program and its arguments), <code>env</code> (its environment) and <code>cwd</code> (the folder to start it in). <code>sys.executable</code> is the Python running now, so the server gets the same installed packages.</li><li><strong><code>async with Client(params)</code></strong> starts the process and sends initialize and <code>notifications/initialized</code>. Inside, <code>client.server_info</code> (<code>.name</code>, <code>.version</code>), <code>client.protocol_version</code> and <code>client.instructions</code> are already known.</li><li><strong><code>await client.list_tools()</code></strong> sends tools/list; its <code>.tools</code> each have <code>.name</code>, <code>.description</code> and <code>.input_schema</code>, a dict whose <code>\"required\"</code> lists the parameters a call must send.</li><li><strong><code>await client.call_tool(name, arguments)</code></strong> sends tools/call. A tool that fails does <strong>not</strong> raise: the result's <code>.is_error</code> is true and its <code>.content</code> holds the text parts. Otherwise <code>.structured_content</code> is the data.</li></ul>\n<p><code>python -m mcp_server.inspector</code> puts your functions on the command line. With all three tasks done:</p>\n<pre><code>$ python -m mcp_server.inspector tools\n{\n  \"server\": \"dabbadrop\",\n  \"version\": \"1.0.0\",\n  \"protocol\": \"2026-07-28\",\n  \"instructions\": \"DabbaDrop delivers home-style lunch dabbas in Mumbai: ...\",\n  \"tools\": [\n    {\n      \"name\": \"find_slots\",\n      \"description\": \"Wraps GET /zones/{zone_id}/slots for a day.\",\n      \"required\": [\n        \"zone\",\n        \"date\"\n      ]\n    }\n  ]\n}\n$ python -m mcp_server.inspector call find_slots '{\"zone\": \"Powai\", \"date\": \"2026-11-03\"}'\n{\n  \"ok\": false,\n  \"error\": \"Error executing tool find_slots: DabbaDrop does not deliver to Powai. It delivers to Andheri West, Goregaon, Malad, Dadar, Bandra, Thane.\"\n}</code></pre>\n<h3>Two protocol versions</h3><p>The inspector says <code>2026-07-28</code>; peek and the request pane said <code>2025-11-25</code>. MCP's versions are dates. A client asks for the newest version it knows, and the server answers with the version they will use. The SDK's client asks for 2026-07-28, the newest; peek and the pane ask for 2025-11-25. DabbaDrop's server speaks both, so both work. For the tools in this project, the messages you read are the same.</p>\n<h3>What the server may see</h3><p>A stdio server starts with <strong>only the environment its client gives it</strong>. Give <code>StdioServerParameters</code> no <code>env</code>, and the SDK passes a small default set; in the lab that is only <code>HOME</code> and <code>PATH</code>. Then the server has no <code>DATABASE_URL</code> and reads its own default database, not yours. The Check says so:</p>\n<pre><code>stdio_params() does not give the server DATABASE_URL; pass env=server_env()</code></pre>\n<p>So the inspector passes some names on. Which ones is Task 3, and Kunal's question. The lab's own terminal shows why the answer matters: handing over the whole environment gives the server all of this, from the Check:</p>\n<pre><code>server_env() hands the server APP_ENV, APP_PORT, GPG_KEY, HOSTNAME, JWT_SECRET, LABD_CACHE, LABD_MODELS, LABD_PACK, LABD_PACKS, LABD_STORY, LAB_CHAPTER_DIR, LC_CTYPE, LOG_REQUESTS, OLDPWD, OPENAI_API_KEY, OPENAI_BASE_URL, PAYMENTS_WEBHOOK_SECRET, PGDATA, PGDATABASE, PGHOST, PGUSER, PIP_DISABLE_PIP_V</code></pre>\n<p>Think about what a developer's terminal holds on a normal day while an assistant runs.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, stdio.py, <code>run_stdio</code></strong>: <code>LOG_REQUESTS</code> off first, then import and build the server, then serve it over stdio. The trap: the API made before the variable is set.</li><li><strong>Task 2, inspector.py, <code>stdio_params</code>, <code>describe</code>, <code>call</code></strong>: how to start the server; what it says about itself and its tools; one call, as ok and a result, or not ok and the error's text. The trap: reading <code>structured_content</code> of a failed call (it is None).</li><li><strong>Task 3, inspector.py, <code>server_env</code></strong>: only the names in <code>PASSED_ON</code> that are set and not empty. Kunal will ask: why not give the server the client's whole environment, <code>os.environ</code>, and be done?</li></ul>\n<p>Try it: <code>python -m mcp_server.inspector tools</code>, then <code>python -m mcp_server.inspector call find_slots '{\"zone\": \"Thane\", \"date\": \"2026-11-03\", \"time\": \"12:30\"}'</code>. Run <code>python -m mcp_server</code> and send the saved requests in order to see the same handshake over HTTP. Then press Check.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stdio.py: the server over stdio",
+          "interview": false,
+          "body": [
+            "Write run_stdio() in mcp_server/stdio.py, which python -m mcp_server --stdio calls. It sets the environment variable LOG_REQUESTS to off first (the ordering API in this process prints a log line per request to stdout otherwise), then imports build_server, makes the server and runs it over stdio with server.run(\"stdio\").",
+            "The Check starts python -m mcp_server --stdio as a child process, writes initialize, the initialized notification and a find_slots call for Thane on its stdin, one JSON line each, and reads its stdout: every line must be a JSON-RPC message, and the call's reply must hold slots 79, 80 and 81."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "inspector.py: a client of the server",
+          "interview": false,
+          "body": [
+            "Write stdio_params, describe and call in mcp_server/inspector.py. stdio_params() returns StdioServerParameters with command sys.executable, args -m mcp_server --stdio, env server_env() and cwd the project's folder (PROJECT, as a string). describe(client) returns {\"server\", \"version\", \"protocol\", \"instructions\", \"tools\": [{\"name\", \"description\", \"required\"}]} from the connected client. call(client, name, arguments) calls the tool and returns {\"ok\": True, \"result\": the structured content}, or {\"ok\": False, \"error\": the text parts joined with a space} when the result is an error.",
+            "The Check gives your describe and call a client of the server in memory, calls find_slots for Thane and for Powai, then starts the server over stdio with your stdio_params and describes it."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: inspector.py, what the server may see",
+          "interview": true,
+          "body": [
+            "Write server_env() in mcp_server/inspector.py. It returns a dict of the names in PASSED_ON (PATH, HOME, DATABASE_URL, DABBA_MCP_TOKEN) that are set and not empty in os.environ, with their values, and nothing else.",
+            "The Check sets PATH, HOME, DATABASE_URL, OPENAI_API_KEY, JWT_SECRET and PAYMENTS_WEBHOOK_SECRET, with and without DABBA_MCP_TOKEN, and reads what your server_env would hand the server.",
+            "Kunal will ask: why not give the server the client's whole environment, os.environ, and be done?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "stdio: standard input, output and error, and how a client talks to a child process through them, one JSON message per line.",
+        "Why stdout is the protocol: what a client does with a line that is not JSON-RPC, shown with the ordering API's own request log.",
+        "server.run(\"stdio\"): the SDK serving the same server over stdio.",
+        "The SDK's Client: StdioServerParameters, the handshake it does for you, list_tools and call_tool, and a tool error as a result.",
+        "Protocol versions: why the SDK's client agrees 2026-07-28 and peek 2025-11-25.",
+        "The server's environment: what a stdio server may be given, and why not everything."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/what-mcp-is",
+          "text": "1. What MCP is"
+        },
+        {
+          "href": "/learn/dabba-mcp/tools-with-schemas",
+          "text": "3. Tools with schemas"
+        }
+      ],
+      "metaDescription": "By the end of this chapter DabbaDrop's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/stdio-and-the-inspector",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "tools-with-schemas",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Tools with schemas",
+      "eyebrow": "MCP server project · Chapter 3 of 12",
+      "lead": "By the end of this chapter DabbaDrop's server offers four tools: find_dish, find_slots, place_order and list_my_orders. Each argument has a type, a description and limits that the assistant reads in tools/list and that the SDK checks before your code runs, and each result has a shape of its own. An assistant can find Tara's Jain Thali, book 2 for Tuesday 12:30 in Thane (order 2, ₹550), and cannot order 50. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter DabbaDrop's server offers four tools: find_dish, find_slots, place_order and list_my_orders. Each argument has a type, a description and limits that the assistant reads in tools/list and that the SDK checks before your code runs, and each result has a shape of its own. An assistant can find Tara's Jain Thali, book 2 for Tuesday 12:30 in Thane (order 2, ₹550), and cannot order 50. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The October integrations went wrong in small ways that cost real money. The office script once sent <code>\"zone\": \"Thane West\"</code>, a zone DabbaDrop does not have. Another asked for dabbas at \"12:45\", between two slots. And when a member wrote \"dabbas for the whole team\", an integration asked for 50 Jain Thali in one order, ₹13,030 with delivery, and <strong>Rafiq</strong> had to cancel and refund it by hand.</p>\n<p>Chapter 1's find_slots cannot prevent any of that. Look at what an assistant reads about it in tools/list today: <code>{\"title\": \"Zone\", \"type\": \"string\"}</code>. Any string at all. The assistant has to guess the six zones, guess the slot times, and nothing says how many dabbas is too many. Farah wants the server to <strong>say</strong> the rules, so a model can follow them, and to <strong>keep</strong> them, so a model that does not follow them is stopped before anything is held or ordered.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "models.py: the arguments' types and the results' shapes",
+          "interview": false,
+          "body": [
+            "Write the types and models in mcp_server/models.py. Zone is a Literal of the six zones, Day a date, Time a Literal of 12:00, 12:30 and 13:00 or None, Diet a Literal of veg, jain and non-veg or None, DishName a str of at most 40 characters or None, SlotId, DishId and OrderId ints greater than 0, Quantity an int from 1 to 10, each Annotated with a Field description. Dish has dish_id, price, category and name; Slot has slot_id, starts_at, ends_at and places_left; Order has order_id, name, status, total, delivery_fee and slot_id, in those orders.",
+            "The Check reads the input schemas the SDK writes from your types in tools/list (find_slots' zone is an enum of the six zones, with a description; place_order's quantity has a minimum of 1 and a maximum of 10), checks values against each type, and reads find_slots' output schema."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tools/menu.py: find_dish",
+          "interview": false,
+          "body": [
+            "Write find_dish(zone, dish_name=None, diet=None) in mcp_server/tools/menu.py. As the member (member_api), it finds the zone's kitchen with zone_named, gets GET /dishes with kitchen_id, limit 50, and q and category only when dish_name and diet are given, and returns a Dish for each item (dish_id from id).",
+            "The Check calls find_dish through an MCP client: the Jain dishes in Thane (23, 24 and 25), the thalis in Goregaon, everything in Dadar (a limit of 50 gets all 9), and Powai, which the schema refuses."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: tools/orders.py, place_order and list_my_orders",
+          "interview": true,
+          "body": [
+            "Write place_order(slot_id, dish_id, quantity) and list_my_orders() in mcp_server/tools/orders.py. place_order holds a place (POST /holds) and then orders (POST /orders with the slot and one item), letting go of the hold (DELETE /holds/{slot_id}) and raising the ApiError again when the order is refused; it returns order_of(the order). list_my_orders returns order_of each order of GET /orders/me.",
+            "The Check books 2 Jain Thali in slot 80 through an MCP client (order 2, ₹550 with ₹30 delivery), lists Tara's orders, sends quantity 50 (refused before your code runs) and Dal Tadka from Andheri Kitchen in Thane's slot (the API refuses it), and wants no hold left behind.",
+            "Kunal will ask: an assistant sent quantity 50. Which code stopped it, and what did the assistant read back?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "JSON schema: the part of tools/list that describes a tool's arguments, and what a model learns from it.",
+        "Schemas from type hints: Literal, date, int with limits, str | None, and Annotated with Field for descriptions and limits.",
+        "What the SDK checks before a tool runs: Pydantic validates every call's arguments, and a bad one never reaches your function.",
+        "Result models: Pydantic models as a tool's return type, and the output schema the SDK writes from them.",
+        "A tool that changes something: place_order holds a place, then orders, and gives the place back when the order is refused."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/stdio-and-the-inspector",
+          "text": "2. stdio and the inspector"
+        },
+        {
+          "href": "/learn/dabba-mcp/resources",
+          "text": "4. Resources"
+        }
+      ],
+      "metaDescription": "By the end of this chapter DabbaDrop's server offers four tools: find_dish, find_slots, place_order and list_my_orders. Each argument has a type, a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/tools-with-schemas",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "resources",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Resources",
+      "eyebrow": "MCP server project · Chapter 4 of 12",
+      "lead": "By the end of this chapter your server offers data as well as actions: today's menu for any zone at dabbadrop://menu/{zone}, DabbaDrop's eight help pages at dabbadrop://help and dabbadrop://help/{page}, and the member's own orders at dabbadrop://me/orders. The assistant's app reads them, a name that is not there gets a clear error, and no name can reach a file outside the help folder. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter your server offers data as well as actions: today's menu for any zone at dabbadrop://menu/{zone}, DabbaDrop's eight help pages at dabbadrop://help and dabbadrop://help/{page}, and the member's own orders at dabbadrop://me/orders. The assistant's app reads them, a name that is not there gets a clear error, and no name can reach a file outside the help folder. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In October Bhavna's team answered <strong>41 complaints</strong> about things an assistant had said wrongly about DabbaDrop itself. One told Tara that delivery costs ₹40 (last year's charge; the help page has said ₹30 since 1 October). One offered a Jain Thali from Dadar Kitchen, which cooks no Jain dish. Each of the 4 integrations kept its own copy of the menu and the help text, pasted into its prompt, and nobody updated them.</p>\n<p>Farah wants one copy, read live: the menu from the kitchens' own dishes, the help pages from the files the support team edits.</p>\n<p>Your server cannot offer that yet. It has four <strong>tools</strong>, and a tool is an action the model decides to call in the middle of a conversation. A help page is not an action. Tara's app may want to put the Thane menu in front of the model before it says a word, or show it to Tara herself. MCP has a second kind of thing a server offers for exactly that: a <strong>resource</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "resources.py: the menu",
+          "interview": false,
+          "body": [
+            "Write menu_markdown(zone) in mcp_server/resources.py and register the template dabbadrop://menu/{zone} in add_resources (name menu, title Today's menu, mime type text/markdown) returning it. zone is a slug like andheri-west; the Markdown is \"# Menu for &lt;zone&gt; (&lt;kitchen&gt;)\", then for each diet in HEADINGS that has dishes, an empty line, \"## &lt;heading&gt;\", an empty line and \"- &lt;name&gt;: ₹&lt;price&gt; (dish &lt;id&gt;)\" per dish, every line ended by a newline. An unknown slug raises ResourceNotFoundError \"No zone &lt;zone&gt;. Zones: &lt;the six slugs&gt;\".",
+            "The Check lists the resource templates through an MCP client, reads Thane's and Goregaon's menus, compares them with the kitchens' dishes in the database, and reads dabbadrop://menu/powai (error -32602 with your message)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resources.py: the help pages",
+          "interview": false,
+          "body": [
+            "Register dabbadrop://help (name help, title Help pages, text/markdown) and dabbadrop://help/{page} (name help_page, title A help page, text/markdown) in add_resources. The first is \"# DabbaDrop help\", an empty line, and \"- &lt;title&gt;: dabbadrop://help/&lt;stem&gt;\" per page of HELP, sorted, each line ended by a newline. The second is the page's text; a page that does not match PAGE, or has no file, raises ResourceNotFoundError \"No help page &lt;page&gt;. dabbadrop://help lists them.\"",
+            "The Check lists the resources through an MCP client, reads the index and every page it lists, and reads a page that does not exist and one with dots and slashes in its name."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: resources.py, the member's orders",
+          "interview": true,
+          "body": [
+            "Register dabbadrop://me/orders (name my_orders, title My orders, mime type application/json) in add_resources: GET /orders/me as the member, order_of each, as json.dumps of their model_dump(), indent 2, ensure_ascii False.",
+            "The Check places an order as Tara, then reads dabbadrop://me/orders as Tara (order 2) and as Advait (order 1, his alone).",
+            "Kunal will ask: list_my_orders is a tool and dabbadrop://me/orders is a resource, with the same data. Who asks for each one, and why have both?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Tools, resources and who decides: the model calls a tool; the app reads a resource.",
+        "resources/list, resources/templates/list and resources/read on the wire, and what a reply's contents hold.",
+        "A URI per resource, and a template ({zone} in braces) for a family of them.",
+        "Mime types: text/markdown, application/json, and what they tell the app.",
+        "ResourceNotFoundError: error -32602 with your sentence, not a bare internal error.",
+        "A template value is input: why it is checked before it becomes a file path."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/tools-with-schemas",
+          "text": "3. Tools with schemas"
+        },
+        {
+          "href": "/learn/dabba-mcp/prompts",
+          "text": "5. Prompts"
+        }
+      ],
+      "metaDescription": "By the end of this chapter your server offers data as well as actions: today's menu for any zone at dabbadrop://menu/{zone}, DabbaDrop's eight help pages at…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/resources",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "prompts",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Prompts",
+      "eyebrow": "MCP server project · Chapter 5 of 12",
+      "lead": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_my_week, which writes a week of lunch plans with the zone's real menu in it, and repeat_order, which books an earlier order again. Both refuse bad arguments with a sentence the member can act on, never a bare internal error. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_my_week, which writes a week of lunch plans with the zone's real menu in it, and repeat_order, which books an earlier order again. Both refuse bad arguments with a sentence the member can act on, never a bare internal error. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every Sunday evening in October, members asked their assistants to plan the week's lunches, each in their own words. Bhavna counted <strong>23 such plans</strong>, and <strong>9</strong> went wrong: a dish that Thane Kitchen does not cook, a Jain day with an onion dish, a plan booked before the member had seen it, and two assistants that tried to pay at once. The words were different every time, and each assistant guessed the menu.</p>\n<p>Farah wants one request, written once by DabbaDrop: \"plan my week\", with today's menu inside it and the rules spelled out (show the plan first, book only after a yes, never pay). Tara should pick it from a list, fill in her zone and her diet, and send it.</p>\n<p>Tools and resources cannot do that. A tool is chosen by the model and a resource by the app. Nobody asks the member. MCP's third kind of thing, the <strong>prompt</strong>, is the one the member chooses.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prompts.py: plan_my_week",
+          "interview": false,
+          "body": [
+            "Register the prompt plan_my_week(zone, diet=\"veg\", days=\"5\") in add_prompts (title Plan my week of dabbas, with a docstring). It returns one UserMessage: the line \"Plan my lunch dabbas for &lt;n&gt; weekdays, &lt;first&gt; to &lt;last&gt;, delivered to &lt;zone&gt;. I eat &lt;diet&gt; food: choose only &lt;diet&gt; dishes, a different one each day.\", an empty line, the zone's menu from menu_markdown, then the line that tells the assistant to show the plan first, book with find_slots and place_order once the member says yes, and never pay. The days are the next weekdays after mcp_settings.today, written like Mon 02 Nov.",
+            "The Check lists the prompts through an MCP client (plan_my_week with zone required, diet and days optional) and gets plan_my_week for Thane, Jain, 3 days (Mon 02 Nov to Wed 04 Nov, with Thane's menu), and with only a zone (5 days of veg)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "prompts.py: repeat_order",
+          "interview": false,
+          "body": [
+            "Register the prompt repeat_order(order_id) in add_prompts (title Order this again). From the member's orders (GET /orders/me), it returns a UserMessage \"Book my order &lt;id&gt; again: &lt;items&gt;. Ask me which day and time I want.\" and an AssistantMessage \"Happy to. Order &lt;id&gt; was &lt;items&gt;. Which day, and which time: 12:00, 12:30 or 13:00?\", where items is \"&lt;quantity&gt; x &lt;name&gt; (dish &lt;dish_id&gt;)\" per item, joined with \", \".",
+            "The Check gets repeat_order for Advait's order 1 as Advait (Dal Tadka and four Roti) through an MCP client."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: prompts.py, arguments are text",
+          "interview": true,
+          "body": [
+            "In both prompts, refuse bad arguments first with raise bad_argument(sentence): plan_my_week's zone not in ZONES (\"zone must be one of: ...\"), diet not in DIETS (\"diet must be one of: ...\"), days not a whole number from 1 to 5 (\"days must be a whole number from 1 to 5\"); repeat_order's order_id not digits (\"order_id must be a number, like 2\") or not the member's (\"You have no order &lt;order_id&gt;\").",
+            "The Check gets the prompts with a zone of Powai, a diet of vegan, days of \"five\", \"9\" and \"0\", an order_id of \"two\", and Advait's order 1 asked for as Tara: each must be error -32602 with your sentence.",
+            "Kunal will ask: who picks a prompt, the model, the app or the member? And why does days arrive as \"5\", not 5?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Prompts and who picks them: the member, from a list (often a slash command).",
+        "prompts/list and prompts/get on the wire: arguments, required or not, and the messages that come back.",
+        "User and assistant messages, and why a prompt may return both.",
+        "Arguments are always text: what the protocol allows, and what happens to a typed int.",
+        "bad_argument: error -32602 with your sentence, against a bare internal error."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/resources",
+          "text": "4. Resources"
+        },
+        {
+          "href": "/learn/dabba-mcp/streamable-http",
+          "text": "6. Streamable HTTP"
+        }
+      ],
+      "metaDescription": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_my_week, which writes a week of lunch plans…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/prompts",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "streamable-http",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "Streamable HTTP",
+      "eyebrow": "MCP server project · Chapter 6 of 12",
+      "lead": "By the end of this chapter DabbaDrop's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and after any restart. It refuses requests meant for another host or sent by a web page from another site, it lives inside the ordering API with its middleware and its lifespan in the right order, and the lab's inspector talks to it over HTTP with the SDK's client. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter DabbaDrop's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and after any restart. It refuses requests meant for another host or sent by a web page from another site, it lives inside the ordering API with its middleware and its lifespan in the right order, and the lab's inspector talks to it over HTTP with the SDK's client. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Friday 30 October Kunal rehearsed launch week. DabbaDrop runs the API on <strong>2 machines</strong> behind a load balancer, which sends each request to whichever machine is free, and it deploys about <strong>6 times a day</strong>. With the MCP server as it is, <strong>about half</strong> of the assistants' requests came back <code>404 Session not found</code>: the session had been started on the other machine. And every deploy restarted both machines, so every connected assistant lost its session at once.</p>\n<p>The cause is the SDK's defaults, which <code>/mcp</code> has used since chapter 1. <code>initialize</code> starts a <strong>session</strong> that lives in one process's memory. Another process has never heard of it, and a restarted one has forgotten it. This chapter takes the session out.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "transport.py: the MCP app, stateless",
+          "interview": false,
+          "body": [
+            "Write mcp_app(server) in mcp_server/transport.py. It returns server.streamable_http_app with the path /mcp, stateless_http=True, json_response=True and a TransportSecuritySettings with DNS rebinding protection on and the allowed hosts and origins from mcp_settings.",
+            "The Check starts your MCP app on its own and sends it a tools/call with no initialize before it (it must answer 200 with plain JSON and no Mcp-Session-Id), the same call with the Host header evil.example (421) and with the Origin header http://evil.example (403), and one from the origin http://localhost:3000 (allowed)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "transport.py: inside the API",
+          "interview": false,
+          "body": [
+            "Write mount(app, server) in mcp_server/transport.py. It adds mcp_app(server)'s routes to the FastAPI app, adds its middleware (sub.user_middleware, last first, with app.add_middleware), and replaces the app's lifespan with one that runs server.session_manager.run() around the lifespan the app had.",
+            "The Check mounts a server that needs a bearer token into a FastAPI app with a lifespan of its own: a request without the token must get 401 and one with it 200, and the app's own lifespan must still run. Then it starts two separate whole apps, as two machines would be: initialize on the first, tools/call on the second."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: http_client.py, a client over HTTP",
+          "interview": true,
+          "body": [
+            "Write open_http(url, token=None, http=None) in mcp_server/http_client.py. It returns Client(streamable_http_client(url, http_client=http)), where http is the given httpx2.AsyncClient or a new one (timeout 30); with a token, the client's requests carry the header authorization: Bearer &lt;token&gt;.",
+            "The Check runs the whole app on a real port and lists its tools with your open_http, then calls find_slots with a token through an httpx2 client of its own and reads the header on the requests it sent.",
+            "Kunal will ask: DabbaDrop turned sessions off. What did a session give, and why can DabbaDrop do without one?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Streamable HTTP: one POST per message, and a reply as JSON or as server-sent events.",
+        "Sessions and Mcp-Session-Id: what the defaults gave, and the real 404 after a restart.",
+        "Stateless: why DabbaDrop needs no session, and the 202 for a notification.",
+        "DNS rebinding protection: the Host check (421) and the Origin check (403), plainly.",
+        "Mounting an ASGI app in FastAPI: its routes, its middleware in the right order, its lifespan.",
+        "The SDK's client over HTTP, with a header on every request."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/prompts",
+          "text": "5. Prompts"
+        },
+        {
+          "href": "/learn/dabba-mcp/tokens-per-member",
+          "text": "7. A token per member"
+        }
+      ],
+      "metaDescription": "By the end of this chapter DabbaDrop's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/streamable-http",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "tokens-per-member",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "A token per member",
+      "eyebrow": "MCP server project · Chapter 7 of 12",
+      "lead": "By the end of this chapter every request to DabbaDrop's MCP server carries a token that one member made in the DabbaDrop app: the server keeps only the token's SHA-256 hash, knows from it who is calling and what the member allowed, answers 401 to anyone without a live one, and lets the member revoke it with one click. Over stdio the same token comes from the environment. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every request to DabbaDrop's MCP server carries a token that one member made in the DabbaDrop app: the server keeps only the token's SHA-256 hash, knows from it who is calling and what the member allowed, answers 401 to anyone without a live one, and lets the member revoke it with one click. Over stdio the same token comes from the environment. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>In October DabbaDrop kept 4 integrations, and every one of them logged in with somebody's password or cookie. The custom GPT action had Tara's password. The office script ran with Bhavna's admin session, so it could do everything an admin does: close the 12:30 Thane slot, change a menu, see every member's orders. If its file leaked, the only fix was to change Bhavna's password, which also logged Bhavna out everywhere.</p>\n<p>Farah's rule for launch week: an assistant acts for <strong>one member</strong>, with <strong>only what that member gave it</strong>, and the member can <strong>take it back</strong> without changing their password.</p>\n<p>The server from chapter 6 cannot keep that rule. It has no idea who is calling. <code>current_member()</code> returned the development member from the settings, Tara (user 2), for every request, so anyone who could reach <code>/mcp</code> acted as Tara. Advait's assistant would have seen Tara's orders.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokens.py: making and revoking tokens",
+          "interview": false,
+          "body": [
+            "Write new_secret, hash_secret, create_token and revoke_token in mcp_server/tokens.py. new_secret() is dmcp_ and secrets.token_urlsafe(32); hash_secret(secret) is its SHA-256 in hex. create_token(db, user_id, name, scopes) refuses anyone who is not a member (forbidden, 403) and scopes that are empty or not in SCOPES (AppError 422 bad_scopes), stores an McpToken with the secret's hash, its first 12 characters as prefix and the scopes in SCOPES' order, commits, and returns (the row, the secret). revoke_token(db, user_id, token_id) sets revoked_at on the member's own live token with one UPDATE and raises not_found when no row changed.",
+            "The Check makes tokens with your functions and through POST /mcp/tokens as Tara (201, the secret shown once, only its hash in mcp_tokens), as Bhavna (403) and with a scope that does not exist (422), then revokes one of Tara's tokens as Advait (404) and as Tara (204)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "auth.py: who is calling",
+          "interview": false,
+          "body": [
+            "Write lookup(secret) and DabbaTokenVerifier.verify_token(token) in mcp_server/auth.py. lookup finds the McpToken whose token_hash is hash_secret(secret), with its user's role, and returns None for none, a revoked token, an expired one or one whose user is not a member; otherwise it sets last_used_at, commits, and returns AccessToken(token, client_id the user's id as text, scopes, expires_at). verify_token runs lookup in a worker thread (anyio.to_thread.run_sync).",
+            "The Check sends POST /mcp to the whole app with no token (401 with a WWW-Authenticate header), with a made-up token (401), with Tara's lab token (find_slots works), with a token it revokes and one it makes expire (401), and reads last_used_at."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: auth.py, over stdio",
+          "interview": true,
+          "body": [
+            "Write stdio_member() in mcp_server/auth.py. It reads DABBA_MCP_TOKEN from the environment and returns Member(id, scopes) for it, or raises SystemExit(\"DABBA_MCP_TOKEN is not set: make a token in the DabbaDrop app and put it in your client's config\") when it is empty, or SystemExit(\"DABBA_MCP_TOKEN is not a live DabbaDrop MCP token: make a new one in the DabbaDrop app\") when lookup finds nothing.",
+            "The Check calls list_my_orders over HTTP with Advait's token and with Tara's (each sees only their own orders), then starts python -m mcp_server --stdio with Advait's token, with a wrong one and with none.",
+            "Kunal will ask: the database leaks tomorrow. What can the attacker do with mcp_tokens, and what could they do if it held the tokens themselves?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Bearer tokens: the Authorization header, and why each member and each app gets its own.",
+        "Storing a token: why only a SHA-256 hash and a short prefix go in the database.",
+        "Scopes and revoking: what a token may do is chosen when it is made; one UPDATE takes it back.",
+        "The SDK's token verifier: the real 401 with WWW-Authenticate, and why the database call runs in a worker thread.",
+        "stdio: the token from DABBA_MCP_TOKEN, checked once at start.",
+        "The lab tokens: known secrets for development only, like the seed's passwords."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/streamable-http",
+          "text": "6. Streamable HTTP"
+        },
+        {
+          "href": "/learn/dabba-mcp/permissions-and-approval",
+          "text": "8. Permissions and approval"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every request to DabbaDrop's MCP server carries a token that one member made in the DabbaDrop app: the server keeps only the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/tokens-per-member",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "permissions-and-approval",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "Permissions and approval",
+      "eyebrow": "MCP server project · Chapter 8 of 12",
+      "lead": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it only reads or can do harm; and an assistant can pay for an order only after the member said yes in the DabbaDrop app, once, even when two payments arrive at the same moment. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it only reads or can do harm; and an assistant can pay for an order only after the member said yes in the DabbaDrop app, once, even when two payments arrive at the same moment. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Tara made a read-only token in chapter 7 for the assistant on her office laptop: it may look at menus, never book. Today that token books. The scopes are stored, and the SDK checks <code>dabba.read</code>, but no tool looks at the others: <code>place_order</code> with <code>dmcp_lab_tara_readonly_2026</code> places a real order.</p>\n<p>Paying is next. This chapter adds <code>pay_order</code>, which takes the money from the member's DabbaDrop wallet. Rafiq's rule is that every rupee an assistant moves has the member's own yes behind it, and one yes pays once. In the WhatsApp pilot a member pressed Pay twice and paid twice, and Rafiq refunded it by hand. With assistants it is more likely: an assistant that does not get an answer quickly will often simply call the tool again.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "permissions.py: what a token may do",
+          "interview": false,
+          "body": [
+            "Write is_read_only, check and annotations_for in mcp_server/permissions.py. is_read_only(tool) is True when SCOPE_OF[tool] is dabba.read. check(member, tool) returns when the member's scopes include the tool's scope, and otherwise raises ToolError(\"This token may not use &lt;tool&gt;: it needs the &lt;scope&gt; scope. The member can make a token with it in the DabbaDrop app.\"), or ToolError(\"&lt;tool&gt; has no scope: nobody may call it\") for a tool not in SCOPE_OF. annotations_for(tool) returns ToolAnnotations with read_only_hint and idempotent_hint for read-only tools, destructive_hint only for pay_order, and open_world_hint False.",
+            "The Check calls check and annotations_for for every tool, reads the annotations in tools/list, then sends POST /mcp with Tara's read-only lab token: find_slots works, place_order and pay_order come back as tool errors with your sentence."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "approvals.py: asking, and the member's answer",
+          "interview": false,
+          "body": [
+            "Write ask and decide in mcp_server/approvals.py. ask(db, user_id, order_id, amount) returns the member's open approval (pending or approved) for that order and amount, or adds and commits a new pending one. decide(db, user_id, approval_id, approve) locks the member's own approval, raises not_found for anyone else's or a missing one and conflict not_pending once it is decided, and otherwise sets status approved or declined and decided_at, and commits.",
+            "The Check asks twice for Tara's order (the same approval), once for another amount (a new one), approves and declines as Tara, approves twice (409), and approves Tara's as Advait (404)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: approvals.py, taken once",
+          "interview": true,
+          "body": [
+            "Write take(db, user_id, order_id, amount) in mcp_server/approvals.py. It locks the member's approved approval for that order and amount (with_for_update), marks it used with used_at and commits, and returns it; with none it rolls back and returns None.",
+            "The Check holds a lock on an approved approval in a transaction of its own while your take runs in a thread (take must wait for it), then pays an order end to end through MCP as Tara: approval_needed, the yes in the app (POST /mcp/approvals/&lt;id&gt;/approve), paid, and a second pay_order that finds nothing to pay.",
+            "Kunal will ask: why can't pay_order take an argument approved=true, which the assistant sets once the member says yes in the chat?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Scopes per tool: one scope for each tool, and refusing with a sentence instead of hiding the tool.",
+        "Tool annotations: hints a host reads (read only, idempotent, destructive), and what they are not.",
+        "The member's yes: why it must come from a screen the model cannot write to, not from the chat.",
+        "The approval flow: pay_order asks, the member decides in the app, pay_order takes the approval and pays.",
+        "A row lock: SELECT ... FOR UPDATE and the real race it stops."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/tokens-per-member",
+          "text": "7. A token per member"
+        },
+        {
+          "href": "/learn/dabba-mcp/errors-and-logging",
+          "text": "9. Errors, timeouts and logging"
+        }
+      ],
+      "metaDescription": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/permissions-and-approval",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "errors-and-logging",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Errors, timeouts and logging",
+      "eyebrow": "MCP server project · Chapter 9 of 12",
+      "lead": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something it can act on when the call fails (and nothing about the server's insides when it is a bug), and writes one JSON line per call to the server's log, which Bhavna reads when a member asks \"what did my assistant do?\". <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something it can act on when the call fails (and nothing about the server's insides when it is a bug), and writes one JSON line per call to the server's log, which Bhavna reads when a member asks \"what did my assistant do?\". Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>A tool can fail in three very different ways, and today the assistant hears about each one badly.</p>\n<ul><li><strong>DabbaDrop said no</strong>: the 12:30 slot is full, a dish is not on that kitchen's menu. That message is useful; the assistant can tell Tara and offer 13:00.</li><li><strong>It took too long</strong>: Postgres was busy, a migration held a lock. The assistant needs to know whether to try again.</li><li><strong>A bug</strong>: a migration that did not run, a typo. Here the SDK answers only <code>Error executing tool pay_order</code>, and writes a 400-line traceback to the log that nobody can match to Tara's call.</li></ul>\n<p>And there is no record of calls at all. In launch week Bhavna will get messages like \"my assistant booked twice\" or \"it said something went wrong\". The server log shows the API's requests, but not which tool call made them, for which member, or how it ended.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "errors.py: refusals and bugs",
+          "interview": false,
+          "body": [
+            "Write guard(name, fn) in mcp_server/errors.py: an async wrapper (with @wraps(fn)) that makes a trace id (secrets.token_hex(4)), checks the member's scope with check(current_member(), name), returns await fn(...), lets a ToolError through unchanged, turns any other exception into ToolError(\"Something went wrong at DabbaDrop (trace &lt;trace&gt;). Nothing more is known; try again later.\") after logging it with log.exception, and always calls log_call(name, the member's id, outcome, ms, trace) with outcome ok, refused or error.",
+            "The Check wraps tools of its own: one that returns, one that raises ApiError, one that crashes with a message holding SQL, and one called with a read-only member's token for place_order. It reads what the assistant gets, the log, and the line log_call is given; then it breaks the API under find_slots and calls it through MCP."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "errors.py: timeouts",
+          "interview": false,
+          "body": [
+            "In guard, run fn inside anyio.fail_after(mcp_settings.tool_timeout). On TimeoutError raise ToolError(\"DabbaDrop did not answer within &lt;s&gt; seconds. Try again in a minute.\") for a read-only tool, or ToolError(\"DabbaDrop did not answer within &lt;s&gt; seconds, so this may or may not have gone through. Call list_my_orders to see before trying again.\") for one that changes something, with s written with :g; the log line's outcome is timeout.",
+            "The Check sets the tool timeout to 0.3 seconds and wraps a slow find_slots and a slow place_order of its own."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: tracing.py, one line per call",
+          "interview": true,
+          "body": [
+            "Write setup_logging, call_line and log_call in mcp_server/tracing.py. setup_logging gives the logger dabbadrop one StreamHandler on sys.stderr with the format %(message)s, level INFO and propagate False, only when it has no handler. call_line(tool, member, outcome, ms, trace) is the JSON of {\"mcp\": \"tools/call\", \"tool\", \"member\", \"outcome\", \"ms\" rounded to 1 decimal, \"trace\"} in that order. log_call logs that line at INFO on the logger dabbadrop.mcp.calls.",
+            "The Check calls setup_logging twice, reads your lines, and starts python -m mcp_server --stdio with Tara's token: the call's line must be on stderr, never on stdout.",
+            "Kunal will ask: a member says the assistant booked twice. What do you look for in this log, and why are the call's arguments not in it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Three kinds of failure: a refusal the assistant can act on, a timeout, a bug.",
+        "Never leak a bug's message: what a real one holds, and a trace id instead.",
+        "Timeouts: anyio.fail_after, and why a read and a write need different words afterwards.",
+        "One JSON line per call: Python's logger tree, a handler on stderr, and why stderr.",
+        "What a log line holds, and what it must not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/permissions-and-approval",
+          "text": "8. Permissions and approval"
+        },
+        {
+          "href": "/learn/dabba-mcp/descriptions-and-evals",
+          "text": "10. Descriptions and evals"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/errors-and-logging",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "descriptions-and-evals",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Descriptions and evals",
+      "eyebrow": "MCP server project · Chapter 10 of 12",
+      "lead": "By the end of this chapter you can say who reads a tool's description and how a model uses it to choose a tool, rewrite DabbaDrop's five descriptions for that reader, and measure the result with an eval: twelve messages members really write, the tool each one should get, and a score. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say who reads a tool's description and how a model uses it to choose a tool, rewrite DabbaDrop's five descriptions for that reader, and measure the result with an eval: twelve messages members really write, the tool each one should get, and a score. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>The server is safe now: a token per member, scopes, the member's yes before any payment, a trace id behind every bug. But an assistant still has to <strong>choose the right tool</strong> for what the member writes, and it chooses from the descriptions in tools/list. The developers wrote those for themselves: <code>GET /orders/me.</code></p>\n<p>Kunal collected 12 messages members really write and the tool each one should lead to (<code>mcp_server/evals/cases.json</code>). With the developers' descriptions, the lab model gets 6 of them right:</p>\n<pre><code>$ python -m mcp_server.evals\nPassed 6 of 12 (50%)\n  \"Do you have anything Jain in Dadar?\": wanted find_dish, got no tool\n  \"I want something without onion or garlic for lunch in Thane\": wanted find_dish, got no tool\n  \"Did my dabba for Monday get booked?\": wanted list_my_orders, got no tool\n  \"What did I order last week?\": wanted list_my_orders, got no tool\n  \"Use my wallet for order 2\": wanted pay_order, got no tool\n  \"Settle the bill for order 2\": wanted pay_order, got no tool</code></pre>\n<p>\"Got no tool\" is worse than it looks. Asked \"Do you have anything Jain in Dadar?\", the model called nothing and answered from its own idea of tiffin services:</p>\n<pre><code>Most tiffin services make any dish Jain on request, at no extra cost.</code></pre>\n<p>Dadar Kitchen has no Jain dish at all (find_dish for Dadar and jain answers an empty list). Tara would order on a fasting day on the strength of a sentence nobody at DabbaDrop wrote. And \"Use my wallet for order 2\" got \"Could you tell me how many dabbas you want?\": the model reached for the wrong tool. No code you have written so far can fix this, because the model never sees your code. It sees words.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "descriptions.py: descriptions for the model",
+          "interview": false,
+          "body": [
+            "Rewrite the five DESCRIPTIONS in mcp_server/descriptions.py for the model that chooses a tool: what the tool does in the member's words, when to use it, and what it returns (a part that starts with Returns). Each has at least 15 words, no API path, no HTTP method (GET, POST) and no webhook; pay_order's says the member approves each payment in the DabbaDrop app.",
+            "The Check reads each description in tools/list and checks those rules."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "evals/score.py: scoring the eval",
+          "interview": false,
+          "body": [
+            "Write score(cases, picks) and report_text(report) in mcp_server/evals/score.py. score raises ValueError(\"&lt;n&gt; cases but &lt;m&gt; picks\") for lists of different lengths, counts a case as passed when the pick's tool equals the case's (None meaning no tool), and returns Report(passed, total, failures) with one line per failure, \"\\\"&lt;message&gt;\\\": wanted &lt;tool&gt;, got &lt;tool&gt;\" (\"no tool\" for None). report_text returns \"Passed &lt;p&gt; of &lt;t&gt; (&lt;rate:.0%&gt;)\" and then each failure on its own line after two spaces.",
+            "The Check scores made-up picks: all right, two wrong, a wrong tool where none was wanted, and lists of different lengths."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: descriptions.py, the eval passes",
+          "interview": true,
+          "body": [
+            "Make python -m mcp_server.evals pass at least 11 of its 12 cases with the lab model, by improving your descriptions (only descriptions.py changes). The developers' descriptions passed 6 of 12.",
+            "The Check runs the 12 cases of evals/cases.json against your server's tools/list with lab-chat (temperature 0), and counts the tools it calls first.",
+            "Kunal will ask: the eval passes with the lab model. Does that prove the descriptions work for Claude or GPT? What would you do before trusting them?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Who reads a description: only the model, on every request, beside the member's message.",
+        "How a model chooses a tool: how the lab model scores tools, and why a real model is different.",
+        "Writing for that reader: what it does in the member's words, when to use it, what it returns.",
+        "What an eval is, and how it differs from a test.",
+        "Scoring an eval: passed, total, rate, and a failure line you can act on.",
+        "Trying a real model on your own machine, with your own key."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/errors-and-logging",
+          "text": "9. Errors, timeouts and logging"
+        },
+        {
+          "href": "/learn/dabba-mcp/testing-the-server",
+          "text": "11. Testing the server"
+        }
+      ],
+      "metaDescription": "Learn to say who reads a tool's description and how a model uses it to choose a tool, rewrite DabbaDrop's five descriptions for that reader, and measure the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/descriptions-and-evals",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "testing-the-server",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Testing the server",
+      "eyebrow": "MCP server project · Chapter 11 of 12",
+      "lead": "By the end of this chapter you can test DabbaDrop's MCP server the way an assistant uses it, with the SDK's client in memory and pytest, read a tool's result in a test, check the database behind an answer, and tell a test that protects the server from one that only passes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test DabbaDrop's MCP server the way an assistant uses it, with the SDK's client in memory and pytest, read a tool's result in a test, check the database behind an answer, and tell a test that protects the server from one that only passes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Launch week starts tomorrow, and the server will keep changing: Farah wants a dinner slot, Kunal wants to tidy <code>member.py</code>, Rafiq wants refunds. Three promises must survive every change:</p>\n<ul><li><strong>Tara's 12:30 is 12:30.</strong> find_slots for a time gives that slot and no other.</li><li><strong>Each member sees only their own orders.</strong> Advait's paid order 1 is never in Tara's list.</li><li><strong>No rupee moves without the member's yes.</strong> Rafiq answers for every payment an assistant makes.</li></ul>\n<p>Chapter 10's eval does not guard any of them. It measures which tool a model chooses, not what the tool then does. On a copy of the server whose find_slots ignores the time, the eval still says:</p>\n<pre><code>$ python -m mcp_server.evals\nPassed 12 of 12 (100%)</code></pre>\n<p>Every assistant would get all three Tuesday slots for \"12:30\", and the first one is 12:00. Only a test that calls the tool and checks the answer sees that. In this chapter you write three, one per promise.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "test_mcp_server.py: find_slots keeps to the time",
+          "interview": false,
+          "body": [
+            "Write test_find_slots_keeps_to_the_time in tests/test_mcp_server.py: through the mcp fixture as Tara, find_slots for Thane on 2026-11-03 at 12:30 must give only slot 80.",
+            "The Check runs your tests on the server as it is (this one must pass), then on a server whose find_slots ignores the time (this one must fail)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_mcp_server.py: only the member's own orders",
+          "interview": false,
+          "body": [
+            "Write test_list_my_orders_shows_only_the_members_own: as Advait, list_my_orders gives only order 1; as Tara, order 1 is not among hers.",
+            "The Check runs it on the server as it is (it must pass), then on a server where every call acts for Tara (it must fail)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: test_mcp_server.py, payment waits for a yes",
+          "interview": true,
+          "body": [
+            "Write test_pay_order_waits_for_the_members_yes: as Tara, place 2 Jain Thali in slot 80 (dish 25); the first pay_order answers status approval_needed and the order is still pending in the orders table; after approve(Tara's id, the approval_id), pay_order answers paid and the order is confirmed.",
+            "The Check runs it on the server as it is (it must pass), then on a server whose pay_order pays at once (it must fail).",
+            "Kunal will ask: the evals passed last chapter. Why write tests too? What does each catch that the other cannot?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Testing over MCP: the SDK's Client on a server in memory, with no port and no token.",
+        "Async tests: pytest's anyio marker, and what happens without it.",
+        "The conftest's MCP fixtures: mcp, members, sql, approve.",
+        "Reading a result in a test: is_error, structured_content, content.",
+        "Mutants: breaking the server on purpose to see whether a test notices."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/descriptions-and-evals",
+          "text": "10. Descriptions and evals"
+        },
+        {
+          "href": "/learn/dabba-mcp/shipping",
+          "text": "12. Shipping"
+        }
+      ],
+      "metaDescription": "Learn to test DabbaDrop's MCP server the way an assistant uses it, with the SDK's client in memory and pytest, read a tool's result in a test, check the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/testing-the-server",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "shipping",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Shipping",
+      "eyebrow": "MCP server project · Chapter 12 of 12",
+      "lead": "By the end of this chapter you can write the config files two real assistants read to reach DabbaDrop's server, one over stdio and one over HTTP, keep the member's token out of any shared file, say which changes to the tools break the assistants already using them, and give each release the version number that tells them so. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the config files two real assistants read to reach DabbaDrop's server, one over stdio and one over HTTP, keep the member's token out of any shared file, say which changes to the tools break the assistants already using them, and give each release the version number that tells them so. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Launch is Monday 2 November. Tara uses Claude Desktop; Advait uses VS Code. In October each of the 4 integrations was set up by hand, with a password or a cookie pasted somewhere. Farah wants the opposite: one server, and a few lines of config that any member can follow, with their own token and nothing else.</p>\n<p>Then the server keeps changing. Farah already wants find_dish's <code>dish_name</code> renamed to <code>dish</code>. That looks harmless, and the server would accept the new name at once. But every assistant that learned <code>dish_name</code> from tools/list keeps sending it: a saved workflow, a prompt, a model's habit. After the rename, those calls fail. The code so far cannot tell a harmless change from one like that, and nothing tells Advait's VS Code that the server it talks to has changed under it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "clients.py: the config files assistants read",
+          "interview": false,
+          "body": [
+            "Write claude_desktop_config(python, database_url, token) and vscode_config(url) in mcp_server/clients.py. The first returns {\"mcpServers\": {\"dabbadrop\": {\"command\": python, \"args\": [\"-m\", \"mcp_server\", \"--stdio\"], \"env\": {\"DATABASE_URL\", \"DABBA_MCP_TOKEN\"}}}}. The second returns {\"inputs\": [a promptString input dabbadrop-token, with a description and password true], \"servers\": {\"dabbadrop\": {\"type\": \"http\", \"url\": url, \"headers\": {\"Authorization\": \"Bearer ${input:dabbadrop-token}\"}}}}.",
+            "The Check compares both with the files Claude Desktop and VS Code read, then starts the server the way Claude Desktop would, from your config: the command, its arguments and its environment, with Tara's token, and lists its tools."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "versions.py: what breaks",
+          "interview": false,
+          "body": [
+            "Write breaking_changes(old, new) in mcp_server/versions.py: for each tool of old in order, \"&lt;tool&gt; was removed\" when new lacks it; otherwise, for each of its parameters in order, \"&lt;tool&gt;: parameter &lt;p&gt; was removed\" or \"&lt;tool&gt;: parameter &lt;p&gt; changed type\" (type_of differs), then \"&lt;tool&gt;: parameter &lt;p&gt; is now required\" for each parameter required in new but not in old, sorted.",
+            "The Check compares the released tools (contract/tools-1.0.0.json) with changed copies: a tool removed, dish_name renamed to dish, quantity made a string, find_slots' time made required, a new tool and a new optional parameter (no breaking change), and a new description (none)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: versions.py, the next version",
+          "interview": true,
+          "body": [
+            "Write next_version(current, old, new) in mcp_server/versions.py: MAJOR+1.0.0 when breaking_changes finds anything; MAJOR.MINOR+1.0 when new has a tool old lacks or a tool with a parameter it did not have; MAJOR.MINOR.PATCH+1 for any other difference; current when nothing changed.",
+            "The Check asks for the next version of 1.4.2 after each change of Task 2's, and python -m mcp_server.release compares the server with its contract.",
+            "Kunal will ask: Farah wants find_dish's dish_name renamed to dish. Who breaks, and how would you ship it without breaking them?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "stdio config: Claude Desktop's claude_desktop_config.json, where the client starts the server itself.",
+        "HTTP config: VS Code's .vscode/mcp.json, with an input for the token so the file holds no secret.",
+        "What breaks an old client, and what does not.",
+        "Semantic versioning: what MAJOR.MINOR.PATCH promises.",
+        "The contract file and python -m mcp_server.release.",
+        "The take-home: the whole project, on your own machine."
+      ],
+      "pager": [
+        {
+          "href": "/learn/dabba-mcp/testing-the-server",
+          "text": "11. Testing the server"
+        }
+      ],
+      "metaDescription": "Learn to write the config files two real assistants read to reach DabbaDrop's server, one over stdio and one over HTTP, keep the member's token out of any…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/dabba-mcp/shipping",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:40.570Z"
+}

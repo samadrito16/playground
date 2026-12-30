@@ -1,0 +1,1113 @@
+{
+  "title": "React traps",
+  "description": "Sixteen React bugs from production, from stale state and key={index} to effect races, missing cleanups and Strict Mode.",
+  "story": "Parda's web app runs on React, and Rukhsana, its senior frontend engineer, keeps assigning you tickets. Each is a real trap interviews love to ask about.",
+  "summary": "16 chapters and 48 tasks in React. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Sixteen React bugs from production, from stale state and key={index} to effect races, missing cleanups and Strict Mode. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Reproduce a bug on purpose before fixing it",
+    "Fix the cause, then guard it with a test",
+    "Explain the bug clearly, as in an interview"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "State and rendering",
+      "chapters": [
+        "stale-state",
+        "mutating-state",
+        "index-keys",
+        "and-zero",
+        "derived-state",
+        "controlled-inputs",
+        "hook-after-return",
+        "state-snapshot"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Effects",
+      "chapters": [
+        "stale-interval",
+        "missing-deps",
+        "object-deps",
+        "fetch-race",
+        "missing-cleanup",
+        "strict-mode",
+        "stale-callback",
+        "context-renders"
+      ]
+    }
+  ],
+  "id": "react-traps",
+  "source": "https://labs.chaicode.com/learn/react-traps",
+  "chapterCount": 16,
+  "taskCount": 48,
+  "chapters": [
+    {
+      "slug": "stale-state",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "setState with a stale value",
+      "eyebrow": "React traps · Chapter 1 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "Free chapter"
+      ],
+      "why": "<p>Nothing here is an error. Each call is a fine request, and the last one wins. Click slowly and every click sees a fresh render, so it looks right. It goes wrong only when two updates are worked out from the same old number, and an <code>await</code> makes that easy: the handler waits, the user taps again, and the second tap's handler was made by the same render as the first.</p>\n<p>The cure is to stop computing from the snapshot. Pass <code>setTickets</code> a function, an <strong>updater</strong>, and React calls it with the count as it is when the update is applied, one update after the other:</p>\n<pre><code>setTickets((n) =&gt; n + 1);\nsetTickets((n) =&gt; n + 1);</code></pre>\n<pre><code>updater, after one click: Tickets: 2</code></pre>",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell a stale value in <code>setState</code> from its symptoms, make it happen on purpose on a test page with answers you hold back, fix it with an updater function, and pin it down with a test that fails on the bug and passes on the fix.</p>\n<h3>The ticket</h3><p><strong>PAR-612: The seat count is short.</strong> Assigned to you by Rukhsana. Priority: high. Since: Monday's show page release.</p>\n<p>Datta, in the support channel at 10:40 pm: \"A family at the counter tonight, four of them, for Ghar Wapsi Express at 9:30. On the phone they tapped Add a seat four times, quick quick, and the page said 1 seat, so they paid ₹200 and came to the counter angry. The box office had held four seats for them. Three sat held and unpaid for ten minutes, and we turned away a couple at the window because the show looked full.\"</p>\n<p>The box office's hold log for that booking, with the basket's line:</p>\n<pre><code>22:14:03.120  boxoffice  hold T0023 seat for PB82214: held 10 min\n22:14:03.388  boxoffice  hold T0023 seat for PB82214: held 10 min\n22:14:03.611  boxoffice  hold T0023 seat for PB82214: held 10 min\n22:14:03.840  boxoffice  hold T0023 seat for PB82214: held 10 min\n22:14:04.016  basket     PB82214: 1 seat, ₹200 to pay\n22:24:03.120  boxoffice  hold T0023: 3 seats released, not paid</code></pre>\n<p>Rukhsana: \"Monday's show page asks the box office to hold a seat before it counts it. The old page counted at once and held later. Tap slowly and it is fine; tap fast and seats go missing. Think about which render's number each tap is adding 1 to. Reproduce it first, then fix it, then make sure it never comes back. You are in <code>SeatCounter.jsx</code>.\"</p>\n<h3>A render is a snapshot</h3><p>Every render calls your component again, and the state it reads is that render's copy: a number frozen for that render. An event handler made during a render sees that copy, even after <code>setState</code>. Here a button sets the count twice:</p>\n<pre><code>function addTwo() {\n  setTickets(tickets + 1);\n  setTickets(tickets + 1);\n  console.log('tickets in the handler:', tickets);\n}</code></pre>\n<p>Clicked once on a test page:</p>\n<pre><code>tickets in the handler: 0\nafter one click: Tickets: 1</code></pre>\n<p>Both calls said \"make it 0 + 1\". <code>setTickets</code> does not change <code>tickets</code>; it asks React for a new render, and that render gets the new number.</p>\n<h3>Making it happen on purpose</h3><p>You cannot tap fast enough to reproduce a race every time, so the test does the tapping and you decide when the server answers. The lab has vitest and <strong>Testing Library</strong>: <code>render</code> puts a component on a test page, <code>screen</code> finds things the way a person does (by role, label or text), <code>fireEvent.click</code> taps, and <code>act</code> lets React finish its updates.</p>\n<p>The trick is a fake server that does not answer until you say so. Here is a Remind me button whose server call is held back:</p>\n<pre><code>let answer;\nconst remind = () =&gt; new Promise((resolve) =&gt; { answer = resolve; });\nrender(&lt;RemindMe showId=\"S14\" remind={remind} /&gt;);\n\nfireEvent.click(screen.getByRole('button'));\nconsole.log('while waiting:', screen.getByRole('button').textContent);\nawait act(async () =&gt; answer(true));\nconsole.log('after the answer:', screen.getByRole('button').textContent);</code></pre>\n<pre><code>while waiting: Saving...\nafter the answer: Reminder set</code></pre>\n<p>Keep every call's <code>resolve</code> in an array and you can tap as often as you like before any answer comes, then answer them in any order.</p>\n<h3>A test that would have caught it</h3><p>A <strong>guard test</strong> turns the repro into something that runs before every release. A vitest file says <code>it('name', ...)</code> for each test and <code>expect(...)</code> for each check. This one passes; with the button's <code>ok</code> check removed, it fails (trimmed):</p>\n<pre><code>it('says Try again when the server says no', async () =&gt; {\n  let answer;\n  const remind = () =&gt; new Promise((resolve) =&gt; { answer = resolve; });\n  render(&lt;RemindMe showId=\"S14\" remind={remind} /&gt;);\n  fireEvent.click(screen.getByRole('button', { name: 'Remind me' }));\n  await act(async () =&gt; answer(false));\n  expect(screen.getByRole('button')).toHaveTextContent('Try again');\n});</code></pre>\n<pre><code> FAIL  chapters/remind-demo/RemindMe.test.jsx &gt; says Try again when the server says no\nExpected element to have text content:\n  Try again\nReceived:\n  Reminder set</code></pre>\n<p>A good guard fails on the bug <strong>and</strong> passes on the fix, and it tests what the customer does: quick taps, not slow ones.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.jsx</code>, lose a seat on purpose: tap twice before the box office answers. In <code>SeatCounter.jsx</code>, fix it. In <code>SeatCounter.test.jsx</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that disables the button while a hold waits. Run both from the workspace folder (<code>cd /workspace</code>, then <code>npx vitest run chapters/01-stale-state</code>), and watch it happen in the Preview. Then answer Rukhsana's interview question at the bottom.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: lose a seat on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake holdSeat(showtimeId) that does not answer straight away: it returns a promise and keeps its resolve function in an array, so you can answer later. Render SeatCounter with any showtimeId and your fake, tap the Add a seat button twice, then answer both holds with true inside act, and resolve to the text of the seat count paragraph.",
+            "The check runs your reproduce() twice: beside the original SeatCounter.jsx it must resolve to '1 seat' (two seats held, one counted), and beside a fixed SeatCounter.jsx it must resolve to '2 seats'. So both taps must come before any answer. No real waiting: you give the answers, and reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "SeatCounter.jsx: every seat the box office holds is counted",
+          "interview": false,
+          "body": [
+            "Fix SeatCounter({ showtimeId, holdSeat }) in SeatCounter.jsx. Every tap of Add a seat asks holdSeat(showtimeId), even while another hold is still waiting. When a hold answers true, one more seat is counted, however many taps came before the answers and in whatever order the answers arrive. When it answers false, no seat is counted and the note That seat was just taken shows. A seat is counted only once its answer has come.",
+            "Keep the paragraph's words as they are (0 seats, 1 seat, 2 seats), the button's name and the note. The check uses its own showtimes, taps several times before answering and answers out of order, and a fix that disables the button while a hold waits loses the second tap: as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SeatCounter.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, SeatCounter.test.jsx, that would have caught this bug before the release. The check runs your file three times: beside the original SeatCounter.jsx, where at least one test must fail; beside the fixed SeatCounter.jsx, where every test must pass; and beside a wrong fix that disables the button while a hold is waiting, where at least one test must fail.",
+            "So test it the way the family used it: render SeatCounter with a fake holdSeat whose answers you hold back, tap Add a seat twice before any answer, answer both with true, and expect 2 seats. A test of a false answer is welcome too. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: lose a seat on purpose",
+        "SeatCounter.jsx: every seat the box office holds is counted",
+        "SeatCounter.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/mutating-state",
+          "text": "2. Mutating state"
+        }
+      ],
+      "metaDescription": "setState with a stale value: chapter 1 of React traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/react-traps/stale-state",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "mutating-state",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "Mutating state",
+      "eyebrow": "React traps · Chapter 2 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "Free chapter"
+      ],
+      "why": "",
+      "lesson": "<h3>By the end of this case</h3><p>You can tell mutated state from its symptoms (a change that shows up late, and data changing somewhere else), make it happen on purpose on a test page, fix it with a new array, and pin it down with a test that checks both what the screen shows and what was passed in.</p>\n<h3>The ticket</h3><p><strong>PAR-615: Seats appear late, and Undo does not undo.</strong> Assigned to you by Rukhsana. Priority: high. Since: the seat map's redesign last week.</p>\n<p>Ira, in the design channel at 4:15 pm: \"I watched people book on my phone today. They tap a seat and nothing lights up. One man, who already had E8 from yesterday, tapped E7, gave up, tapped the Balcony tab to look at prices, and suddenly E7 was in his seats. Then he pressed Undo my changes to go back to just E8, and nothing happened.\"</p>\n<p>The support tool's session replay for his booking:</p>\n<pre><code>16:02:11  tap seat E7         Your seats: E8\n16:02:20  tap tab Balcony     Your seats: E8, E7\n16:02:31  tap Undo            Your seats: E8, E7</code></pre>\n<p>Rukhsana: \"The redesign moved the picked seats into state that starts from the booking the server sent. No errors anywhere, the clicks arrive, the handler runs. So ask what React is handed when a seat is tapped, and where that came from. Reproduce it first, then fix it, then make sure it never comes back. You are in <code>SeatPicker.jsx</code>.\"</p>\n<h3>Same array, no render</h3><p>When you call a state setter, React compares the new value with the old one using <code>Object.is</code>. If they are the same, it skips the render: nothing changed, so nothing to draw. For an array, \"the same\" means the same object, not the same contents:</p>\n<pre><code>const a = ['E7'];\nconst b = a;\nb.push('E8');\nconsole.log(Object.is(a, b), a);\nconsole.log(Object.is(['E7'], ['E7']));</code></pre>\n<pre><code>true [ 'E7', 'E8' ]\nfalse</code></pre>\n<p>So a handler that changes the state's array and hands that array back has asked React for nothing. Here a watchlist pushes a show and sets the same array, and the page has a Dark mode button too:</p>\n<pre><code>function watch() {\n  shows.push('Pune 52');\n  setShows(shows);\n}</code></pre>\n<pre><code>push, after one click: Watching: nothing\npush, after Dark mode: Watching: Pune 52</code></pre>\n<p>The push did happen: the array holds Pune 52. React just did not render until the dark mode state changed, and then the next render read the changed array. That is the \"it appears after I tap a tab\" in the ticket.</p>\n<h3>Changing what is not yours</h3><p>There is a second, quieter cost. <code>useState(saved)</code> does not copy <code>saved</code>: the state starts as <strong>the very array the parent passed in</strong>. Change it in place and you have changed the parent's data too. Any copy you meant to go back to, like the booking as the server has it, is now changed as well, and nothing tells you.</p>\n<p>The cure for both is to treat state as read-only: make a <strong>new array</strong> every time. Spread to add (<code>[...shows, 'Pune 52']</code>), <code>filter</code> to take one out, <code>map</code> to change one:</p>\n<pre><code>copy, after one click: Watching: Pune 52</code></pre>\n<h3>Making it happen on purpose</h3><p>This one needs no held answers: one tap is enough, as long as nothing else re-renders. Render the picker on a test page with an empty saved array, tap a seat, and read the line before anything else happens.</p>\n<p>For the guard, remember the second symptom. A test can keep the array it passes in, in a variable of its own, and look at it afterwards: <code>expect(saved).toEqual([...])</code> compares an array's contents. Or it can press Undo and read the line.</p>\n<h3>Your turn</h3><p>Three tasks, one file each. In <code>repro.jsx</code>, tap a seat that never shows. In <code>SeatPicker.jsx</code>, fix the toggle so every tap shows at once and <code>saved</code> is never changed. In <code>SeatPicker.test.jsx</code>, write the guard: the check runs it beside the original code, the fix and a wrong fix that copies the array after pushing to it. Run both from the workspace folder (<code>cd /workspace</code>, then <code>npx vitest run chapters/02-mutating-state</code>), try it in the Preview, then answer Rukhsana's interview question at the bottom.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: tap a seat that never shows, on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render SeatPicker with saved set to an empty array and seats set to a row such as E5, E6, E7, E8 and E9. Tap the E7 button once and nothing else (a class tab would re-render the page and show the seat), and resolve to the text of the Your seats line.",
+            "The check runs your reproduce() twice: beside the original SeatPicker.jsx it must resolve to 'Your seats: none' (the tap changed nothing on screen), and beside a fixed SeatPicker.jsx it must resolve to 'Your seats: E7'. So it must really tap E7 and read the line. reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "SeatPicker.jsx: a tapped seat shows at once, and Undo works",
+          "interview": false,
+          "body": [
+            "Fix SeatPicker({ saved, seats }) in SeatPicker.jsx. Tapping a seat adds it to the Your seats line at once, after the seats already there, in the order tapped, and presses its button (aria-pressed true). Tapping it again takes it off at once (aria-pressed false), and that works for saved seats too. Undo my changes goes back to the saved seats, as often as it is pressed.",
+            "SeatPicker must never change the saved array passed in: it is the booking as the server has it. Keep the line's words (Your seats: B4, B6 and Your seats: none), the seat buttons, the class tabs and the Undo button as they are. The check uses its own seats, keeps a copy of saved to compare, and presses Undo; a fix that copies the array after changing it renders, but has already changed saved."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SeatPicker.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, SeatPicker.test.jsx, that would have caught this bug before it shipped. The check runs your file three times: beside the original SeatPicker.jsx, where at least one test must fail; beside the fixed SeatPicker.jsx, where every test must pass; and beside a wrong fix that copies the array after push, so it renders but still changes saved, where at least one test must fail.",
+            "So test both sides of the ticket: tap one seat and expect it in the Your seats line at once, and check that Undo my changes goes back to saved, or that the saved array you passed in is unchanged. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: tap a seat that never shows, on purpose",
+        "SeatPicker.jsx: a tapped seat shows at once, and Undo works",
+        "SeatPicker.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/stale-state",
+          "text": "1. setState with a stale value"
+        },
+        {
+          "href": "/learn/react-traps/index-keys",
+          "text": "3. key={index} in a list"
+        }
+      ],
+      "metaDescription": "Mutating state: chapter 2 of React traps, with 3 hands-on tasks.",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/react-traps/mutating-state",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "index-keys",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "key={index} in a list",
+      "eyebrow": "React traps · Chapter 3 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>An index is a perfectly valid key: unique, and the same type every time. React warns only when keys are missing:</p>\n<pre><code>Each child in a list should have a unique \"key\" prop. Check the render method of `NoKeys`. See https://react.dev/link/warning-keys for more information.</code></pre>\n<p>With <code>key={index}</code> there is no warning at all. A list of plain text also looks right, because React updates the text of every row. It shows only where a row keeps something React does not redraw, like what a person typed into an uncontrolled input, and only when a row goes from anywhere but the end.</p>\n<p>A good key comes <strong>from the data</strong>: an id, or here the seat, unique among the rows and the same for as long as the row is on the list.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: move the names up a seat on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render TicketNames with the seats E7, E8 and E9. Type Asha into the box labelled Name on ticket for E7, Bilal into E8's and Chirag into E9's, press the Remove E7 button, and resolve to the two rows left as an array of strings, each the seat, a colon, a space and the name in its box: like 'E8: Bilal'.",
+            "The check runs your reproduce() twice: beside the original TicketNames.jsx it must resolve to ['E8: Asha', 'E9: Bilal'] (the names moved up a seat), and beside a fixed TicketNames.jsx it must resolve to ['E8: Bilal', 'E9: Chirag']. So it must really type, remove and read the boxes. reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "TicketNames.jsx: every name stays with its seat",
+          "interview": false,
+          "body": [
+            "Fix TicketNames({ seats }) in TicketNames.jsx. Whatever row is removed, the first, a middle one or the last, its row goes, and every other row keeps the name typed in it and keeps its own input element: React must not move one row's input under another row's label or make a new one.",
+            "The inputs stay uncontrolled (the booking form reads them when it is sent). Keep the labels (Name on ticket for E7), the buttons (Remove E7) and the input names as they are, and React must print no warning. The check uses its own seats and names, removes the first, a middle and the last row, and compares each box with the element it was before; a key that is new on every render makes every input new, so the names vanish."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "TicketNames.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, TicketNames.test.jsx, that would have caught this bug before it shipped. The check runs your file three times: beside the original TicketNames.jsx, where at least one test must fail; beside the fixed TicketNames.jsx, where every test must pass; and beside a wrong fix whose key is new on every render, where at least one test must fail.",
+            "So type a name into every row, remove a row that is not the last, and expect each name left to be in its own seat's box: not moved, and not gone. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: move the names up a seat on purpose",
+        "TicketNames.jsx: every name stays with its seat",
+        "TicketNames.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/mutating-state",
+          "text": "2. Mutating state"
+        },
+        {
+          "href": "/learn/react-traps/and-zero",
+          "text": "4. && that renders 0"
+        }
+      ],
+      "metaDescription": "key={index} in a list: chapter 3 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/index-keys",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "and-zero",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "&& that renders 0",
+      "eyebrow": "React traps · Chapter 4 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: put a stray 0 on a card on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render ShowCard with a show that is sold out and has no offers: title Pune 52, venue Kala Talkies, time 9:30 pm (any venue and time will do), seatsLeft 0 and offers an empty array. Resolve to the text of the card's h2.",
+            "The check runs your reproduce() twice: beside the original ShowCard.jsx it must resolve to 'Pune 520' (a stray 0 after the title), and beside a fixed ShowCard.jsx it must resolve to 'Pune 52'. So the title must be Pune 52 and the offers empty. reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ShowCard.jsx: no stray 0 on any card",
+          "interview": false,
+          "body": [
+            "Fix ShowCard({ show }) in ShowCard.jsx so the card shows exactly what it should, and nothing else. The h2 holds the title, then a badge when there are offers: 1 offer for one, 2 offers, 3 offers and so on for more, and no badge at all for none. The seats line says Sold out when seatsLeft is 0, 1 seat left for 1, and 27 seats left for 27. No 0 may appear anywhere in the card.",
+            "Keep the h2 (the title and the badge inside it), the venue line (Kala Talkies · 9:30 pm) and the words as they are. The check uses its own shows, with 0 to 3 offers and 0 to 140 seats left, and compares the card's whole text; a fix that turns the offers array itself into true or false shows a badge 0 offers for a show with none."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ShowCard.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ShowCard.test.jsx, that would have caught this bug before it shipped. The check runs your file three times: beside the original ShowCard.jsx, where at least one test must fail; beside the fixed ShowCard.jsx, where every test must pass; and beside a wrong fix that turns the offers array into true or false, where at least one test must fail.",
+            "So test both sides: a show with no offers has an h2 whose whole text is the title alone, and a show with offers has its badge (like 2 offers). No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: put a stray 0 on a card on purpose",
+        "ShowCard.jsx: no stray 0 on any card",
+        "ShowCard.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/index-keys",
+          "text": "3. key={index} in a list"
+        },
+        {
+          "href": "/learn/react-traps/derived-state",
+          "text": "5. State copied from props"
+        }
+      ],
+      "metaDescription": "&& that renders 0: chapter 4 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/and-zero",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "derived-state",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "State copied from props",
+      "eyebrow": "React traps · Chapter 5 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: a stale total on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render BasketSummary with one Middle seat, like { id: 'E7', price: 180 }, then rerender it with two Middle seats at ₹180, as the page does when a second seat is tapped, and resolve to the text of the Total paragraph.",
+            "The check runs your reproduce() twice: beside the original BasketSummary.jsx it must resolve to 'Total ₹200' (the first seat's total, still), and beside a fixed BasketSummary.jsx it must resolve to 'Total ₹400' (two seats at ₹180 and a ₹20 fee each). So it must really rerender with the new seats. reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "BasketSummary.jsx: the total always matches the seats",
+          "interview": false,
+          "body": [
+            "Fix BasketSummary({ seats }) in BasketSummary.jsx. On every render the total must match the seats it is given now: every seat's price plus a ₹20 booking fee a seat, and Total ₹0 for no seats, whether seats are added, removed or swapped for a seat of another price.",
+            "Keep the two paragraphs' words (0 seats, 1 seat, 2 seats and Total ₹400) as they are. The check uses its own seats and prices and rerenders six times; one step swaps a seat for one of another price, so the number of seats does not change but the total must."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "BasketSummary.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, BasketSummary.test.jsx, that would have caught this bug before it shipped. The check runs your file three times: beside the original BasketSummary.jsx, where at least one test must fail; beside the fixed BasketSummary.jsx, where every test must pass; and beside a wrong fix that copies the total into state again only when the number of seats changes, where at least one test must fail.",
+            "So rerender with other seats and expect the new total: add a seat, and also swap a seat for one of another price, so the count stays the same and the total must not. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: a stale total on purpose",
+        "BasketSummary.jsx: the total always matches the seats",
+        "BasketSummary.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/and-zero",
+          "text": "4. && that renders 0"
+        },
+        {
+          "href": "/learn/react-traps/controlled-inputs",
+          "text": "6. Controlled and uncontrolled inputs"
+        }
+      ],
+      "metaDescription": "State copied from props: chapter 5 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/derived-state",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "controlled-inputs",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "Controlled and uncontrolled inputs",
+      "eyebrow": "React traps · Chapter 6 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: leave a phone number behind on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render KioskForm with any onSend function, type a phone number into the box labelled Phone, press the Clear button, and resolve to the Phone box's value: what it shows now.",
+            "The check runs your reproduce() twice: beside the original KioskForm.jsx it must resolve to the number you typed (any text that is not empty), and beside a fixed KioskForm.jsx it must resolve to '' (an empty box). So it must really type, press Clear and read the box. React warns while it runs; the check does not mind. reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "KioskForm.jsx: Clear empties the boxes, and React stays quiet",
+          "interview": false,
+          "body": [
+            "Fix KioskForm({ onSend }) in KioskForm.jsx. Both boxes start empty. Typing shows what was typed, Clear empties both boxes, and React prints no warning at any point. Send tickets calls onSend({ name, phone }) with what the boxes show, and an empty box sends ''.",
+            "Keep the labels (Name, Phone), the buttons (Send tickets, Clear) and the inputs' name attributes as they are: Send tickets reads the form, as it does now. The check catches React's warnings while you type and while Clear is pressed, types and clears twice, and sends after Clear; a fix that switches the boxes to defaultValue is quiet, and Clear then clears nothing at all."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "KioskForm.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, KioskForm.test.jsx, that would have caught this bug before it shipped. The check runs your file three times: beside the original KioskForm.jsx, where at least one test must fail; beside the fixed KioskForm.jsx, where every test must pass; and beside a wrong fix that uses defaultValue instead of value, where at least one test must fail.",
+            "So test what the next customer sees: type a phone number, press Clear, and expect the Phone box to be empty. A test of what Send tickets sends after Clear is welcome too. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: leave a phone number behind on purpose",
+        "KioskForm.jsx: Clear empties the boxes, and React stays quiet",
+        "KioskForm.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/derived-state",
+          "text": "5. State copied from props"
+        },
+        {
+          "href": "/learn/react-traps/hook-after-return",
+          "text": "7. A hook after an early return"
+        }
+      ],
+      "metaDescription": "Controlled and uncontrolled inputs: chapter 6 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/controlled-inputs",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "hook-after-return",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "A hook after an early return",
+      "eyebrow": "React traps · Chapter 7 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>When the data is already there on the first render, the early return never runs, so every render calls both hooks and React is happy. Only a slow load gives a render without data and then one with it. So the bug hides on a fast machine and in any test that renders the page once.</p>\n<p>One more surprise, measured: if the loading render returns before <strong>every</strong> hook, there is no error at all, because React treats the first render with hooks as the start. It is the hook before the return plus the one after it that breaks.</p>\n<p>The fix is the rule of hooks: call every hook on every render, at the top, before any <code>return</code>, never inside an <code>if</code>, a loop or a callback. Values that need the data are worked out after the hooks:</p>\n<pre><code>first render: Loading reviews...\nafter rerender: 2 reviews, newest first</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: blank the show page on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render ShowPage with show null, as a slow phone sees it first, then render it again with a show, using the rerender function that render gave back. The show is an object with an id, a title and classes (each seat class and its price in rupees, like { Front: 120, Middle: 180, Balcony: 240 }). If the second render throws, resolve to the error's message; if it does not, resolve to the text of the h2.",
+            "The check runs your reproduce() twice: beside the original ShowPage.jsx it must resolve to 'Rendered more hooks than during the previous render.', and beside a fixed ShowPage.jsx it must resolve to the show's title. So it must load the show after a render with null: a show from the very first render never fails. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ShowPage.jsx: the show page survives a slow load",
+          "interview": false,
+          "body": [
+            "Fix ShowPage({ show }) in ShowPage.jsx. While show is null it shows a paragraph Loading show.... Once a show arrives, after a loading render or not, it shows the title in an h2, a select labelled Seat class that starts at the show's cheapest class, a paragraph like 2 seats · ₹240 (the seats times the class's price) and an Add a seat button. Picking another class and adding seats still updates the line.",
+            "It must not throw when the show arrives after a loading render, nor when show goes back to null, and React must not warn about the order of hooks. A fresh ShowPage that loads another show starts its select at that show's cheapest class. Keep the texts, the label and the props as they are. The check uses its own shows, and a fix that drops the loading line or starts the select empty is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ShowPage.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ShowPage.test.jsx, that would have caught this bug before the release. The check runs your file three times: beside the original ShowPage.jsx, where at least one test must fail; beside the fixed ShowPage.jsx, where every test must pass; and beside a wrong fix with no early return at all, which never shows Loading show..., where at least one test must fail.",
+            "So test the slow load from both ends: while show is null the page says Loading show..., and after a rerender with a show its title is the h2. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: blank the show page on purpose",
+        "ShowPage.jsx: the show page survives a slow load",
+        "ShowPage.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/controlled-inputs",
+          "text": "6. Controlled and uncontrolled inputs"
+        },
+        {
+          "href": "/learn/react-traps/state-snapshot",
+          "text": "8. Reading state right after setting it"
+        }
+      ],
+      "metaDescription": "A hook after an early return: chapter 7 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/hook-after-return",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "state-snapshot",
+      "partNumber": 1,
+      "partTitle": "State and rendering",
+      "title": "Reading state right after setting it",
+      "eyebrow": "React traps · Chapter 8 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: State and rendering",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>The first press asked for the new code and then read the old one, an empty string, so nothing matched. That render stored the code; the second press read it. Nothing errors: the code is valid JavaScript doing exactly what it says.</p>\n<p>React also <strong>batches</strong> a handler's updates: every <code>setState</code> in one event is applied together in a single render after the handler ends. Two setters, one render:</p>\n<pre><code>render: 0 \"\"\nrender: 4 \"Thanks!\"</code></pre>\n<p>So there is no moment inside the handler when the new value exists in the variable. Even <code>flushSync</code>, which makes React render straight away, does not change it:</p>\n<pre><code>after flushSync: 0 | page says: 4 stars</code></pre>\n<p>The page shows 4, the variable still says 0. The cure is plain JavaScript: work out the next value once, keep it in a local constant, give it to the setter and use the constant for everything else in the handler.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: turn a good coupon away on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render CouponBox with offers that know DIWALI100, as { DIWALI100: { label: '₹100 off', off: 100 } }, and an onApply that does nothing. Type diwali100 in the box labelled Coupon, press the Apply button once, and resolve to the text of the message the box shows.",
+            "The check runs your reproduce() twice: beside the original CouponBox.jsx it must resolve to 'That code is not valid', and beside a fixed CouponBox.jsx it must resolve to '₹100 off applied'. So press Apply exactly once: a second press works even on the bug. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "CouponBox.jsx: a coupon works on the first Apply",
+          "interview": false,
+          "body": [
+            "Fix CouponBox({ offers, onApply }) in CouponBox.jsx so one press of Apply checks the code in the box right now. The code is what was typed without spaces at the ends, in capital letters. When offers has that code, it shows the offer's label and applied (₹50 off applied) and calls onApply with the offer; otherwise it shows That code is not valid and calls onApply(null). It also shows the line Code and the code (Code FAMILY50).",
+            "onApply is called once for every press, and pressing Apply again with the same code gives the same answer. Keep the Coupon box, the Apply button, the messages and the Code line as they are. The check uses its own offers and types codes with small letters and spaces, so a fix that looks up exactly what was typed is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "CouponBox.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, CouponBox.test.jsx, that would have caught this bug before the launch. The check runs your file three times: beside the original CouponBox.jsx, where at least one test must fail; beside the fixed CouponBox.jsx, where every test must pass; and beside a wrong fix that looks up exactly what was typed, without trimming or capitals, where at least one test must fail.",
+            "So test it the way a customer does: type a good code in small letters (spaces are welcome), press Apply once, and expect its applied message and onApply called with the offer. A test of a code that is not valid is welcome too. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: turn a good coupon away on purpose",
+        "CouponBox.jsx: a coupon works on the first Apply",
+        "CouponBox.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/hook-after-return",
+          "text": "7. A hook after an early return"
+        },
+        {
+          "href": "/learn/react-traps/stale-interval",
+          "text": "9. A stale closure in setInterval"
+        }
+      ],
+      "metaDescription": "Reading state right after setting it: chapter 8 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/state-snapshot",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "stale-interval",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "A stale closure in setInterval",
+      "eyebrow": "React traps · Chapter 9 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>Nothing is wrong as far as JavaScript knows: the interval runs, the state is set, React renders. The page shows one second gone and then nothing changes, so it looks like a slow timer. The lint rule for effect dependencies would warn about <code>seconds</code>, but nothing in the browser does.</p>\n<p>Two fixes work. The <strong>updater</strong>, <code>setSeconds((s) =&gt; s + 1)</code>, asks React for the current value, so one interval for life is fine:</p>\n<pre><code>after 3 s: On this page for 3 s</code></pre>\n<p>Or put the value in the dependencies, so the effect clears the old interval and starts a new one after every change. Any check made inside the callback (has the time run out?) has the same problem, so look at every value the callback reads, not only the one it sets.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: freeze the hold timer on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Turn on vitest's fake timers, render HoldTimer with seconds 600 and an onExpire that does nothing, move the fake clock on 5 seconds inside act, and resolve to the text of the timer's paragraph.",
+            "The check runs your reproduce() twice: beside the original HoldTimer.jsx it must resolve to 'Seats held for 9:59' (stuck), and beside a fixed HoldTimer.jsx it must resolve to 'Seats held for 9:55'. So 5 seconds must pass on the fake clock after render. No real waiting: the fake clock moves only when you say, and reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "HoldTimer.jsx: the hold timer counts down to the end",
+          "interview": false,
+          "body": [
+            "Fix HoldTimer({ seconds, onExpire }) in HoldTimer.jsx. It shows a paragraph Seats held for and the time left as minutes and two-digit seconds (1:35, 0:09), and the time goes down by one every second. When it reaches zero it shows Hold expired instead and calls onExpire() once, and never again however long the page stays open.",
+            "When HoldTimer goes away, no timer may be left running, and in StrictMode it must still count one second per second. Keep the texts and the props as they are. The check uses fake timers and its own seconds, moves the clock one second at a time, and runs it to zero: a fix that counts down but never calls onExpire is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "HoldTimer.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, HoldTimer.test.jsx, that would have caught this bug before the release. The check runs your file three times: beside the original HoldTimer.jsx, where at least one test must fail; beside the fixed HoldTimer.jsx, where every test must pass; and beside a wrong fix that counts down but whose expiry check still reads the first render's time, so it never calls onExpire, where at least one test must fail.",
+            "So test both ends with fake timers: a few seconds in, the time shown has gone down by that many seconds; and after the time is up, Hold expired shows and onExpire was called once. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: freeze the hold timer on purpose",
+        "HoldTimer.jsx: the hold timer counts down to the end",
+        "HoldTimer.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/state-snapshot",
+          "text": "8. Reading state right after setting it"
+        },
+        {
+          "href": "/learn/react-traps/missing-deps",
+          "text": "10. A missing effect dependency"
+        }
+      ],
+      "metaDescription": "A stale closure in setInterval: chapter 9 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/stale-interval",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "missing-deps",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "A missing effect dependency",
+      "eyebrow": "React traps · Chapter 10 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>The effect does run, sometimes: whenever a value that is in the list changes, it reads every value fresh, so the page heals itself. That is why typing a search fixed the list. Nothing errors and nothing warns at run time. The <code>react-hooks/exhaustive-deps</code> lint rule reads the effect and says which values are missing, but the lab has no lint, and plenty of teams switch the rule off.</p>\n<p>The fix is to list every value from the component that the effect reads: props, state, and anything worked out from them. With <code>[seats, showTitle]</code>:</p>\n<pre><code>page: 2 seats for Raag Diwali | tab: 2 seats · Raag Diwali</code></pre>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: keep Pune's shows in Nashik on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake searchShows({ city, query }) that pushes the city of every request into an array and answers at once with an empty list. Render ShowList with city Pune, query '' and your fake, then rerender it with city Nashik and the same query, let the answers in with an awaited act, and resolve to the array of cities.",
+            "The check runs your reproduce() twice: beside the original ShowList.jsx it must resolve to ['Pune'] (Nashik was never asked for), and beside a fixed ShowList.jsx to ['Pune', 'Nashik']. So change only the city. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ShowList.jsx: the list follows the city and the search",
+          "interview": false,
+          "body": [
+            "Fix ShowList({ city, query, searchShows }) in ShowList.jsx. It asks searchShows({ city, query }) on its first render, and again whenever the city changes, the search changes, or both (one request when both change in the same render). When it re-renders with the same city and search, it asks nothing new. It shows an h3 Shows in and the city, and a list with one li for each title of the latest answer.",
+            "Keep the heading, the list and the props as they are. The check uses a server that answers at once with its own shows, changes the city, the search and both, and re-renders with the same values; a fix that follows only the city is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ShowList.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ShowList.test.jsx, that would have caught this bug before the release. The check runs your file three times: beside the original ShowList.jsx, where at least one test must fail; beside the fixed ShowList.jsx, where every test must pass; and beside a wrong fix whose dependency list has only the city, so typing a search asks nothing, where at least one test must fail.",
+            "So test both values the effect reads: rerender with another city and expect a request for it, and rerender with another search and expect a request for it. Use a fake searchShows made with vi.fn that answers at once. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: keep Pune's shows in Nashik on purpose",
+        "ShowList.jsx: the list follows the city and the search",
+        "ShowList.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/stale-interval",
+          "text": "9. A stale closure in setInterval"
+        },
+        {
+          "href": "/learn/react-traps/object-deps",
+          "text": "11. An object in effect dependencies"
+        }
+      ],
+      "metaDescription": "A missing effect dependency: chapter 10 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/missing-deps",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "object-deps",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "An object in effect dependencies",
+      "eyebrow": "React traps · Chapter 11 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>On its own that is waste. It becomes a loop when the effect itself causes a render: it asks the server, the answer goes into state, state re-renders, the render makes a new object, the effect runs, and it asks the server again. Nothing errors. Each request is fine; there are just endlessly many, one per round trip.</p>\n<p>The fix is to depend on the plain values, the show's id and the day, and make the object inside the effect, where it is new only when the effect runs. The same price tag with <code>[rupees]</code>:</p>\n<pre><code>effect ran for 180</code></pre>\n<p><code>useMemo</code> can also keep one object across renders until its values change; plain values are simpler.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: start the request loop on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake getShowtimes that counts its calls and does not answer straight away: each call returns a promise and keeps its resolve in an array. Render ShowtimeList with any showId and day and your fake. Then, three times, inside an awaited act, answer every call that is waiting (with a list of times, like [{ id: 'T0023', label: '9:30 pm', venue: 'Kala Talkies' }]). Resolve to how many times getShowtimes was called.",
+            "The check runs your reproduce() twice: beside the original ShowtimeList.jsx it must resolve to 4 (every answer asked again), and beside a fixed ShowtimeList.jsx to 1. So answer exactly three rounds, and only the calls that are waiting. Never a fake that answers at once: the loop then runs thousands of times. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ShowtimeList.jsx: one request per show and day",
+          "interview": false,
+          "body": [
+            "Fix ShowtimeList({ showId, day, getShowtimes }) in ShowtimeList.jsx. It asks getShowtimes({ showId, day }) on its first render, and once more whenever the show or the day changes, with the new values. An answer arriving asks nothing new, and neither does a re-render with the same show and day. It shows an h3 Showtimes on and the day, and one li for each time of the latest answer, like 9:30 pm · Kala Talkies.",
+            "Keep the heading, the list and the props as they are. The check holds the server's answers back and lets them through a round at a time, and counts the requests; a fix that asks only once, ever, so a new day keeps the old times, is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ShowtimeList.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ShowtimeList.test.jsx, that would have caught this bug before the release. The check runs your file three times: beside the original ShowtimeList.jsx, where at least one test must fail; beside the fixed ShowtimeList.jsx, where every test must pass; and beside a wrong fix with an empty dependency list, which asks only once, ever, where at least one test must fail.",
+            "So test both sides with a fake whose answers you hold back and give in rounds: after a round or two of answers there is still one request; and after a rerender with another day there is a request for the new day. Never answer at once: beside the original code that loops thousands of times and can stall the run. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: start the request loop on purpose",
+        "ShowtimeList.jsx: one request per show and day",
+        "ShowtimeList.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/missing-deps",
+          "text": "10. A missing effect dependency"
+        },
+        {
+          "href": "/learn/react-traps/fetch-race",
+          "text": "12. Responses out of order"
+        }
+      ],
+      "metaDescription": "An object in effect dependencies: chapter 11 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/object-deps",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "fetch-race",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "Responses out of order",
+      "eyebrow": "React traps · Chapter 12 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every request succeeded, and every <code>setVenue</code> was a fine update. On a fast connection the answers come back in the order they were asked, so it looks right. It needs an older request that is <strong>slower</strong>, which is exactly what the new server does with short text.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: show the wrong search's shows on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake searchShows(text) that does not answer straight away: it returns a promise and keeps its resolve function under the text it was called with. Render ShowSearch with your fake, type ka in the Search shows box, then kaagaz. Answer the search for kaagaz first, with [{ id: 'S09', title: 'Kaagaz Ki Nao' }], then the search for ka, with Kaagaz Ki Nao and { id: 'S19', title: 'Mummy Ka Phone' }, each inside act. Resolve to the titles of the list's items, in order.",
+            "The check runs your reproduce() twice: beside the original ShowSearch.jsx it must resolve to ['Kaagaz Ki Nao', 'Mummy Ka Phone'] (ka's answer, which came last), and beside a fixed ShowSearch.jsx to ['Kaagaz Ki Nao']. So ka's answer must arrive after kaagaz's. No real waiting: you give the answers, and reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "ShowSearch.jsx: the list matches what was typed",
+          "interview": false,
+          "body": [
+            "Fix ShowSearch({ searchShows }) in ShowSearch.jsx so the page only shows what belongs to the text in the box now, whatever order the answers arrive in. The answer for the text in the box shows its titles, one li each, in the order given; an answer for older text changes nothing. An error for the text in the box shows its message; an error for older text changes nothing. While the search for the text in the box waits, the paragraph Searching... shows, also on a second search after a first, and it goes away when that search answers or fails.",
+            "Keep the Search shows label, the list and the messages as they are. The check uses its own searches, answers them out of order, and makes an old search fail after a newer one answered: a fix that ignores old answers but still shows old errors is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "ShowSearch.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, ShowSearch.test.jsx, that would have caught this bug. The check runs your file three times: beside the original ShowSearch.jsx, where at least one test must fail; beside the fixed ShowSearch.jsx, where every test must pass; and beside a wrong fix that ignores an old search's answer but still shows its error, where at least one test must fail.",
+            "So test both ways a late search can hurt, with a fake searchShows whose answers and failures you give: type twice, answer the second search first and the first one last, and expect the second search's titles; and type twice, answer the second, then make the first fail, and expect no error message on the page. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: show the wrong search's shows on purpose",
+        "ShowSearch.jsx: the list matches what was typed",
+        "ShowSearch.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/object-deps",
+          "text": "11. An object in effect dependencies"
+        },
+        {
+          "href": "/learn/react-traps/missing-cleanup",
+          "text": "13. An effect with no cleanup"
+        }
+      ],
+      "metaDescription": "Responses out of order: chapter 12 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/fetch-race",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "missing-cleanup",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "An effect with no cleanup",
+      "eyebrow": "React traps · Chapter 13 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>A listener for an old venue is still a working function, and calling <code>setText</code> on a component that is still on the page is a fine update. Even after the component has gone, React no longer warns: measured, a <code>setState</code> after unmount prints nothing. The cost shows only as wrong numbers now and then, and a list of listeners that grows all day.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: let the old showtime in on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake feed: an object whose subscribe(showtimeId, listener) keeps the listener with its showtime and returns a function that removes it, whose unsubscribeAll() removes every listener, and with a way for you to send an update, a number of seats left, to every listener of one showtime. Render LiveSeats for T0023 with your feed, then rerender it for T0038. Inside act, send T0038 the number 98, then T0023 the number 26. Resolve to the text of the seat line.",
+            "The check runs your reproduce() twice: beside the original LiveSeats.jsx it must resolve to '26 seats left' (T0023's number under T0038), and beside a fixed LiveSeats.jsx to '98 seats left'. So the old showtime's update must come last. No real waiting: you send the updates, and reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "LiveSeats.jsx: listen to one showtime, and stop when done",
+          "interview": false,
+          "body": [
+            "Fix LiveSeats({ showtimeId, feed }) in LiveSeats.jsx so it listens to the feed for its showtime only. When showtimeId changes, it stops listening to the old showtime and listens to the new one, once. When LiveSeats goes away, it stops listening. An update for the showtime it shows sets the line (12 seats left, or Sold out at 0); an update for any other showtime changes nothing. Before the first update it shows Checking seats...",
+            "Stop only what this LiveSeats started: other parts of the kiosk listen to the same feed, and the check keeps a listener of its own that must still hear its updates, so a cleanup that calls unsubscribeAll is as wrong as the bug. The check counts the feed's listeners after a switch, after LiveSeats goes away, and in StrictMode, which runs the effect, its cleanup and the effect again: one listener there, none after."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "LiveSeats.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, LiveSeats.test.jsx, that would have caught this bug. The check runs your file three times: beside the original LiveSeats.jsx, where at least one test must fail; beside the fixed LiveSeats.jsx, where every test must pass; and beside a wrong fix whose cleanup stops every listener on the feed, where at least one test must fail.",
+            "So test both sides with a fake feed that has subscribe, unsubscribeAll and a way to send updates: after a switch from one showtime to another, an update for the old showtime changes nothing; and a listener of your own on the same feed still hears its updates after LiveSeats switched or went away. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: let the old showtime in on purpose",
+        "LiveSeats.jsx: listen to one showtime, and stop when done",
+        "LiveSeats.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/fetch-race",
+          "text": "12. Responses out of order"
+        },
+        {
+          "href": "/learn/react-traps/strict-mode",
+          "text": "14. Strict Mode runs effects twice"
+        }
+      ],
+      "metaDescription": "An effect with no cleanup: chapter 13 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/missing-cleanup",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "strict-mode",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "Strict Mode runs effects twice",
+      "eyebrow": "React traps · Chapter 14 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>Production runs the effect once, so the double hold never happens there. But the effect still has nothing to undo it: when the customer backs out of checkout, or picks other seats, the hold stays until the box office's ten minutes run out. StrictMode's extra run is a rehearsal of exactly those moments.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: hold the seats twice on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Build a fake boxOffice: hold(showtimeId, seats) answers at once with a new hold id (H1, H2 and so on) and keeps that id in a list of active holds; release(holdId) takes it off the list. Render SeatHold for showtimeId T0023 and seats 'E7,E8' with your fake inside StrictMode, as Parda's site runs in development, let the answers arrive with an awaited act, and resolve to how many holds are active.",
+            "The check runs your reproduce() twice: beside the original SeatHold.jsx it must resolve to 2 (the same seats held twice), and beside a fixed SeatHold.jsx to 1. So it must render inside StrictMode. No real waiting: your fake answers at once, and reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "SeatHold.jsx: one hold, released when it is no longer needed",
+          "interview": false,
+          "body": [
+            "Fix SeatHold({ showtimeId, seats, boxOffice }) in SeatHold.jsx so exactly the holds still needed stay active. While SeatHold is on the page, also in StrictMode, one hold is active, for its seats. When the seats or the showtime change, the old hold is released with boxOffice.release(holdId) and a new one is made. When SeatHold goes away, its hold is released, even a hold whose answer arrives after it has gone (release it as soon as it arrives).",
+            "Keep the lines as they are: Holding your seats... until the hold for the current seats answers, then Seats C3,C4 held for 10 minutes. The check renders in StrictMode, holds back the box office's answers and gives them one by one, changes the seats, and removes SeatHold before and after the answers. A fix that skips StrictMode's second run with a ref leaves one hold, but never releases it: as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "SeatHold.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, SeatHold.test.jsx, that would have caught this bug. The check runs your file three times: beside the original SeatHold.jsx, where at least one test must fail; beside the fixed SeatHold.jsx, where every test must pass; and beside a wrong fix that skips StrictMode's second run with a ref, where at least one test must fail.",
+            "So test both sides with a fake boxOffice that counts active holds: rendered inside StrictMode, after the answers, exactly one hold is active; and after unmount, no hold is active. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: hold the seats twice on purpose",
+        "SeatHold.jsx: one hold, released when it is no longer needed",
+        "SeatHold.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/missing-cleanup",
+          "text": "13. An effect with no cleanup"
+        },
+        {
+          "href": "/learn/react-traps/stale-callback",
+          "text": "15. useCallback with a missing dependency"
+        }
+      ],
+      "metaDescription": "Strict Mode runs effects twice: chapter 14 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/strict-mode",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "stale-callback",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "useCallback with a missing dependency",
+      "eyebrow": "React traps · Chapter 15 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p>A <code>memo</code> component renders again only when its props change, and a function made during a render is a <strong>new</strong> function every time. So passing a fresh function to a memo child makes it render on every keystroke anyway. A memo child under a box, five letters typed:</p>\n<pre><code>a new function each render: Child rendered 6 times for 5 keystrokes\nwith useCallback: Child rendered 1 times for 5 keystrokes</code></pre>\n<p>That is the reason for Thursday's change, and it is a good one. The price is the list: it must name <strong>every</strong> value from the component that the function reads, props and state alike. Miss one and the function quietly uses an old value; nothing errors, and the page, which renders fresh, looks right. A lint rule, <code>react-hooks/exhaustive-deps</code>, catches this in most projects; the lab has no lint, so here it is your eyes.</p>\n<p>Do not swap one dependency for another, either: a list that names the coupon but not the seats sends the right coupon with an old basket.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: lose the coupon on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Render Checkout with one seat, [{ id: 'E7', price: 180 }], and an onPay that keeps the order it is given. Type diwali100 in the Coupon box, press Apply, then press the Pay button (its name starts with Pay), and resolve to the coupon in the order onPay was given.",
+            "The check runs your reproduce() twice: beside the original Checkout.jsx it must resolve to '' (the page showed ₹100 off, Pay sent no coupon), and beside a fixed Checkout.jsx to 'DIWALI100'. So the coupon must be applied before Pay. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "Checkout.jsx: Pay sends what the page shows",
+          "interview": false,
+          "body": [
+            "Fix Checkout({ seats, onPay }) in Checkout.jsx so Pay always sends what the page shows at that moment: it calls the onPay passed in now with { seats, coupon }, where seats are the ids of the seats passed in now, in order, and coupon is the coupon applied now (trimmed and in capitals, as Apply makes it), or '' when none was applied. The total stays as it is: each seat's price plus ₹20 a seat, ₹100 less with DIWALI100.",
+            "Keep pay memoised with useCallback, so the PayBar does not render again while someone types, and keep the labels, buttons and lines as they are. The check uses its own seats, applies a coupon, then changes the seats from outside, then the seats, the coupon and onPay together, and presses Pay after each. A fix that remembers the coupon but forgets the seats is as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "Checkout.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, Checkout.test.jsx, that would have caught this bug. The check runs your file three times: beside the original Checkout.jsx, where at least one test must fail; beside the fixed Checkout.jsx, where every test must pass; and beside a wrong fix that lists the coupon instead of the seats, where at least one test must fail.",
+            "So test both things Pay sends, with an onPay made with vi.fn: apply a coupon, press Pay and expect the coupon in the order; and rerender Checkout with other seats, press Pay and expect the new seats. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: lose the coupon on purpose",
+        "Checkout.jsx: Pay sends what the page shows",
+        "Checkout.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/strict-mode",
+          "text": "14. Strict Mode runs effects twice"
+        },
+        {
+          "href": "/learn/react-traps/context-renders",
+          "text": "16. A context value made on every render"
+        }
+      ],
+      "metaDescription": "useCallback with a missing dependency: chapter 15 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/stale-callback",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "context-renders",
+      "partNumber": 2,
+      "partTitle": "Effects",
+      "title": "A context value made on every render",
+      "eyebrow": "React traps · Chapter 16 of 16",
+      "lead": "<span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Effects",
+        "3 tasks",
+        "React",
+        "In the all labs plan"
+      ],
+      "why": "<p><code>memo</code> skips a render when the <strong>parent</strong> renders with equal props. A context change does not come through the parent: React goes straight to every component that reads that context. So the seat map's <code>memo</code> holds back nothing here, and nothing errors. It is just slow, once a second, on the biggest component on the page.</p>\n<p>The value has to stay the <strong>same object</strong> until its contents change. <code>useMemo</code> keeps the object until something in its list changes, and <code>useCallback</code> keeps a function the same way (the case's <code>addSeat</code> is a function made on every render, too):</p>\n<pre><code>with useMemo: CityName rendered 1 times for 3 banners</code></pre>\n<p>A value memoised with an <strong>empty</strong> list stops the renders and the updates with them: a reader would never see a new seat. Moving the clock into its own small component is another good fix.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "repro.jsx: render the seat map every second on purpose",
+          "interview": false,
+          "body": [
+            "Write reproduce() in repro.jsx. Turn on fake timers with vi.useFakeTimers(). Write a small component that reads the basket with useBasket() and adds 1 to a counter every time it renders. Render it inside BasketProvider, then move the clock on one second at a time, five times, each second in its own act (act(() =&gt; vi.advanceTimersByTime(1000))). Resolve to how many times your component rendered.",
+            "The check runs your reproduce() twice: beside the original BasketContext.jsx it must resolve to 6 (one first render, then one for each tick), and beside a fixed BasketContext.jsx to 1. So the five seconds must pass in five separate acts: React handles all the updates of one act in one render. No real waiting: reproduce() must finish within 5 seconds."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "BasketContext.jsx: the clock ticks without rendering the seat map",
+          "interview": false,
+          "body": [
+            "Fix BasketProvider in BasketContext.jsx. When the hold clock ticks, the line Hold ends in m:ss changes (2:05, 2:04, and so on, from holdSeconds), and no component that reads the basket with useBasket() renders again. When a seat is added with addSeat, every component that reads the basket renders once more and sees the new list of seats; later ticks again render none of them; a second seat added with the same addSeat shows too.",
+            "Keep the exports BasketProvider({ holdSeconds, children }) and useBasket(), the clock line, and what useBasket() gives: { seats, addSeat }. The check uses fake timers and its own components (one of them memo), counts their renders, and then adds seats. A value that is made once and never again stops the extra renders and the new seats too: as wrong as the bug."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "BasketContext.test.jsx: a test that would have caught it",
+          "interview": false,
+          "body": [
+            "Write a vitest test file, BasketContext.test.jsx, that would have caught this bug. The check runs your file three times: beside the original BasketContext.jsx, where at least one test must fail; beside the fixed BasketContext.jsx, where every test must pass; and beside a wrong fix whose value is made once and never again, where at least one test must fail.",
+            "So test both sides with a component that reads the basket and counts its renders: with fake timers, ticks of the clock (one second an act) do not render it again; and adding a seat (a button in your component that calls addSeat) shows the seat. No real waiting: each test must finish within 5 seconds."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "repro.jsx: render the seat map every second on purpose",
+        "BasketContext.jsx: the clock ticks without rendering the seat map",
+        "BasketContext.test.jsx: a test that would have caught it"
+      ],
+      "pager": [
+        {
+          "href": "/learn/react-traps/stale-callback",
+          "text": "15. useCallback with a missing dependency"
+        }
+      ],
+      "metaDescription": "A context value made on every render: chapter 16 of React traps, with 3 hands-on tasks.",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/react-traps/context-renders",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:20:01.064Z"
+}

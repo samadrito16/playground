@@ -1,0 +1,896 @@
+{
+  "title": "MCP server project (TypeScript)",
+  "description": "A real MCP server in TypeScript for a real business: tools, resources, prompts, Streamable HTTP and stdio, tokens per member, permissions with approval, tracing, evals and tests.",
+  "story": "Parda wants AI assistants like Claude Desktop to book seats for its members, safely. You build the MCP server that lets them, and only as the member who allowed it.",
+  "summary": "12 chapters and 36 tasks in TypeScript. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "A real MCP server in TypeScript for a real business: tools, resources, prompts, Streamable HTTP and stdio, tokens per member, permissions with approval, tracing, evals and tests. 12 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Expose an API as MCP tools, resources and prompts with the TypeScript SDK",
+    "Secure it with member tokens, scopes and approval before paying",
+    "Write tool descriptions models understand, test the server and ship it to real clients"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "The protocol",
+      "chapters": [
+        "what-mcp-is",
+        "stdio-and-the-inspector"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "What the server offers",
+      "chapters": [
+        "tools-with-schemas",
+        "resources",
+        "prompts"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "One member at a time",
+      "chapters": [
+        "streamable-http",
+        "tokens-per-member",
+        "permissions-and-approval"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Ready for every assistant",
+      "chapters": [
+        "errors-and-logging",
+        "descriptions-and-evals",
+        "testing-the-server",
+        "shipping"
+      ]
+    }
+  ],
+  "id": "parda-mcp",
+  "source": "https://labs.chaicode.com/learn/parda-mcp",
+  "chapterCount": 12,
+  "taskCount": 36,
+  "chapters": [
+    {
+      "slug": "what-mcp-is",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "What MCP is",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 1 of 12",
+      "lead": "By the end of this chapter you can say what MCP is and why Parda wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC messages a client and a server send each other, and run Parda's first MCP server with one tool, find_showtimes, that any assistant can discover and call. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what MCP is and why Parda wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC messages a client and a server send each other, and run Parda's first MCP server with one tool, find_showtimes, that any assistant can discover and call. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p>Members have started asking their own AI assistants to book tickets for them. In October Parda's team kept <strong>4 integrations</strong> going: a custom GPT action for one member, a script for a college film club that uses Claude Desktop, a plugin for <strong>Datta</strong>'s support team in their IDE, and the booking agent with tools of its own. All four did the same five things (find a showtime, see the free seats, hold them, book, list bookings), <strong>four different ways</strong>. Each one needed a member's password or an admin's cookie to work. The film club's script ran with <strong>Asha</strong>'s admin session, so it could see <strong>every member's bookings</strong>, not only the club's.</p>\n<p><strong>Sayali</strong>, the founder, wants <strong>one</strong> way in for every assistant from Thursday 5 November 2026, the day before Diwali week opens. Each assistant should connect the same way, find the same tools, and act for one member only. <strong>Nikhil</strong>, Parda's senior backend engineer, builds it with you over 12 chapters.</p>\n<p>The booking API was built for Parda's site, so every new assistant means one more integration written by hand. Parda needs one standard that every assistant already speaks: <strong>MCP</strong>.</p>",
+      "lesson": "<h3>What MCP is</h3><p>MCP, the <strong>Model Context Protocol</strong>, is an open standard for how an AI assistant talks to a service. Without it, every assistant needs its own code for every service: 4 assistants and 1 Parda meant 4 integrations, and 4 assistants and 10 services would mean 40. With MCP, each service writes <strong>one server</strong>, each assistant writes <strong>one client</strong>, and any client can talk to any server. That is N plus M, not N times M.</p>\n<p>An AI assistant is made of four parts; every chapter uses their names.</p>\n<ul><li><strong>The host</strong> is the app the person uses: Claude Desktop, VS Code, Parda's own booking agent. It runs the conversation and shows the screens.</li><li><strong>The model</strong> is the language model inside the host. It reads the conversation and writes text, or asks for a tool to be called.</li><li><strong>A client</strong> lives inside the host. It keeps <strong>one connection to one server</strong>. A host with three servers has three clients.</li><li><strong>A server</strong> is a program that offers things to clients. Parda's server is the one you build.</li></ul>\n<p>The model never talks to your server: it asks the host, the host's client sends a message, and the answer comes back the same way.</p>\n<h3>Tools, resources and prompts</h3><p>A server can offer three kinds of thing. The difference is <strong>who decides when each is used</strong>.</p>\n<ul><li><strong>Tools</strong> are actions or lookups: <code>find_showtimes</code>, later <code>hold_seats</code>. The <strong>model</strong> decides when to call one, from its name, its description and its arguments.</li><li><strong>Resources</strong> are things to read, each with a URI, like a day's programme. The <strong>app</strong> (the host) decides which to read and give to the model. Chapter 4 builds them.</li><li><strong>Prompts</strong> are ready-made messages, like \"plan our Saturday outing\". The <strong>member</strong> picks one, the way you pick a menu item. Chapter 5 builds them.</li></ul>\n<p>This chapter has one tool.</p>\n<h3>Tour of the codebase</h3><p>The booking backend is the take-home of <em>Project: Parda's booking backend</em>, given whole and unchanged. The MCP server lives beside it in <code>src/mcp/</code>:</p>\n<pre><code>src/ (not mcp), drizzle/, scripts/, tests/   the booking API (the backend project's take-home)\nsrc/mcp/setup.ts         npm run dev runs it first: migrations, the seed\nsrc/mcp/main.ts          then this: the whole app on port 3000\nsrc/mcp/app.ts           createMcpApp(): POST /mcp in front of the booking API\nsrc/mcp/transport.ts     POST /mcp: the SDK's HTTP endpoint, with sessions\nsrc/mcp/config.ts        INSTRUCTIONS and mcpConfig (name, version, today, ...)\nsrc/mcp/parda-api.ts     PardaApi, ApiError: the booking API, called as a member\nsrc/mcp/member.ts        who a call acts for (Neha, user 2, until chapter 7)\nsrc/mcp/results.ts       ToolError, toolResult\nsrc/mcp/descriptions.ts  what each tool says about itself\nsrc/mcp/tools/showtimes.ts  findShowtimes, its zod shapes: the first tool\nsrc/mcp/peek.ts          npm run peek: JSON-RPC by hand\nsrc/mcp/server.ts        yours: buildServer (Task 1)\nsrc/mcp/rpc.ts           yours: message, replyOf, resultOf (Task 2), kind (Task 3)</code></pre>\n<p>One process, one port. But the tools never touch the booking tables: <code>findShowtimes</code> calls the API over HTTP, as the member, the way Parda's site does (<code>parda-api.ts</code>). So the API's rules hold for every assistant, and the server log shows every call a tool made.</p>\n<p>With the starter, the app starts, but POST /mcp calls your <code>buildServer()</code> for every new session:</p>\n<pre><code>$ npm run dev\n\n&gt; parda-mcp@1.0.0 dev\n&gt; tsx src/mcp/setup.ts &amp;&amp; tsx watch src/mcp/main.ts\n\nDev database ready (1 migrations, 3 people)\nParda API and MCP server listening on http://localhost:3101 (MCP: POST /mcp)\nError: Task 1: buildServer is not written yet\n    at buildServer (/workspace/chapters/01-what-mcp-is-starter/src/mcp/server.ts:35:9)\n...\n{\"requestId\":\"32420719-6621-40ea-851d-a0d475611ce3\",\"method\":\"POST\",\"path\":\"/mcp\",\"status\":500,\"ms\":12}</code></pre>\n<p>(These runs were on port 3101; yours is on 3000.) \"Is the app up?\" already answers 200: the API itself is fine.</p>\n<h3>A server in a few lines</h3><p>The official MCP TypeScript SDK (<code>@modelcontextprotocol/sdk</code>, version 1.32.2 here) does the protocol for you. Its server class is <code>McpServer</code>. Here is a server that is not Parda's, the snack counter at Kala Talkies, with one tool:</p>\n<pre><code>const server = new McpServer(\n  { name: 'kala-snacks', title: 'Kala Talkies snacks', version: '0.1.0' },\n  { instructions: 'The snack counter at Kala Talkies, for the interval.' },\n);\nserver.registerTool(\n  'find_snacks',\n  {\n    description: 'The snacks the counter sells in the interval.',\n    inputSchema: z.object({\n      kind: z.enum(['food', 'drink']).describe('Food or a drink'),\n      max_price: z.number().optional().describe('Rupees at most'),\n    }),\n    outputSchema: z.object({ snacks: z.array(z.object({ name: z.string(), price: z.number() })) }),\n  },\n  async ({ kind, max_price }, extra) =&gt; {\n    const snacks = MENU.filter((s) =&gt; s.kind === kind &amp;&amp; (max_price === undefined || s.price &lt;= max_price))\n      .map(({ name, price }) =&gt; ({ name, price }));\n    return { content: [{ type: 'text', text: JSON.stringify({ snacks }) }], structuredContent: { snacks } };\n  },\n);</code></pre>\n<ul><li><strong>The constructor's first object</strong> is what the server says about itself when a client connects: <code>name</code>, <code>title</code> (for people), <code>version</code>. <strong>The second</strong> holds options: <code>instructions</code> is text hosts often put in the model's prompt.</li><li><strong><code>registerTool(name, config, handler)</code></strong> offers a tool. The config has the <code>description</code> the model reads and two zod shapes, <code>inputSchema</code> and <code>outputSchema</code>, which the SDK turns into JSON schemas (chapter 3).</li><li><strong>The handler</strong> gets the arguments, already checked against the shape, and <strong><code>extra</code></strong>: what the SDK knows about this request. Logging its keys printed <code>signal, sessionId, _meta, sendNotification, sendRequest, authInfo, requestId, ...</code>. <code>extra.authInfo</code> says who is calling, when something has said so; Parda's <code>currentMember(extra)</code> in <code>member.ts</code> reads it, and until chapter 7 answers Neha.</li><li><strong>It returns the result twice</strong>: <code>content</code>, text for the model, and <code>structuredContent</code>, the data for code. Parda's <code>toolResult(value)</code> builds both.</li></ul>\n<p>Connected with the SDK's own client, in memory, and called with <code>{ kind: 'food', max_price: 25 }</code>:</p>\n<pre><code>{ name: 'kala-snacks', title: 'Kala Talkies snacks', version: '0.1.0' }\nThe snack counter at Kala Talkies, for the interval.\nfind_snacks {\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"food\",\"drink\"],\"description\":\"Food or a drink\"},\"max_price\":{\"description\":\"Rupees at most\",\"type\":\"number\"}},\"required\":[\"kind\"],\"$schema\":\"http://json-schema.org/draft-07/schema#\"}\nfalse {\"snacks\":[{\"name\":\"Vada pav\",\"price\":25}]}</code></pre>\n<p><strong>A server talks through one transport</strong> (a transport is the thing that carries the messages: an HTTP endpoint, a pipe). Build one server at the top of the file and hand the same one out twice, and the second connection fails:</p>\n<pre><code>Error: Already connected to a transport. Call close() before connecting to a new transport, or use a separate Protocol instance per connection.</code></pre>\n<p>That is why <code>buildServer</code> makes a <strong>new</strong> server every time it is called: <code>transport.ts</code> makes one per session, and every check its own.</p>\n<h3>JSON-RPC 2.0: the messages</h3><p>Every MCP message is a <strong>JSON-RPC 2.0</strong> message. JSON-RPC is a small, old standard for \"call a method on another program\": plain JSON objects, each with <code>\"jsonrpc\": \"2.0\"</code>. There are three kinds.</p>\n<ul><li>A <strong>request</strong> asks for something and wants an answer. It has an <code>id</code> (any number the sender picks), a <code>method</code> (what to do) and usually <code>params</code> (the arguments).</li><li>A <strong>reply</strong> answers one request. It carries the <strong>same id</strong>, and either a <code>result</code> (it worked) or an <code>error</code> with a <code>code</code>, a <code>message</code> and sometimes <code>data</code> (the request itself failed).</li><li>A <strong>notification</strong> has a <code>method</code> and <strong>no id</strong>. Nobody replies to it.</li></ul>\n<p>The id matches a reply to its request. The error codes are JSON-RPC's own: -32601 \"Method not found\", -32602 \"Invalid params\", -32603 \"Internal error\".</p>\n<h3>The handshake, on the wire</h3><p>Start the server and run <code>npm run peek -- tools/list</code>. Peek is a small client that uses your <code>rpc.ts</code>, and it prints every message: <code>-&gt;</code> what it sent, <code>&lt;-</code> the HTTP status and what came back.</p>\n<pre><code>$ npm run peek -- tools/list\n-&gt; {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"peek\",\"version\":\"1.0.0\"}}}\n&lt;- 200 {\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"parda\",\"title\":\"Parda\",\"version\":\"1.0.0\"},\"instructions\":\"Parda sells tickets for Pune's own cinemas and stages. Use these tools to find showtimes, see a showtime's free seats, hold seats, book them and list the member's bookings. Every call acts for one signed-in member. Prices are whole rupees; dates and times are Pune's (YYYY-MM-DD).\"},\"jsonrpc\":\"2.0\",\"id\":1}\n-&gt; {\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n&lt;- 202 (no body)\n-&gt; {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n&lt;- 200 {\"result\":{\"tools\":[{\"name\":\"find_showtimes\",\"description\":\"GET /showtimes for a date, filtered by the show's title and the part of the day.\",\"inputSchema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"date\":{\"type\":\"string\",\"description\":\"The day, YYYY-MM-DD (Pune)\"},\"title\":{\"description\":\"Words in the show's title\",\"type\":\"string\"},\"part_of_day\":{\"description\":\"Only showtimes starting then\",\"type\":\"string\",\"enum\":[\"morning\",\"afternoon\",\"evening\",\"night\"]}},\"required\":[\"date\"]},\n...</code></pre>\n<p>Three messages, in this order, start every MCP conversation:</p>\n<ol><li><strong><code>initialize</code></strong>, a request. The client says which <strong>protocol version</strong> it speaks (a date: <code>2025-11-25</code>), what it can do (<code>capabilities</code>) and who it is (<code>clientInfo</code>).</li><li>Its <strong>result</strong>: the version the server agrees to, what the server offers (<code>\"tools\"</code>: it has tools), its <code>serverInfo</code> (your name, title and version) and its <code>instructions</code>.</li><li><strong><code>notifications/initialized</code></strong>, a notification: \"I am ready\". It has no id, so there is no reply, only HTTP 202 and an empty body.</li></ol>\n<p>Then the real work: <code>tools/list</code> gives every tool with its name, its description and its <code>inputSchema</code>, written from the zod shape. Chapter 3 makes those schemas say much more than \"string\".</p>\n<h3>How the reply comes over HTTP</h3><p>Each message is one POST to <strong>/mcp</strong>, and the reply is in the answer. The raw answer to initialize, with curl:</p>\n<pre><code>HTTP/1.1 200 OK\ncontent-type: text/event-stream\nmcp-session-id: c7c24a93-c912-4c81-b88d-010cd07fc019\n...\n\nevent: message\ndata: {\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}}, ...</code></pre>\n<p><strong>Replies come as server-sent events</strong>, a simple text format for streaming: blocks of lines, an empty line after each block. The JSON is on the lines that start with <code>data:</code>. A body may hold more than one event (a progress notification, then the reply), and one event's JSON may be split over several <code>data:</code> lines. The reply is the event that carries an id. Your <code>replyOf</code> reads it.</p>\n<p><strong>The client must accept both formats.</strong> curl and <code>fetch</code> send <code>accept: */*</code> unless told otherwise, and that is not enough:</p>\n<pre><code>{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Not Acceptable: Client must accept both application/json and text/event-stream\"},\"id\":null} [406]</code></pre>\n<p>So every saved request carries <code>accept: application/json, text/event-stream</code>.</p>\n<p><strong>initialize starts a session.</strong> The <code>mcp-session-id</code> header names it, and every later request sends it back. Without one the server answers 400 <code>Bad Request: No valid session ID provided</code>; with one it does not know (after a restart, say), 404:</p>\n<pre><code>{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"Session not found\"}} [404]</code></pre>\n<p>The request pane keeps the session id for you. After <code>npm run dev</code> restarts (you saved a file), the pane forgets the id; send \"Start a session\" again.</p>\n<h3>A tool call, and a tool that fails</h3><p>The saved request \"Call find_showtimes: Pune 52 on Saturday\" sends <code>tools/call</code> with the tool's name and its arguments. Peek shows the same call:</p>\n<pre><code>-&gt; {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"find_showtimes\",\"arguments\":{\"date\":\"2026-11-07\",\"title\":\"Pune 52\"}}}\n&lt;- 200 {\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"showtimes\\\":[{\\\"showtime_id\\\":13,\\\"starts_at\\\":\\\"Sat 7 Nov, 12:15 pm\\\", ...}]}\"}],\"structuredContent\":{\"showtimes\":[{\"showtime_id\":13,\"starts_at\":\"Sat 7 Nov, 12:15 pm\",\"venue\":\"Kala Talkies\",\"prices\":\"Front ₹120, Middle ₹180, Balcony ₹240\",\"name\":\"Pune 52\"},{\"showtime_id\":17,\"starts_at\":\"Sat 7 Nov, 6:15 pm\",\"venue\":\"Nilambari Cinema\", ...},{\"showtime_id\":21,\"starts_at\":\"Sat 7 Nov, 9:30 pm\", ...}]}},\"jsonrpc\":\"2.0\",\"id\":2}</code></pre>\n<p>The server log shows it from the inside: the initialize and the notification, then the two API requests the tool made, then the POST /mcp of the call itself, written when its answer was finished:</p>\n<pre><code>{\"requestId\":\"12dd1514-ee3b-428e-b356-4d43335ddd11\",\"method\":\"POST\",\"path\":\"/mcp\",\"status\":200,\"ms\":2}\n{\"requestId\":\"4fab0946-768e-4273-8ce9-6c8e471a113c\",\"method\":\"POST\",\"path\":\"/mcp\",\"status\":202,\"ms\":1}\n{\"requestId\":\"7a189d02-a0a2-48f3-800e-e1c541a35c7c\",\"method\":\"GET\",\"path\":\"/shows\",\"status\":200,\"ms\":7}\n{\"requestId\":\"b47286a0-8407-4443-a8c7-d56dabf6979e\",\"method\":\"GET\",\"path\":\"/showtimes\",\"status\":200,\"ms\":4}\n{\"requestId\":\"830d886e-d434-4b28-9e9d-27cfc62424ad\",\"method\":\"POST\",\"path\":\"/mcp\",\"status\":200,\"ms\":41}</code></pre>\n<p>Now two failures that look alike. find_showtimes for the date \"7 Nov\", which the booking API refuses:</p>\n<pre><code>&lt;- 200 {\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Some fields are not right: date is a day, like 2026-11-06\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":2}</code></pre>\n<p>And a method that does not exist, <code>tools/lst</code>:</p>\n<pre><code>&lt;- 200 {\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n\nError -32601: Method not found</code></pre>\n<p>Look at where the failure sits. The first is a <code>result</code>; the second is an <code>error</code>. That difference is Task 3's question.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, server.ts, <code>buildServer</code></strong>: a new <code>McpServer</code> with Parda's name, title, version and instructions, and find_showtimes registered. The trap: one server for everyone (<code>Already connected to a transport</code>).</li><li><strong>Task 2, rpc.ts, <code>message</code>, <code>replyOf</code>, <code>resultOf</code></strong>: write a request or a notification as an object, read the reply out of an HTTP answer (JSON, server-sent events, or an empty 202), and give back the result or throw <code>RpcError</code>. The trap: taking the first <code>data:</code> line, which may be a notification, or half of a reply.</li><li><strong>Task 3, rpc.ts, <code>kind</code></strong>: request, notification, result, error or invalid. Nikhil will ask: find_showtimes for \"7 Nov\" answered with <code>\"isError\": true</code> inside a <code>\"result\"</code>. Was that a JSON-RPC error? Who reads that message?</li></ul>\n<p>Run <code>npm run dev</code> and send the saved requests in order. Try <code>npm run peek -- tools/list</code> (it needs your Task 2). Then press Check. A <code>kind</code> that calls a tool's failure an error gets:</p>\n<pre><code>kind(find_showtimes for \"7 Nov\" (a tool error)) gave \"error\"; the task wants \"result\"</code></pre>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "server.ts: a server with one tool",
+          "interview": false,
+          "body": [
+            "Write buildServer() in src/mcp/server.ts. It returns a new McpServer whose server info is { name: mcpConfig.name (parda), title: 'Parda', version: mcpConfig.version }, with the options { instructions: INSTRUCTIONS }, and with one tool registered with registerTool: find_showtimes, described by DESCRIPTIONS.find_showtimes, with inputSchema FindShowtimesArgs and outputSchema ShowtimeList, whose handler returns toolResult(await findShowtimes(args, currentMember(extra))).",
+            "The Check connects an MCP client to your server in memory and reads what it says about itself: its name, title, version and instructions, and its tools (only find_showtimes, with that description and the arguments date, title and part_of_day). Then it calls find_showtimes for Pune 52 on 2026-11-07 (showtimes 13, 17 and 21) and in the evening (17), and sends initialize to POST /mcp of the whole app."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "rpc.ts: JSON-RPC messages by hand",
+          "interview": false,
+          "body": [
+            "Write message, replyOf and resultOf in src/mcp/rpc.ts. message(id, method, params) returns { jsonrpc: '2.0', id, method, params }, with no id key when id is null (a notification) and no params key when params is undefined. replyOf(contentType, body) returns the JSON-RPC reply in an HTTP answer: null for an empty body; the parsed JSON when the content type is not text/event-stream; for server-sent events, the JSON of the first event whose joined data lines hold an id. resultOf(reply) returns the reply's result, or throws new RpcError(code, message, data) when it has an error.",
+            "The Check builds requests and notifications with your message, sends them to POST /mcp of the whole app, and reads the server's real answers (server-sent events, and an empty 202) with your replyOf and resultOf: tools/list gives find_showtimes, and a method that does not exist throws RpcError -32601."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: rpc.ts, what kind of message?",
+          "interview": true,
+          "body": [
+            "Write kind(msg) in src/mcp/rpc.ts. It returns 'request' for a message with a method and an id, 'notification' for a method and no id, 'error' for an id and an error, 'result' for an id and a result, and 'invalid' for anything else: a value that is not a plain object (null, an array, a string), or an object whose jsonrpc is not '2.0'.",
+            "The Check sorts real messages from the server (an initialize request and its result, the initialized notification, the error for a method that does not exist, find_showtimes' answer for the date \"7 Nov\") and a few broken ones.",
+            "Nikhil will ask: find_showtimes for \"7 Nov\" answered with \"isError\": true inside a \"result\". Was that a JSON-RPC error? Who reads that message?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "What MCP is: one protocol between assistants and services: N plus M pieces of code, not N times M.",
+        "Hosts, clients and servers: who runs the model, who holds the connection, who offers the tools.",
+        "Tools, resources and prompts: the three things a server offers, and who decides when each is used.",
+        "The SDK's McpServer: a server in a few lines, and a tool from a zod shape and a function.",
+        "JSON-RPC 2.0: requests, replies with a result or an error, and notifications, on the wire.",
+        "The initialize handshake: what a client and a server agree on before any tool is called."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/stdio-and-the-inspector",
+          "text": "2. stdio and the inspector"
+        }
+      ],
+      "metaDescription": "Learn to say what MCP is and why Parda wants it, name the parts of an AI assistant (the host, the model, the clients, the servers), read the JSON-RPC…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/what-mcp-is",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "stdio-and-the-inspector",
+      "partNumber": 1,
+      "partTitle": "The protocol",
+      "title": "stdio and the inspector",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 2 of 12",
+      "lead": "By the end of this chapter Parda's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and stdout. You know why nothing else may print to stdout, and you have your own inspector, a real MCP client that starts the server, describes it and calls its tools, with only the environment the server needs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Parda's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and stdout. You know why nothing else may print to stdout, and you have your own inspector, a real MCP client that starts the server, describes it and calls its tools, with only the environment the server needs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: The protocol",
+        "3 tasks",
+        "TypeScript",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Neha</strong> uses <strong>Claude Desktop</strong>. The film club's script from October ran on a laptop too. Assistants on a person's own computer usually do not reach a server over HTTP: they <strong>start the server themselves</strong>, as a program on the same machine, and talk to it through its input and output. That is the <strong>stdio</strong> transport. Sayali's one way in has to work there too, or Neha's assistant is left out of Diwali week.</p>\n<p>Chapter 1's server only answers POST /mcp. It has no way to run as a child process. And so far you have only been the client by hand: peek and the request pane send one message at a time. Before Claude Desktop ever starts Parda's server, <strong>Nikhil</strong> wants a client of your own that does what it does (start the server, shake hands, list the tools, call one) and shows you the answers. The lab has no internet, so there is no inspector to download: you write it.</p>\n<p>There is a trap on the way, and it is real. The booking API prints a log line for every request it answers. Over HTTP that line is harmless. Over stdio it lands where the client is reading protocol messages.</p>",
+      "lesson": "<h3>Tour of the codebase</h3><p>New or changed since chapter 1:</p>\n<pre><code>package.json            changed: npm run stdio and npm run inspector\nsrc/mcp/main.ts         changed: with --stdio it calls stdio.runStdio() instead of listening on a port\nsrc/mcp/server.ts       given now: chapter 1's buildServer\nsrc/mcp/rpc.ts          given now: chapter 1's message, replyOf, resultOf, kind\nsrc/mcp/stdio.ts        yours: runStdio (Task 1)\nsrc/mcp/inspector.ts    yours: stdioParams, describe, call (Task 2), serverEnv (Task 3);\n                        the command line at the bottom (run) is given</code></pre>\n<p><code>npm run dev</code> is still the development server on port 3000, with POST /mcp. The saved requests are chapter 1's handshake, done in full this time: initialize, \"Say you are ready\" (<code>notifications/initialized</code>, answered 202 with no body), tools/list and one find_showtimes call.</p>\n<h3>stdio: a conversation through a pipe</h3><p>Every process has three standard streams: <strong>stdin</strong> (what it reads), <strong>stdout</strong> (what it writes) and <strong>stderr</strong> (a second output, meant for errors and logs). When one program starts another, the parent can hold the other ends of those streams. That is a <strong>child process</strong>.</p>\n<p>The stdio transport uses exactly that. The client starts the server with a command, writes each JSON-RPC message to the server's stdin as <strong>one line of JSON</strong>, and reads each reply from the server's stdout, one line each. No port, no URL, no network: the server lives as long as the client keeps it.</p>\n<p>Here is the finished server, driven by hand: three lines in (initialize, the initialized notification, find_showtimes for Saturday evening), and what came out on stdout:</p>\n<pre><code>$ cat three-lines.jsonl | node --import tsx src/mcp/main.ts --stdio\n{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"parda\",\"title\":\"Parda\",\"version\":\"1.0.0\"},\"instructions\":\"Parda sells tickets for Pune's own cinemas and stages. ...\"},\"jsonrpc\":\"2.0\",\"id\":1}\n{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"showtimes\\\":[{\\\"showtime_id\\\":17,\\\"starts_at\\\":\\\"Sat 7 Nov, 6:15 pm\\\", ...}]}\"}],\"structuredContent\":{\"showtimes\":[{\"showtime_id\":17,\"starts_at\":\"Sat 7 Nov, 6:15 pm\",\"venue\":\"Nilambari Cinema\", ...},{\"showtime_id\":18,\"starts_at\":\"Sat 7 Nov, 6:45 pm\",\"venue\":\"Kala Talkies\",\"prices\":\"Front ₹120, Middle ₹180, Balcony ₹240\",\"name\":\"Ghar Wapsi Express\"}, ...]}},\"jsonrpc\":\"2.0\",\"id\":2}</code></pre>\n<p>The same messages as chapter 1, without HTTP around them: two replies, and nothing for the notification. There is no session id either: the process itself is the session.</p>\n<p><code>cat</code> closed stdin straight after the third line, before the tool had answered. A client hangs up exactly that way, by closing stdin. The given <code>main.ts</code> gives the answers still in flight up to 3 seconds to go out, then stops the process. Without that, Node would stay up: the database pool keeps it alive.</p>\n<p>The SDK serves a server over stdio with its <strong><code>StdioServerTransport</code></strong>. Connecting a server to one (the same <code>connect</code> that chapter 1's HTTP transport used) starts reading stdin and writing stdout, until the client hangs up. The same <code>McpServer</code> serves both ways: <code>buildServer()</code> does not change.</p>\n<h3>stdout is the protocol</h3><p>The client reads <strong>every</strong> line on stdout as a JSON-RPC message. Here is a made-up snack server whose tool logs a line with <code>console.log</code>, the way people log everywhere:</p>\n<pre><code>async ({ kind }) =&gt; {\n  console.log(JSON.stringify({ tool: 'find_snacks', kind }));\n  return { content: [{ type: 'text', text: 'Samosa, Vada pav' }] };\n},</code></pre>\n<p>Started over stdio by the SDK's client, which calls the tool once:</p>\n<pre><code>client.onerror: ZodError {\"code\":\"invalid_union\",\"errors\":[[{\"code\":\"invalid_value\",\"values\":[\"2.0\"],\"path\":[\"jsonrpc\"],\"message\":\"Invalid input: expected \\\"2.0\\\"\"},{\"code\":\"i ...\n[ { type: 'text', text: 'Samosa, Vada pav' } ]</code></pre>\n<p>The line was JSON, but not JSON-RPC: no <code>jsonrpc</code>, no id, no method. The client tried each kind of message, none fitted, and it reported an error. This client threw the line away and carried on; you cannot count on every client to be so forgiving. With <strong><code>console.error</code></strong> the same line goes to stderr instead, the client passes it to its own terminal as the server's log, and nothing fails:</p>\n<pre><code>{\"tool\":\"find_snacks\",\"kind\":\"food\"}\n[ { type: 'text', text: 'Samosa, Vada pav' } ]</code></pre>\n<p>The rule: <strong>only the SDK writes to stdout</strong>.</p>\n<h3>The booking API's log is the trap</h3><p>Parda's tools call the booking API inside the same process (<code>parda-api.ts</code>), and the API's request log writes one JSON line per request to stdout. The API's <code>createApp()</code>, in <code>src/app.ts</code>, decides with one setting:</p>\n<pre><code>app.use(requestLog(process.env.LOG_REQUESTS === 'off' ? { write: () =&gt; {} } : {}));</code></pre>\n<p>The setting is read <strong>once, when the API is made</strong>, and the in-process API is made the first time a tool needs it. So <code>runStdio</code> sets it before anything else, as its first line, and nothing that runs later can make the API with the log on.</p>\n<p>Forget it, and the same three lines by hand give this (each line cut at 110 characters):</p>\n<pre><code>{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\":true}},\"serverInfo\":{\"name\":\"\n{\"requestId\":\"a68227c3-8baf-4ee9-bf13-f76b48827d88\",\"method\":\"GET\",\"path\":\"/showtimes\",\"status\":200,\"ms\":13}\n{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"showtimes\\\":[{\\\"showtime_id\\\":17,\\\"starts_at\\\":\\\"Sat 7 Nov, 6:</code></pre>\n<p>The middle line is the API's <code>GET /showtimes</code>, right between two replies, on the stream the client reads. The Check says:</p>\n<pre><code>main.ts --stdio wrote a line that is not JSON-RPC to stdout: \"{\\\"requestId\\\":\\\"5729ce53-34f5-4bbf-b00c-9140cdef3e4b\\\",\\\"method\\\":\\\"GET\\\",\\\"path\\\":\\\"/shows\\\",\\\"status\\\":200,\\\"ms\\\":13}\". stdout is the protocol: switch the request log off first</code></pre>\n<p>One more line nobody expects: <code>npm run stdio</code> prints npm's own header first, to stdout:</p>\n<pre><code>&gt; parda-mcp@1.0.0 stdio\n&gt; tsx src/mcp/main.ts --stdio\n\n{\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{\"listChanged\"</code></pre>\n<p>So a real client never starts the server through npm. It starts Node itself: <code>node --import tsx src/mcp/main.ts --stdio</code>. <code>--import tsx</code> loads tsx's loader, so Node can run TypeScript files.</p>\n<h3>The inspector: a client of your own</h3><p>The SDK has a client too, <code>Client</code>. Give it a <strong><code>StdioClientTransport</code></strong> and it starts the server, does the whole handshake, and gives you methods for the rest. Here is a client of the snack server:</p>\n<pre><code>const client = new Client({ name: 'try', version: '1.0.0' });\nawait client.connect(\n  new StdioClientTransport({\n    command: process.execPath,\n    args: ['--import', 'tsx', 'snack-stdio.ts'],\n    env: { PATH: process.env.PATH! },\n  }),\n);\nconst result = await client.callTool({ name: 'find_snacks', arguments: { kind: 'food' } });\nconsole.log(result.content);\nawait client.close();</code></pre>\n<ul><li><strong>The transport's parameters</strong> say how to start the server: <code>command</code> and <code>args</code> (the program and its arguments), <code>env</code> (its environment) and <code>cwd</code> (the folder to start it in). <strong><code>process.execPath</code></strong> is the Node running now, so the server gets the same Node.</li><li><strong><code>await client.connect(...)</code></strong> starts the process and sends initialize and <code>notifications/initialized</code>. After it, <strong><code>client.getServerVersion()</code></strong> (<code>{ name, title, version }</code>) and <strong><code>client.getInstructions()</code></strong> are already known: they came in initialize's result.</li><li><strong><code>await client.listTools()</code></strong> sends tools/list; its <code>tools</code> each have <code>name</code>, <code>description</code> and <code>inputSchema</code>, whose <code>required</code> lists the arguments a call must send.</li><li><strong><code>await client.callTool({ name, arguments })</code></strong> sends tools/call. A tool that fails does <strong>not</strong> throw: the result's <code>isError</code> is true and its <code>content</code> holds the text parts. Otherwise <code>structuredContent</code> is the data.</li></ul>\n<p><code>npm run inspector -- ...</code> puts your functions on the command line. With all three tasks done:</p>\n<pre><code>$ npm run inspector -- tools\n{\n  \"server\": \"parda\",\n  \"title\": \"Parda\",\n  \"version\": \"1.0.0\",\n  \"instructions\": \"Parda sells tickets for Pune's own cinemas and stages. ...\",\n  \"tools\": [\n    {\n      \"name\": \"find_showtimes\",\n      \"description\": \"GET /showtimes for a date, filtered by the show's title and the part of the day.\",\n      \"required\": [\n        \"date\"\n      ]\n    }\n  ]\n}\n$ npm run inspector -- call find_showtimes '{\"date\": \"7 Nov\"}'\n{\n  \"ok\": false,\n  \"error\": \"Some fields are not right: date is a day, like 2026-11-06\"\n}</code></pre>\n<h3>What the server may see</h3><p>A stdio server starts with <strong>only the environment its client gives it</strong>. Give the transport no <code>env</code>, and the SDK passes a small safe set: <code>HOME</code>, <code>LOGNAME</code>, <code>PATH</code>, <code>SHELL</code>, <code>TERM</code> and <code>USER</code>. Then the server has no <code>DATABASE_URL</code>, and the booking API falls back to its own default, <code>postgres://postgres:postgres@localhost:5432/parda</code>, not your database. The Check says so:</p>\n<pre><code>stdioParams() gave env undefined; the task wants serverEnv(), which passes on DATABASE_URL</code></pre>\n<p>So the inspector passes some names on: the ones in <code>PASSED_ON</code>, at the top of the file. Which of them, and why only them, is Task 3 and Nikhil's question. Look at what the lab container's shell holds: <code>env</code> lists 37 names, among them</p>\n<pre><code>APP_PORT DATABASE_URL GPG_KEY HOME HOSTNAME LABD_CACHE ... OPENAI_API_KEY OPENAI_BASE_URL PATH PGDATA PGDATABASE PGHOST PGUSER ...</code></pre>\n<p>A <code>serverEnv</code> that hands over everything gets this from the Check:</p>\n<pre><code>serverEnv() gave {\"PATH\":\"/usr/bin:/bin\",\"HOME\":\"/home/neha\",\"DATABASE_URL\":\"postgres://app@db/parda\",\"OPENAI_API_KEY\":\"sk-not-for-you\",\"JWT_SECRET\":\"jwt-secret\",\"PAYMENTS_WEBHO...; the task wants only PATH, HOME and DATABASE_URL here, in PASSED_ON's order</code></pre>\n<p>Think about what a developer's terminal holds on a normal day while an assistant runs.</p>\n<h3>Your turn</h3><ul><li><strong>Task 1, stdio.ts, <code>runStdio</code></strong>: <code>LOG_REQUESTS</code> off first, then build the server and connect it to a new stdio transport, and await it. The trap: the request log left on.</li><li><strong>Task 2, inspector.ts, <code>stdioParams</code>, <code>describe</code>, <code>call</code></strong>: how to start the server; what it says about itself and its tools; one call, as ok and a result, or not ok and the error's text. The trap: reading <code>structuredContent</code> of a failed call (there is none).</li><li><strong>Task 3, inspector.ts, <code>serverEnv</code></strong>: only the names in <code>PASSED_ON</code> that are set and not empty. Nikhil will ask: why not give the server the client's whole environment, <code>process.env</code>, and be done?</li></ul>\n<p>Try it: <code>npm run inspector -- tools</code>, then <code>npm run inspector -- call find_showtimes '{\"date\": \"2026-11-07\", \"title\": \"Pune 52\"}'</code>. Run <code>npm run dev</code> and send the saved requests in order to see the same handshake over HTTP. Then press Check: it starts <code>main.ts --stdio</code> itself, writes three lines to it and reads every line that comes back.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "stdio.ts: the server over stdio",
+          "interview": false,
+          "body": [
+            "Write runStdio() in src/mcp/stdio.ts, which src/mcp/main.ts --stdio calls. It sets process.env.LOG_REQUESTS to 'off' first (the booking API in this process prints a log line per request to stdout otherwise), then makes the server with buildServer() and connects it to a new StdioServerTransport(), awaiting the connect.",
+            "The Check starts node --import tsx src/mcp/main.ts --stdio as a child process, writes initialize, the initialized notification and a find_showtimes call for Pune 52 on its stdin, one JSON line each, and reads its stdout: every line must be a JSON-RPC message, and the call's reply must hold showtimes 13, 17 and 21."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "inspector.ts: a client of the server",
+          "interview": false,
+          "body": [
+            "Write stdioParams, describe and call in src/mcp/inspector.ts. stdioParams() returns { command: process.execPath, args: ['--import', 'tsx', 'src/mcp/main.ts', '--stdio'], env: serverEnv(), cwd: PROJECT }. describe(client) returns { server, title, version, instructions, tools: [{ name, description, required }] } from the connected client (getServerVersion, getInstructions, listTools; required is the input schema's required list, or []). call(client, name, args) calls the tool and returns { ok: true, result: the structured content }, or { ok: false, error: the text parts joined with a space } when the result is an error.",
+            "The Check gives your describe and call a client of the server in memory, calls find_showtimes for Pune 52 and for the date \"7 Nov\", then starts the server over stdio with your stdioParams and describes it."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: inspector.ts, what the server may see",
+          "interview": true,
+          "body": [
+            "Write serverEnv() in src/mcp/inspector.ts. It returns an object of the names in PASSED_ON (PATH, HOME, DATABASE_URL, PARDA_MCP_TOKEN) that are set and not empty in process.env, with their values, and nothing else.",
+            "The Check sets PATH, HOME, DATABASE_URL, OPENAI_API_KEY, JWT_SECRET and PAYMENTS_WEBHOOK_SECRET, with and without PARDA_MCP_TOKEN (and with it empty), and reads what your serverEnv would hand the server.",
+            "Nikhil will ask: why not give the server the client's whole environment, process.env, and be done?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "stdio: standard input, output and error, and how a client talks to a child process through them, one JSON message per line.",
+        "Why stdout is the protocol: what a client does with a line that is not JSON-RPC, shown with the booking API's own request log.",
+        "StdioServerTransport: the SDK serving the same server over stdio.",
+        "The SDK's Client: StdioClientTransport and its parameters, the handshake it does for you, listTools and callTool, and a tool error as a result.",
+        "The server's environment: what a stdio server may be given, and why not everything."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/what-mcp-is",
+          "text": "1. What MCP is"
+        },
+        {
+          "href": "/learn/parda-mcp/tools-with-schemas",
+          "text": "3. Tools with schemas"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Parda's MCP server also runs the way Claude Desktop runs a server: as a child process that speaks JSON-RPC on its stdin and…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/stdio-and-the-inspector",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "tools-with-schemas",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Tools with schemas",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 3 of 12",
+      "lead": "By the end of this chapter Parda's server offers five tools: find_showtimes, see_seats, hold_seats, book_seats and list_my_bookings. Each argument has a type, a description and limits that the assistant reads in tools/list and that the SDK checks before your code runs, and each result has a shape of its own. An assistant can find Saturday's Ghar Wapsi Express, see the free Middle seats, hold E1 and E2 and book them for Neha (booking 2, ₹400), and cannot hold 9 seats at once. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Parda's server offers five tools: find_showtimes, see_seats, hold_seats, book_seats and list_my_bookings. Each argument has a type, a description and limits that the assistant reads in tools/list and that the SDK checks before your code runs, and each result has a shape of its own. An assistant can find Saturday's Ghar Wapsi Express, see the free Middle seats, hold E1 and E2 and book them for Neha (booking 2, ₹400), and cannot hold 9 seats at once. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The October integrations went wrong in small ways that cost real time. One sent the date as \"7 Nov\", and the booking API refused it. One wanted \"E1 and E2\" for a member and sent the seat ids 1 and 2, because the API holds seats by id; ids 1 and 2 are A1 and A2, in the front row, and the member's evening started with a call to <strong>Datta</strong>. And when the film club asked for \"seats for all of us\", an integration tried 9 seats in one hold, got the API's refusal, and tried again with 9 different ones.</p>\n<p>Chapter 2's server cannot prevent any of that. Look at what an assistant reads about find_showtimes' date today: <code>{\"type\":\"string\",\"description\": \"The day, YYYY-MM-DD (Pune)\"}</code>. Any string at all. And there is only one tool: an assistant can find a showtime but cannot see a seat or book one. Sayali wants the server to <strong>say</strong> the rules, so a model can follow them, and to <strong>keep</strong> them, so a model that does not follow them is stopped before anything is held or booked.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "schemas.ts: the arguments' and results' shapes",
+          "interview": false,
+          "body": [
+            "Write the zod shapes in src/mcp/schemas.ts. Arguments, each with a .describe(): Day is z.iso.date(), Title a string of at most 60 characters, PartOfDay z.enum of morning, afternoon, evening and night, ShowtimeId, MaxPrice and BookingId ints greater than 0, SeatClass a string of at most 20 characters, SeatLabels an array of 1 to 6 strings each matching /^[A-Z]{1,2}[0-9]{1,2}$/. Results, as z.object with keys in this order: Showtime (showtime_id, starts_at, venue, prices, name), SeatRow (row, seat_class, price, free, seats), Seats (showtime_id, free, rows), Hold (showtime_id, seats, held_until) and Booking (booking_id, status, seats, total, showtime_id, name).",
+            "The Check reads the input schemas the SDK writes from your shapes in tools/list (find_showtimes' date has the date format and a description; part_of_day is an enum of four; hold_seats' seats has at most 6 items), checks values against each shape, and reads the result shapes' keys and see_seats' output schema."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "tools/seats.ts: see_seats",
+          "interview": false,
+          "body": [
+            "Write seeSeats({ showtime_id, seat_class, max_price }, member) in src/mcp/tools/seats.ts. As the member (apiAs), it gets GET /showtimes/&lt;id&gt;/seats and returns { showtime_id, free, rows }: for each row with at least one free seat (status 'free'), of seat_class and at max_price or less when they are given, { row, seat_class, price, free: how many, seats: ranges(their labels) }; free is the sum.",
+            "The Check holds E1 and E2 of showtime 18 as Pranav, then calls see_seats through an MCP client as Neha: every row (410 free seats, row E is E3-E24), at max_price 180 (no Balcony), the Balcony only (rows P to S), and showtime 999 (a tool error)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: tools/bookings.ts, hold, book, list",
+          "interview": true,
+          "body": [
+            "Write holdSeats, bookSeats and listMyBookings in src/mcp/tools/bookings.ts. holdSeats looks the labels up in the seat map, throws ToolError \"Showtime &lt;id&gt; has no seat &lt;labels&gt;. Its rows are &lt;rows&gt;; see_seats lists the free seats.\" for labels the showtime does not have, then POST /holds { showtimeId, seatIds } and returns { showtime_id, seats, held_until: puneTime(expiresAt) }. bookSeats does POST /bookings { showtimeId } and returns bookingRow(booking, showtimeNames). listMyBookings returns { bookings: bookingRow of each of GET /bookings/me }.",
+            "The Check holds F1 and F2 of showtime 18 through an MCP client as Neha, asks for a seat Z9, sends 9 seats (refused before your code runs), books (booking 2, ₹400), books again (the API's no_holds), and lists Neha's and Pranav's bookings.",
+            "Nikhil will ask: an assistant asked to hold 9 seats. Which code stopped it, and what did the assistant read back?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "JSON schema: the part of tools/list that describes a tool's arguments, and what a model learns from it.",
+        "zod shapes as schemas: z.enum, z.iso.date(), .int(), .positive(), .max(), arrays with limits, .describe() and .optional(), and the JSON schema the SDK writes from each.",
+        "What the SDK checks before a tool runs: every call's arguments against the same shape; a bad one never reaches your code.",
+        "Output schemas: a result shape, the schema clients see, and the SDK checking your own result too.",
+        "Tools that change something: holding seats by label when the API wants ids, booking, and letting the API's refusals through."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/stdio-and-the-inspector",
+          "text": "2. stdio and the inspector"
+        },
+        {
+          "href": "/learn/parda-mcp/resources",
+          "text": "4. Resources"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Parda's server offers five tools: find_showtimes, see_seats, hold_seats, book_seats and list_my_bookings. Each argument has a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/tools-with-schemas",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "resources",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Resources",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 4 of 12",
+      "lead": "By the end of this chapter your server offers data as well as actions: any day's programme at parda://programme/{day}, Parda's eight help pages at parda://help and parda://help/{page}, and the member's own bookings at parda://me/bookings. The assistant's app reads them, a name that is not there gets a clear error, and no name can reach a file outside the help folder. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter your server offers data as well as actions: any day's programme at parda://programme/{day}, Parda's eight help pages at parda://help and parda://help/{page}, and the member's own bookings at parda://me/bookings. The assistant's app reads them, a name that is not there gets a clear error, and no name can reach a file outside the help folder. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In October Datta's support team took <strong>37 calls</strong> about things an assistant had said wrongly about Parda itself. One told a member she could walk into Ek Hota Gaon at Rangdeep Studio Theatre twenty minutes late; the help page says latecomers to a play wait for the interval. One quoted last year's booking fee; the page has said ₹20 a seat since 1 October. One put Pune 52's 9:30 pm show at Nilambari Cinema; it is at Kala Talkies. Each of the 4 integrations kept its own copy of the programme and the help text, pasted into its prompt, and nobody updated them.</p>\n<p>Sayali wants one copy, read live: the programme from the API, the help pages from the files Datta's team edits.</p>\n<p>Your server cannot offer that yet. It has five <strong>tools</strong>, and a tool is an action the model decides to call in the middle of a conversation. A help page is not an action. Neha's app may want to put Saturday's programme in front of the model before it says a word, or show it to Neha herself. MCP has a second kind of thing a server offers for exactly that: a <strong>resource</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "resources.ts: the programme",
+          "interview": false,
+          "body": [
+            "Write programmeMarkdown(day, memberId) in src/mcp/resources.ts and register the template parda://programme/{day} in addResources (name programme, title \"A day's programme\", mimeType text/markdown) returning it. A day that is not YYYY-MM-DD, or not a real date, throws McpError(ErrorCode.InvalidParams, \"No programme for &lt;day&gt;: a day looks like 2026-11-07\"). The Markdown is \"# Parda programme for &lt;Sat 7 Nov&gt;\", then, for each venue by name, an empty line, \"## &lt;venue&gt; (&lt;area&gt;)\", an empty line and \"- &lt;time&gt;: &lt;title&gt; (&lt;language&gt;), &lt;prices&gt; (showtime &lt;id&gt;)\" per showtime; a day with none is the heading, an empty line and \"No showtimes on this day.\"; every line ends with a newline.",
+            "The Check lists the resource templates through an MCP client, reads Saturday's programme and compares it with the showtimes in the database, reads a Monday with no showtimes, and reads parda://programme/7-nov and 2026-02-31 (error -32602)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resources.ts: the help pages",
+          "interview": false,
+          "body": [
+            "Register parda://help (name help, title Help pages, text/markdown) and parda://help/{page} (name help_page, title A help page, text/markdown) in addResources. The first is \"# Parda help\", an empty line, and \"- &lt;title&gt;: parda://help/&lt;page&gt;\" per page of helpPages(), each line ended by a newline. The second is the page's file text; a page that does not match PAGE, or is not one of helpPages(), throws McpError -32602 \"No help page &lt;page&gt;. parda://help lists them.\"",
+            "The Check lists the resources through an MCP client, reads the index and every page it lists, and reads a page that does not exist and names with dots, slashes and capitals."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: resources.ts, the member's bookings",
+          "interview": true,
+          "body": [
+            "Register parda://me/bookings (name my_bookings, title My bookings, mimeType application/json) in addResources: the bookings of listMyBookings({}, currentMember(extra)), as JSON.stringify(bookings, null, 2).",
+            "The Check books E1 and E2 of showtime 18 as Neha, then reads parda://me/bookings as Neha (booking 2) and as Pranav (booking 1, his alone).",
+            "Nikhil will ask: list_my_bookings is a tool and parda://me/bookings is a resource, with the same data. Who asks for each one, and why have both?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Tools, resources and who decides: the model calls a tool; the app reads a resource.",
+        "resources/list, resources/templates/list and resources/read on the wire, and what a reply's contents hold.",
+        "registerResource, a fixed URI, and a ResourceTemplate ({day} in braces) for a family of resources.",
+        "Mime types: text/markdown, application/json, and what they tell the app.",
+        "McpError with ErrorCode.InvalidParams: error -32602 with your sentence, instead of whatever a crash says.",
+        "A template value is input: why it is checked before it becomes a file path."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/tools-with-schemas",
+          "text": "3. Tools with schemas"
+        },
+        {
+          "href": "/learn/parda-mcp/prompts",
+          "text": "5. Prompts"
+        }
+      ],
+      "metaDescription": "By the end of this chapter your server offers data as well as actions: any day's programme at parda://programme/{day}, Parda's eight help pages at…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/resources",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "prompts",
+      "partNumber": 2,
+      "partTitle": "What the server offers",
+      "title": "Prompts",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 5 of 12",
+      "lead": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_outing, which asks for a weekend show with the day's real programme in it, and book_again, which books an earlier booking again. Both refuse bad arguments with a sentence the member can act on, never a bare internal error. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_outing, which asks for a weekend show with the day's real programme in it, and book_again, which books an earlier booking again. Both refuse bad arguments with a sentence the member can act on, never a bare internal error. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: What the server offers",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Friday and Saturday evenings in October, members asked their assistants to find a show for the weekend, each in their own words. Datta counted <strong>31 such outings</strong> booked through an assistant, and <strong>11</strong> went wrong: two seats far apart (E7 and E12) for a couple, a Hindi show for a family that wanted Marathi, prices from a programme pasted in September, a booking made before the member had chosen, and one assistant that tried to pay. The words were different every time, and each assistant guessed the programme.</p>\n<p>Sayali wants one request, written once by Parda: \"plan an outing\", with the day's programme inside it and the rules spelled out (suggest first, seats side by side, never pay). Neha should pick it from a list, fill in how many people and which day, and send it.</p>\n<p>Tools and resources cannot do that. A tool is chosen by the model and a resource by the app. Nobody asks the member. MCP's third kind of thing, the <strong>prompt</strong>, is the one the member chooses.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "prompts.ts: plan_outing",
+          "interview": false,
+          "body": [
+            "Register the prompt plan_outing in addPrompts (title Plan an outing, argsSchema people as z.string(), day and language as optional strings, defaulting to saturday and any). It returns one user message: \"Plan an outing for &lt;n&gt; on &lt;Sat 7 Nov&gt;: one show, &lt;n&gt; seats side by side.\" with \" We would like a &lt;Language&gt; show.\" added unless the language is any, an empty line, the day's programme from programmeMarkdown, an empty line, then \"First suggest two or three showtimes with their prices. When I choose one, use see_seats to find &lt;n&gt; free seats side by side, then hold_seats and book_seats. Never pay: I approve payments in the Parda app.\" The date is nextDay(today(), the day): the next one after the server's today.",
+            "The Check lists the prompts through an MCP client (plan_outing with people required, day and language optional) and gets plan_outing for 2 people in Marathi (Sat 7 Nov, with Saturday's programme), for 4 with no other argument, and for 3 on \" Friday \" in HINDI."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "prompts.ts: book_again",
+          "interview": false,
+          "body": [
+            "Register the prompt book_again(booking_id) in addPrompts (title Book this again). From the member's bookings (GET /bookings/me) and the names of the showtimes (showtimeNames), it returns a user message \"Book my booking &lt;id&gt; again: &lt;title&gt;, &lt;n&gt; seats (&lt;seats&gt;). Ask me which day and time I want.\" and an assistant message \"Happy to. Booking &lt;id&gt; was &lt;title&gt;, &lt;n&gt; seats (&lt;seats&gt;) on &lt;startsAt&gt;. Which day would you like, and what time of day?\"",
+            "The Check gets book_again for Pranav's booking 1 as Pranav (Ghar Wapsi Express, E7 and E8, Fri 6 Nov, 12:15 pm) through an MCP client."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: prompts.ts, arguments are text",
+          "interview": true,
+          "body": [
+            "In both prompts, refuse bad arguments first with throw badArgument(sentence): plan_outing's day not in DAYS (\"day must be one of: friday, saturday, sunday\"), people not a whole number from 1 to 6 (\"people must be a whole number from 1 to 6\"), language not in LANGUAGES (\"language must be one of: Marathi, Hindi, English, any\"); book_again's booking_id not digits (\"booking_id must be a number, like 1\") or not the member's (\"You have no booking &lt;id&gt;\").",
+            "The Check gets the prompts with a day of monday, people of \"two\", \"0\", \"9\" and \"2.5\", a language of tamil, a booking_id of \"one\", and Pranav's booking 1 asked for as Neha: each must be error -32602 with your sentence.",
+            "Nikhil will ask: who picks a prompt, the model, the app or the member? And why does people arrive as \"2\", not 2?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Prompts and who picks them: the member, from a list (often a slash command).",
+        "prompts/list and prompts/get on the wire: arguments, required or not, and the messages that come back.",
+        "registerPrompt and its argsSchema, with .optional() for an argument that may be left out.",
+        "User and assistant messages, and why a prompt may return both.",
+        "Arguments are always text: what the protocol allows, and what z.number() and z.coerce.number() do with what a member types.",
+        "badArgument: error -32602 with your sentence, against a bare internal error."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/resources",
+          "text": "4. Resources"
+        },
+        {
+          "href": "/learn/parda-mcp/streamable-http",
+          "text": "6. Streamable HTTP"
+        }
+      ],
+      "metaDescription": "By the end of this chapter your server offers two ready-made requests a member picks in their assistant: plan_outing, which asks for a weekend show with the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/prompts",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "streamable-http",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "Streamable HTTP",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 6 of 12",
+      "lead": "By the end of this chapter Parda's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and after any restart. It refuses requests meant for another host or sent by a web page from another site, its checks run in the right order, and the lab's inspector talks to it over HTTP with the SDK's client. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Parda's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and after any restart. It refuses requests meant for another host or sent by a web page from another site, its checks run in the right order, and the lab's inspector talks to it over HTTP with the SDK's client. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>On Thursday 29 October Nikhil rehearsed Diwali week. Parda runs the API on <strong>2 machines</strong> behind a load balancer, which sends each request to whichever machine is free, and it deploys about <strong>5 times a day</strong>. With the MCP server as it is, <strong>about half</strong> of the assistants' requests came back <code>404 Session not found</code>: the session had been started on the other machine. And every deploy restarted both machines, so every connected assistant lost its session at once.</p>\n<p>The cause is the given <code>transport.ts</code>, which <code>/mcp</code> has used since chapter 1. <code>initialize</code> starts a <strong>session</strong> that lives in one process's memory. Another process has never heard of it, and a restarted one has forgotten it. This chapter takes the session out, and adds the checks a server on the network needs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "transport.ts: one request, one server, plain JSON",
+          "interview": false,
+          "body": [
+            "Write handleMcp(build) in src/mcp/transport.ts. It returns an Express handler that makes a new server with build() and a new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true }), closes both when the response closes (res.on('close')), connects the server to the transport and lets the transport answer: transport.handleRequest(req, res, req.body).",
+            "The Check puts your handler on POST /mcp of an Express app of its own and sends a tools/call with no initialize before it (it must answer 200 with plain JSON and no Mcp-Session-Id), a notification (202) and a second call, and counts the servers made."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "transport.ts: only allowed callers, in order",
+          "interview": false,
+          "body": [
+            "Write checkOrigin and mount(app, build, guards = []) in src/mcp/transport.ts. checkOrigin lets a request without an Origin header through, and otherwise answers rpcError(res, 403, \"Forbidden: origin &lt;origin&gt; is not allowed\") unless the origin's protocol and host name (no port) is in mcpConfig.allowedOrigins. mount adds app.post('/mcp', hostHeaderValidation(mcpConfig.allowedHosts), checkOrigin, ...guards, handleMcp(build)) and, for every other method, app.all('/mcp') answering rpcError 405 \"Method not allowed: send each JSON-RPC message with POST\".",
+            "The Check mounts your endpoint with a guard that wants a token into an Express app of its own and sends requests without and with it, with the Host header evil.example, from the origins http://evil.example and http://localhost:5173, and a GET. Then it starts two separate whole apps, as two machines would be: initialize on the first, tools/call on the second."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: http-client.ts, a client over HTTP",
+          "interview": true,
+          "body": [
+            "Write openHttp(url, token, fetchFn = fetch) in src/mcp/http-client.ts. It returns an SDK Client (name parda-inspector, version 1.0.0) connected to a new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers }, fetch: fetchFn }), where headers is { authorization: <code>Bearer &lt;token&gt;</code> } when there is a token and {} otherwise.",
+            "The Check runs the whole app on a real port and lists its tools with your openHttp, then calls find_showtimes with a token through a fetch of its own that records the headers of every request sent.",
+            "Nikhil will ask: Parda turned sessions off. What did a session give, and why can Parda do without one?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Streamable HTTP: one POST per message, and a reply as JSON or as server-sent events.",
+        "Sessions and Mcp-Session-Id: what the given transport did, and the real 404 after a restart.",
+        "Stateless: sessionIdGenerator: undefined and enableJsonResponse: true, the 202 for a notification, and the accept header.",
+        "One server, one transport: why every request gets its own, and the real error when two share.",
+        "The Host and Origin checks: what DNS rebinding is, hostHeaderValidation, your checkOrigin, and Express's order.",
+        "The SDK's client over HTTP: StreamableHTTPClientTransport, with a header on every request."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/prompts",
+          "text": "5. Prompts"
+        },
+        {
+          "href": "/learn/parda-mcp/tokens-per-member",
+          "text": "7. A token per member"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Parda's /mcp answers every request on its own: no session to start, plain JSON replies, the same answer from any machine and after…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/streamable-http",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "tokens-per-member",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "A token per member",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 7 of 12",
+      "lead": "By the end of this chapter every request to Parda's MCP server carries a token that one member made in the Parda app. The server keeps only the token's SHA-256 hash, knows from it who is calling and what the member allowed, answers 401 to anyone without a live one, and lets the member revoke it on its own. Over stdio the same token comes from the environment. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every request to Parda's MCP server carries a token that one member made in the Parda app. The server keeps only the token's SHA-256 hash, knows from it who is calling and what the member allowed, answers 401 to anyone without a live one, and lets the member revoke it on its own. Over stdio the same token comes from the environment. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>In October Parda kept 4 integrations, and every one of them logged in with somebody's password or cookie. The custom GPT action had a member's password. The film club's script ran with Asha's admin session, so it could do everything an admin does: cancel a showtime, change a price, see every member's bookings. If its file had leaked, the only fix was to change Asha's password, which also logs Asha out everywhere.</p>\n<p>Sayali's rule for 5 November: an assistant acts for <strong>one member</strong>, with <strong>only what that member gave it</strong>, and the member can <strong>take it back</strong> without changing their password.</p>\n<p>The server from chapter 6 cannot keep that rule. It has no idea who is calling. <code>currentMember(extra)</code> found no <code>authInfo</code> on an HTTP request, so it returned the development member from <code>config.ts</code>: Neha, user 2, for every call. Anyone who could reach <code>/mcp</code> acted as Neha, and Pranav's assistant would have listed Neha's bookings.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tokens.ts: making and revoking tokens",
+          "interview": false,
+          "body": [
+            "Write newSecret, hashSecret, createToken and revokeToken in src/mcp/tokens.ts. newSecret() is pmcp_ and randomBytes(32) in base64url; hashSecret(secret) is its SHA-256 in hex. createToken(userId, name, scopes) refuses anyone who is not a member (forbidden, 403) and scopes that are empty or not in SCOPES (AppError 422 bad_scopes), stores a row in mcp_tokens with the secret's hash, its first 12 characters as prefix, the scopes in SCOPES' order and expiresAt TOKEN_DAYS from now, and returns { token: the row, secret }. revokeToken(userId, tokenId) sets revokedAt on the member's own live token with one update and throws notFound when no row changed.",
+            "The Check makes tokens with your functions and through POST /mcp/tokens as Neha (201, the secret shown once, only its hash in mcp_tokens), as Asha (403) and with a scope that does not exist (422), then revokes one of Neha's tokens as Pranav (404) and as Neha (204)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "auth.ts: who is calling",
+          "interview": false,
+          "body": [
+            "Write lookup(secret) and verifier.verifyAccessToken(token) in src/mcp/auth.ts. lookup finds the token whose tokenHash is hashSecret(secret), with its user's role, and returns null for none, a revoked token, an expired one or one whose user is not a member; otherwise it sets lastUsedAt and returns the SDK's AuthInfo { token, clientId: the user's id as text, scopes, expiresAt in seconds }. verifyAccessToken returns lookup's AuthInfo, or throws InvalidTokenError when it is null.",
+            "The Check sends POST /mcp to the whole app with no token (401 with a WWW-Authenticate header), with a made-up token (401), with Neha's lab token (find_showtimes works, last_used_at is set), with a token it revokes, one it makes expire and one of Asha's (401 each)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: auth.ts, over stdio",
+          "interview": true,
+          "body": [
+            "Write stdioMember() in src/mcp/auth.ts. It reads PARDA_MCP_TOKEN from the environment (trimmed) and returns { id, scopes } for its member, or throws Error(\"PARDA_MCP_TOKEN is not set: make a token in the Parda app and put it in your client's config\") when it is empty, or Error(\"PARDA_MCP_TOKEN is not a live Parda MCP token: make a new one in the Parda app\") when lookup finds nothing.",
+            "The Check calls list_my_bookings over HTTP with Pranav's token and with Neha's (each sees only their own bookings), then starts main.ts --stdio with Pranav's token, with a wrong one and with none.",
+            "Nikhil will ask: the database leaks tomorrow. What can the attacker do with mcp_tokens, and what could they do if it held the tokens themselves?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Bearer tokens: the Authorization header, and why each member and each app gets its own.",
+        "Storing a token: why only a SHA-256 hash and a short prefix go in the database.",
+        "Scopes and revoking: what a token may do is chosen when it is made; one update takes it back.",
+        "The SDK's bearer check: requireBearerAuth, your verifier, InvalidTokenError and the real 401.",
+        "stdio: the token from PARDA_MCP_TOKEN, checked once at start.",
+        "The lab tokens: known secrets for development only, like the seed's passwords."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/streamable-http",
+          "text": "6. Streamable HTTP"
+        },
+        {
+          "href": "/learn/parda-mcp/permissions-and-approval",
+          "text": "8. Permissions and approval"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every request to Parda's MCP server carries a token that one member made in the Parda app. The server keeps only the token's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/tokens-per-member",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "permissions-and-approval",
+      "partNumber": 3,
+      "partTitle": "One member at a time",
+      "title": "Permissions and approval",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 8 of 12",
+      "lead": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it only reads or can do harm; and an assistant can pay for a booking only after the member said yes in the Parda app, once, even when two payments arrive at the same moment. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it only reads or can do harm; and an assistant can pay for a booking only after the member said yes in the Parda app, once, even when two payments arrive at the same moment. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One member at a time",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Neha made a read-only token in chapter 7 for the assistant on her office laptop: it may look at showtimes, never book. Today that token books. The scopes are stored, and the SDK checks <code>parda.read</code>, but no tool looks at the others. With chapter 7's code and <code>pmcp_lab_neha_readonly_2026</code>:</p>\n<pre><code>{\"result\":{\"content\":[...],\"structuredContent\":{\"showtime_id\":18,\"seats\":[\"E1\",\"E2\"],\"held_until\":\"Sat 24 Oct, 5:43 pm\"}},\"jsonrpc\":\"2.0\",\"id\":1}\n{\"result\":{\"content\":[...],\"structuredContent\":{\"booking_id\":2,\"status\":\"pending\",\"seats\":\"E1, E2\",\"total\":400,\"showtime_id\":18,\"name\":\"Ghar Wapsi Express, Sat 7 Nov, 6:45 pm\"}},\"jsonrpc\":\"2.0\",\"id\":1}</code></pre>\n<p>A real hold and a real booking, ₹400. Paying is next. This chapter adds <code>pay_booking</code>, which takes the money from the member's Parda wallet. Datta's rule is that every rupee an assistant moves has the member's own yes behind it, and one yes pays once. On the website a member once pressed Pay twice and paid twice, and Datta refunded it by hand. With assistants it is more likely: an assistant that does not get an answer quickly will often simply call the tool again.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "permissions.ts: what a token may do",
+          "interview": false,
+          "body": [
+            "Write isReadOnly, check and annotationsFor in src/mcp/permissions.ts. isReadOnly(tool) is true when SCOPE_OF[tool] is parda.read. check(member, tool) returns when the member's scopes include the tool's scope, and otherwise throws ToolError(\"This token may not use &lt;tool&gt;: it needs the &lt;scope&gt; scope. The member can make a token with it in the Parda app.\"), or ToolError(\"&lt;tool&gt; has no scope: nobody may call it\") for a tool not in SCOPE_OF. annotationsFor(tool) returns { readOnlyHint, destructiveHint, idempotentHint, openWorldHint }: read-only and idempotent for read-only tools, destructive only for pay_booking, never open world.",
+            "The Check calls check and annotationsFor for every tool, reads the annotations in tools/list, then sends POST /mcp with Neha's read-only lab token: find_showtimes works, hold_seats comes back as a tool error with your sentence."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "approvals.ts: asking, and the member's answer",
+          "interview": false,
+          "body": [
+            "Write ask and decide in src/mcp/approvals.ts. ask(userId, bookingId, amount) returns the member's open approval (pending or approved) for that booking and amount, or inserts and returns a new pending one. decide(userId, approvalId, approve), in a transaction, selects the member's own approval .for('update'), throws notFound for anyone else's or a missing one and conflict not_pending once it is decided, and otherwise sets status approved or declined and decidedAt, returning the row.",
+            "The Check asks twice for Neha's booking (the same approval), once for another amount (a new one), approves and declines as Neha, approves twice (409), decides Neha's as Pranav (404), and approves through POST /mcp/approvals/&lt;id&gt;/approve."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: approvals.ts, taken once",
+          "interview": true,
+          "body": [
+            "Write take(userId, bookingId, amount) in src/mcp/approvals.ts. In a transaction, it selects the member's approved approval for that booking and amount .for('update'), marks it used with usedAt and returns it; with none it returns null.",
+            "The Check holds a lock on an approved approval in a transaction of its own and uses it while your take waits (take must wait, then find nothing), takes an approval twice (the second gives null), then pays a booking end to end through MCP as Neha: approval_needed, the yes in the app, paid, and a third pay_booking that finds nothing to pay.",
+            "Nikhil will ask: why can't pay_booking take an argument approved: true, which the assistant sets once the member says yes in the chat?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Scopes per tool: one scope for each tool, and refusing with a sentence instead of hiding the tool.",
+        "Tool annotations: hints a host reads (read only, idempotent, destructive), and what they are not.",
+        "The member's yes: why it must come from a screen the model cannot write to, not from the chat.",
+        "The approval flow: pay_booking asks, the member decides in the app, pay_booking takes the approval and pays.",
+        "A row lock: SELECT ... FOR UPDATE, Drizzle's .for('update'), and the real race it stops."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/tokens-per-member",
+          "text": "7. A token per member"
+        },
+        {
+          "href": "/learn/parda-mcp/errors-and-logging",
+          "text": "9. Errors, timeouts and logging"
+        }
+      ],
+      "metaDescription": "By the end of this chapter a token does only what its scopes allow, and says so in a sentence the assistant can pass on; every tool tells the host whether it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/permissions-and-approval",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "errors-and-logging",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Errors, timeouts and logging",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 9 of 12",
+      "lead": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something it can act on when the call fails (and nothing about the server's insides when it is a bug), and writes one JSON line per call to the server's log, which Asha reads when a member asks \"what did my assistant do?\". <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something it can act on when the call fails (and nothing about the server's insides when it is a bug), and writes one JSON line per call to the server's log, which Asha reads when a member asks \"what did my assistant do?\". Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>A tool can fail in three very different ways, and today the assistant hears about each one badly.</p>\n<ul><li><strong>Parda said no</strong>: seat E1 is taken, the hall has no row Z. That message is useful; the assistant can tell Neha and offer E3.</li><li><strong>It took too long</strong>: Postgres was busy, a migration held a lock. The assistant needs to know whether to try again.</li><li><strong>A bug</strong>: a migration that did not run, a typo. Here the SDK sends the error's own message to the assistant, whatever it holds.</li></ul>\n<p>To see the third, we renamed a column in chapter 8's database, <code>amount</code> in <code>mcp_approvals</code>, as a migration that did not run would leave it, and asked pay_booking to pay booking 3. The text the assistant got:</p>\n<pre><code>Failed query: select \"id\", \"user_id\", \"booking_id\", \"amount\", \"status\", \"created_at\", \"decided_at\", \"used_at\" from \"mcp_approvals\" where (\"mcp_approvals\".\"user_id\" = $1 and \"mcp_approvals\".\"booking_id\" = $2 and \"mcp_approvals\".\"amount\" = $3 and \"mcp_approvals\".\"status\" = $4) order by \"mcp_approvals\".\"id\" asc limit $5 for update\nparams: 2,3,400,approved,1</code></pre>\n<p>The table, every column, the query, Neha's user id and the amount, all sent to a model, which may repeat it to Neha or to anyone who asks it the right question. And there is no record of calls at all. In Diwali week Asha will get messages like \"my assistant booked twice\" or \"it said something went wrong\". The server log shows the API's requests, but not which tool call made them, for which member, or how it ended.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "errors.ts: refusals and bugs",
+          "interview": false,
+          "body": [
+            "Write guard(name, fn) in src/mcp/errors.ts: it returns async (args, extra) =&gt; ... that makes a trace id (randomBytes(4) in hex), finds the member (currentMember(extra)), checks their scope (check(member, name)), returns await fn(args, member), lets a ToolError through unchanged, turns any other error into ToolError(\"Something went wrong at Parda (trace &lt;trace&gt;). Nothing more is known; try again later.\") after writing \"tool &lt;name&gt; failed (trace &lt;trace&gt;): &lt;stack&gt;\" with log.write, and always calls logCall(name, the member's id or null, outcome, ms, trace) with outcome ok, refused or error.",
+            "The Check wraps tools of its own: one that returns, one that throws an ApiError, one that crashes with a message holding SQL, and hold_seats called with a read-only member. It reads what the assistant gets, the log, and the line logCall writes; then it points the tools at an API that is down and calls find_showtimes through MCP."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "errors.ts: timeouts",
+          "interview": false,
+          "body": [
+            "Write within(ms, work) in src/mcp/errors.ts: work's result, or a rejection with a new TimedOut() after ms milliseconds (Promise.race with a timer that is cleared when either ends). In guard, run the tool as within(mcpConfig.toolTimeout * 1000, fn(args, member)); on a TimedOut throw ToolError(\"Parda did not answer within &lt;s&gt; seconds. Try again in a minute.\") for a read-only tool, or ToolError(\"Parda did not answer within &lt;s&gt; seconds, so this may or may not have gone through. Call list_my_bookings to see before trying again.\") for one that changes something; the log line's outcome is timeout.",
+            "The Check races within against a quick and a slow promise, then sets the tool timeout to 0.3 seconds and wraps a slow find_showtimes and a slow hold_seats of its own."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: tracing.ts, one line per call",
+          "interview": true,
+          "body": [
+            "Write callLine, log.write and logCall in src/mcp/tracing.ts. callLine(tool, member, outcome, ms, trace) is JSON.stringify of { mcp: 'tools/call', tool, member, outcome, ms rounded to 1 decimal, trace } in that order. log.write(line) writes the line and a newline to process.stderr. logCall writes callLine(...) with log.write.",
+            "The Check reads your lines, catches what log.write writes to stderr and stdout, and starts main.ts --stdio with Neha's token: the call's line must be on stderr, never on stdout.",
+            "Nikhil will ask: a member says the assistant booked twice. What do you look for in this log, and why are the call's arguments not in it?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Three kinds of failure: a refusal the assistant can act on, a timeout, a bug.",
+        "Never send a bug's message: a trace id instead, and the stack in the log.",
+        "Timeouts: Promise.race against a timer, and why a read and a write need different words afterwards.",
+        "One JSON line per call, on stderr, and why stderr.",
+        "What a log line holds, and what it must not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/permissions-and-approval",
+          "text": "8. Permissions and approval"
+        },
+        {
+          "href": "/learn/parda-mcp/descriptions-and-evals",
+          "text": "10. Descriptions and evals"
+        }
+      ],
+      "metaDescription": "By the end of this chapter every tool call goes through one wrapper that checks the token's scope, gives the call a time limit, tells the assistant something…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/errors-and-logging",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "descriptions-and-evals",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Descriptions and evals",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 10 of 12",
+      "lead": "By the end of this chapter you can say who reads a tool's description and how a model uses it to choose a tool, rewrite Parda's six descriptions for that reader, and measure the result with an eval: twelve messages members really write, the tool each one should get, and a score. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say who reads a tool's description and how a model uses it to choose a tool, rewrite Parda's six descriptions for that reader, and measure the result with an eval: twelve messages members really write, the tool each one should get, and a score. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>The server is safe now: a token per member, scopes, the member's yes before any payment, a trace id behind every bug. But an assistant still has to <strong>choose the right tool</strong> for what the member writes, and it chooses from the descriptions in tools/list. The developers wrote those for themselves: <code>GET /bookings/me.</code></p>\n<p>Datta's support team collected 12 messages members really write, and the tool each one should lead to (<code>src/mcp/evals/cases.json</code>). With the developers' descriptions, the lab model gets 7 of them right:</p>\n<pre><code>$ npm run evals\nPassed 7 of 12 (58%)\n  \"Any Marathi plays on Friday?\": wanted find_showtimes, got no tool\n  \"Can two of us sit together in the balcony for showtime 18?\": wanted see_seats, got no tool\n  \"Confirm the seats I am holding for showtime 18\": wanted book_seats, got see_seats\n  \"Did my tickets for Saturday get confirmed?\": wanted list_my_bookings, got find_showtimes\n  \"What did I book last week?\": wanted list_my_bookings, got no tool</code></pre>\n<p>\"Got no tool\" is worse than it looks. Asked \"Any Marathi plays on Friday?\", the model called nothing and answered:</p>\n<pre><code>Generally, that depends on the venue and the show. Please contact support for the details.</code></pre>\n<p>Parda has one: Ek Hota Gaon, a Marathi play at Rangdeep Studio Theatre, Fri 6 Nov, 7:30 pm. The member is sent to Datta's phone line for an answer find_showtimes already has. And \"Confirm the seats I am holding\" got the seat map instead of a booking, while the hold's 10 minutes run out. No code you have written so far can fix this, because the model never sees your code. It sees words.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "descriptions.ts: descriptions for the model",
+          "interview": false,
+          "body": [
+            "Rewrite the six DESCRIPTIONS in src/mcp/descriptions.ts for the model that chooses a tool: what the tool does in the member's words, when to use it, and what it returns (a part that starts with Returns). Each has at least 15 words, no API path, no HTTP method (GET, POST) and no webhook; pay_booking's says the member approves each payment in the Parda app.",
+            "The Check reads each description in tools/list and checks those rules."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "evals/score.ts: scoring the eval",
+          "interview": false,
+          "body": [
+            "Write score(cases, picks) and reportText(report) in src/mcp/evals/score.ts. score throws Error(\"&lt;n&gt; cases but &lt;m&gt; picks\") for lists of different lengths, counts a case as passed when the pick's tool equals the case's (null meaning no tool), and returns { passed, total, failures } with one line per failure, \"\\\"&lt;message&gt;\\\": wanted &lt;tool&gt;, got &lt;tool&gt;\" (\"no tool\" for null). reportText returns \"Passed &lt;p&gt; of &lt;t&gt; (&lt;rate&gt;%)\", the rate rounded (0 with no cases), then each failure on its own line after two spaces.",
+            "The Check scores made-up picks: all right, two wrong, a tool where none was wanted, and lists of different lengths."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: descriptions.ts, the eval passes",
+          "interview": true,
+          "body": [
+            "Make npm run evals pass at least 11 of its 12 cases with the lab model, by improving your descriptions (only descriptions.ts changes). The developers' descriptions passed 7 of 12.",
+            "The Check runs the 12 cases of evals/cases.json against your server's tools/list with lab-chat (temperature 0), and counts the tools it calls first.",
+            "Nikhil will ask: the eval passes with the lab model. Does that prove the descriptions work for Claude or GPT? What would you do before trusting them?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Who reads a description: only the model, on every request, beside the member's message.",
+        "How a model chooses a tool: how the lab model scores tools, and why a real model is different.",
+        "Writing for that reader: what it does in the member's words, when to use it, what it returns.",
+        "What an eval is, and how it differs from a test.",
+        "Scoring an eval: passed, total, rate, and a failure line you can act on.",
+        "Trying a real model on your own machine, with your own key."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/errors-and-logging",
+          "text": "9. Errors, timeouts and logging"
+        },
+        {
+          "href": "/learn/parda-mcp/testing-the-server",
+          "text": "11. Testing the server"
+        }
+      ],
+      "metaDescription": "Learn to say who reads a tool's description and how a model uses it to choose a tool, rewrite Parda's six descriptions for that reader, and measure the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/descriptions-and-evals",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "testing-the-server",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Testing the server",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 11 of 12",
+      "lead": "By the end of this chapter you can test Parda's MCP server the way an assistant uses it, with the SDK's client in memory and Vitest, read a tool's result in a test, check the database behind an answer, and tell a test that protects the server from one that only passes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test Parda's MCP server the way an assistant uses it, with the SDK's client in memory and Vitest, read a tool's result in a test, check the database behind an answer, and tell a test that protects the server from one that only passes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Diwali week opens on Friday, and the server will keep changing after it: Datta wants refunds, Sayali wants more tools, Nikhil wants to tidy <code>member.ts</code>. Three promises must survive every change:</p>\n<ul><li><strong>Neha's evening is the evening.</strong> find_showtimes for the evening gives the evening's showtimes and no others.</li><li><strong>Each member sees only their own bookings.</strong> Pranav's paid booking 1 is never in Neha's list.</li><li><strong>No rupee moves without the member's yes.</strong> Datta answers for every rupee an assistant moves.</li></ul>\n<p>Chapter 10's eval guards none of them. It measures which tool a model chooses, not what the tool then does. On a copy of the server whose find_showtimes ignores <code>part_of_day</code>, the eval still says:</p>\n<pre><code>$ npm run evals\nPassed 12 of 12 (100%)</code></pre>\n<p>Every assistant would then get all three Saturday showtimes of Pune 52 for \"the evening\", and the first one starts at 12:15 pm. Neha and her husband would book a lunch show. Only a test that calls the tool and reads the answer sees that. In this chapter you write three tests, one per promise.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "mcp.test.ts: find_showtimes keeps to the part of the day",
+          "interview": false,
+          "body": [
+            "Write the test \"find_showtimes keeps to the part of the day\" in tests/mcp.test.ts: through lab.connect('neha'), find_showtimes for 2026-11-07, title Pune 52, part_of_day evening must give only showtime 17.",
+            "The Check runs your tests on the server as it is (this one must pass), then on a server whose find_showtimes ignores part_of_day (this one must fail)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "mcp.test.ts: only the member's own bookings",
+          "interview": false,
+          "body": [
+            "Write the test \"list_my_bookings shows only the member's own bookings\": as Pranav, list_my_bookings gives only booking 1; as Neha, booking 1 is not among hers.",
+            "The Check runs it on the server as it is (it must pass), then on a server where every call acts for Neha (it must fail)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: mcp.test.ts, payment waits for a yes",
+          "interview": true,
+          "body": [
+            "Write the test \"pay_booking waits for the member's yes\": as Neha, hold E1 and E2 of showtime 18 and book them; the first pay_booking answers status approval_needed and the booking is still pending in the bookings table; after lab.approve(2, the approval_id), pay_booking answers paid and the booking is confirmed.",
+            "The Check runs it on the server as it is (it must pass), then on a server whose pay_booking pays at once (it must fail).",
+            "Nikhil will ask: the evals passed last chapter. Why write tests too? What does each catch that the other cannot?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Testing over MCP: the SDK's Client on a new server in memory, with no port and no token.",
+        "The test helpers: mcpTest(), lab.connect, lab.sql, lab.approve.",
+        "Reading a result in a test: isError, structuredContent, content.",
+        "Exact assertions: toEqual on a list of ids, and not.toContain.",
+        "Mutants: breaking the server on purpose to see whether a test notices."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/descriptions-and-evals",
+          "text": "10. Descriptions and evals"
+        },
+        {
+          "href": "/learn/parda-mcp/shipping",
+          "text": "12. Shipping"
+        }
+      ],
+      "metaDescription": "Learn to test Parda's MCP server the way an assistant uses it, with the SDK's client in memory and Vitest, read a tool's result in a test, check the database…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/testing-the-server",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "shipping",
+      "partNumber": 4,
+      "partTitle": "Ready for every assistant",
+      "title": "Shipping",
+      "eyebrow": "MCP server project (TypeScript) · Chapter 12 of 12",
+      "lead": "By the end of this chapter you can write the config files two real assistants read to reach Parda's server, one over stdio and one over HTTP, keep a member's token out of any file that is shared, say which changes to the tools break the assistants already using them, and give each release the version number that tells them so. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can write the config files two real assistants read to reach Parda's server, one over stdio and one over HTTP, keep a member's token out of any file that is shared, say which changes to the tools break the assistants already using them, and give each release the version number that tells them so. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Ready for every assistant",
+        "3 tasks",
+        "TypeScript",
+        "In the all labs plan"
+      ],
+      "why": "<p>Thursday 5 November is the day. Neha uses Claude Desktop; Pranav uses VS Code. In October each of the 4 integrations was set up by hand, with a member's password or an admin's cookie pasted somewhere. Sayali wants the opposite: one server, and a few lines of config that any member can follow, with their own token and nothing else.</p>\n<p>Then the server keeps changing. Sayali already wants see_seats' <code>seat_class</code> renamed to <code>class</code>, because it is shorter. That looks harmless. But every assistant that learned <code>seat_class</code> from tools/list keeps sending it: a saved workflow, a prompt, a model's habit. After the rename, those calls fail. The code so far cannot tell a harmless change from one like that, and nothing tells Pranav's VS Code that anything changed.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "clients.ts: the config files assistants read",
+          "interview": false,
+          "body": [
+            "Write claudeDesktopConfig({ node, tsx, project, databaseUrl, token }) and vscodeConfig(url) in src/mcp/clients.ts. The first returns { mcpServers: { parda: { command: node, args: ['--import', tsx, '&lt;project&gt;/src/mcp/main.ts', '--stdio'], env: { DATABASE_URL, PARDA_MCP_TOKEN } } } }. The second returns { inputs: [a promptString input parda-token, described \"Your Parda MCP token\", password true], servers: { parda: { type: 'http', url, headers: { Authorization: 'Bearer ${input:parda-token}' } } } }.",
+            "The Check compares both with the files Claude Desktop and VS Code read, then starts the server the way Claude Desktop would, from your config (the command, its arguments and its environment, with Neha's token, from the folder /), lists its tools and calls list_my_bookings."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "versions.ts: what breaks",
+          "interview": false,
+          "body": [
+            "Write breakingChanges(old, now) in src/mcp/versions.ts: for each tool of old in order, \"&lt;tool&gt; was removed\" when now lacks it; otherwise, for each of its parameters in order, \"&lt;tool&gt;: parameter &lt;p&gt; was removed\" or \"&lt;tool&gt;: parameter &lt;p&gt; changed type\" (typeOf differs), then \"&lt;tool&gt;: parameter &lt;p&gt; is now required\" for each parameter required in now but not in old, sorted.",
+            "The Check compares the released tools (contract/tools-1.0.0.json) with changed copies: a tool removed, seat_class renamed to class, showtime_id made a string, part_of_day made required, a new tool and a new optional parameter (no breaking change), and a new description (none)."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: versions.ts, the next version",
+          "interview": true,
+          "body": [
+            "Write nextVersion(current, old, now) in src/mcp/versions.ts: MAJOR+1.0.0 when breakingChanges finds anything; MAJOR.MINOR+1.0 when now has a tool old lacks or a tool with a parameter it did not have; MAJOR.MINOR.PATCH+1 for any other difference; current when nothing changed.",
+            "The Check asks for the next version of 1.4.2 after each change of Task 2's, and runs npm run release, which compares the server with its contract.",
+            "Nikhil will ask: Sayali wants see_seats' seat_class renamed to class. Who breaks, and how would you ship it without breaking them?"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "stdio config: Claude Desktop's claude_desktop_config.json, where the client starts the server itself.",
+        "HTTP config: VS Code's .vscode/mcp.json, with an input for the token so the file holds no secret.",
+        "What breaks an old client, and what does not.",
+        "Semantic versioning: what MAJOR.MINOR.PATCH promises.",
+        "The contract file and npm run release.",
+        "The take-home: the whole project, on your own machine."
+      ],
+      "pager": [
+        {
+          "href": "/learn/parda-mcp/testing-the-server",
+          "text": "11. Testing the server"
+        }
+      ],
+      "metaDescription": "Learn to write the config files two real assistants read to reach Parda's server, one over stdio and one over HTTP, keep a member's token out of any file…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/parda-mcp/shipping",
+      "index": 11,
+      "number": 12
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:25:44.593Z"
+}

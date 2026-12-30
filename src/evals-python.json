@@ -1,0 +1,1470 @@
+{
+  "title": "Evals that catch regressions",
+  "description": "Measure LLM features properly: datasets, graders, judges and regression gates.",
+  "story": "YatraDesk, a Kochi travel agency, needs proof that every prompt change makes its assistant better, not worse.",
+  "summary": "16 chapters and 68 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Measure LLM features properly: datasets, graders, judges and regression gates. 16 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Build datasets, code graders and metrics with intervals",
+    "Use LLM judges and measure their bias",
+    "Gate releases with regression and safety evals"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "Measuring",
+      "chapters": [
+        "why-evals",
+        "datasets",
+        "code-graders",
+        "structured-graders",
+        "metrics-and-reports",
+        "llm-as-judge",
+        "trusting-the-judge",
+        "pairwise"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Evals in production",
+      "chapters": [
+        "rag-evals",
+        "agent-evals",
+        "regression-gates",
+        "cost-of-evals",
+        "safety-evals",
+        "online-evals",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "evals-python",
+  "source": "https://labs.chaicode.com/learn/evals-python",
+  "chapterCount": 16,
+  "taskCount": 68,
+  "chapters": [
+    {
+      "slug": "why-evals",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Why evals",
+      "eyebrow": "Evals that catch regressions · Chapter 1 of 16",
+      "lead": "By the end of this chapter you can say why trying a model on a few questions proves nothing, and build the smallest real eval: a golden set of questions with known right answers, a grader that says pass or fail, a score, and a comparison of two versions question by question. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say why trying a model on a few questions proves nothing, and build the smallest real eval: a golden set of questions with known right answers, a grader that says pass or fail, a score, and a comparison of two versions question by question. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>YatraDesk is a travel agency in Kochi. Its customers write on WhatsApp about Dubai visas, baggage on the Bali flight and refunds for cancelled trips, and an AI assistant answers them from YatraDesk's traveller policy. <strong>Thomas</strong>, the founder, has found a cheaper model, <code>lab-chat-v2</code>: 40% less per token than today's <code>lab-chat</code>. He asked it his three favourite questions, the answers looked just as good, and he wants it live on Friday.</p>\n<p><strong>Lakshmi</strong>, YatraDesk's ML engineer, has seen this before. Every change to an AI system, a new model, a reworded prompt, a new document, \"feels better\" to someone who tried it, and quietly breaks something nobody tried. A wrong answer about a refund costs YatraDesk real money and a customer's trust. Before Friday, she wants a number.</p>\n<p>You know testing from ordinary code: <code>assert price(2) == 29000</code> passes or fails, and it gives the same result every time. A model's answer is free text, it can change with any version, and \"right\" means it states the right facts. Measuring that, again and again, as the system changes, is called <strong>evaluation</strong>, and the program that does it is an <strong>eval</strong>.</p>",
+      "lesson": "<h3>The system under test</h3><p>YatraDesk's assistant is already written, in <code>/workspace/yatradesk</code>. You will measure it all course long, so you never change it to make a number look better: an eval measures the system as it is.</p>\n<pre><code>&gt;&gt;&gt; from yatradesk.assistant import answer\n&gt;&gt;&gt; answer(\"Can I get a refund in cash?\")\n\"I don't know. The information I was given does not say.\"\n&gt;&gt;&gt; answer(\"Are visa fees refunded when I cancel?\")\n'If a visa is refused, we cancel the package under section 2 and refund it minus the visa fee. Visa fees, insurance premiums and the card processing fee are never refunded.'</code></pre>\n<p><code>answer(question, model=\"lab-chat\", prompt=\"v1\")</code> sends the policy in a system message, with the instruction to answer only from it, and returns the reply. It runs at temperature 0, so the same question to the same model gives the same words: a difference between two runs is a difference between versions, not noise. The model is a parameter, so trying <code>lab-chat-v2</code> is one argument away:</p>\n<pre><code>&gt;&gt;&gt; answer(\"Are visa fees refunded when I cancel?\", model=\"lab-chat-v2\")\n'If a visa is refused, we cancel the package under section 2 and refund it minus the visa fee.'</code></pre>\n<p>Read those two replies against rule 2.6 of the policy: \"Visa fees, insurance premiums and the card processing fee are never refunded.\" Today's model said it; the new one did not. Would you have noticed, on a busy Thursday, among a hundred replies that all sound fluent?</p>\n<h3>Vibes</h3><p>Thomas's check was what most teams do first: think of a few questions, ask, read, decide. It is called a <strong>vibe check</strong>, and it fails in predictable ways:</p>\n<ul><li><strong>The questions are not chosen fairly.</strong> People try the questions they remember, usually the common, easy ones. Changes break the rare and the hard ones: a question whose answer takes two rules, one asked in Hinglish, one the policy does not answer at all.</li><li><strong>Reading is not grading.</strong> A fluent, confident reply looks right. Is the refund 50% or 90%? Only someone checking against the policy knows.</li><li><strong>Three is not a sample.</strong> If a change breaks one question in ten, three questions miss it about three times in four.</li><li><strong>Nothing is written down.</strong> Next month, nobody can rerun Thomas's check, or say whether a later change made things better or worse.</li></ul>\n<p>Task 1 repeats his check exactly. Look at what it tells you, and what it cannot.</p>\n<h3>What an eval is</h3><p>An eval has four parts:</p>\n<ol><li>A <strong>golden set</strong>: questions written down with what a right answer must contain. YatraDesk's is <code>/workspace/data/questions.jsonl</code>, 62 questions; <code>smoke.jsonl</code> holds 12 of them for a first, fast eval.</li><li>The <strong>system under test</strong>: here, <code>answer</code> with one model and one prompt.</li><li>A <strong>grader</strong>: code (or, from chapter 6, a model) that looks at one reply and says pass or fail.</li><li>A <strong>score</strong>: the share of questions that pass, reported with the questions that failed.</li></ol>\n<p>Here is one line of the golden set, a question not in <code>smoke.jsonl</code>:</p>\n<pre><code>{\"id\": \"q041\", \"slice\": \"multi\", \"topic\": \"trip\", \"language\": \"hinglish\",\n \"question\": \"Hotel check-in kab hai?\", \"expect\": \"answer\",\n \"reference\": \"Check-in is at 2 pm and check-out is at 11 am.\",\n \"key_facts\": [\"Check-in is at 2 pm.\"], \"must_include\": [\"2 pm\"],\n \"must_not_include\": [], \"sources\": [\"7.2\"]}</code></pre>\n<ul><li><strong><code>must_include</code></strong> lists the pieces of text a right answer contains. It is the simplest grader there is, and for facts like \"2 pm\" or \"₹7,500\" it is hard to fool.</li><li><strong><code>expect</code></strong> is <code>answer</code>, or <code>abstain</code> for a question nobody at YatraDesk answered in writing. There the right reply <strong>says it does not know</strong>: inventing a rule about cruises is the worst thing the bot can do.</li><li><strong><code>slice</code></strong> groups the questions (one rule, two rules, help centre only, unknown) so a score can be read per group (chapter 5).</li><li>The rest (<code>reference</code>, <code>key_facts</code>, <code>sources</code>) serves later graders. <code>/workspace/data/README.md</code> describes every field.</li></ul>\n<p><code>lab data</code> in the terminal lists every dataset with its rows and fields.</p>\n<h3>A grader you can trust</h3><p>For q041 the two models replied:</p>\n<pre><code>lab-chat:    Early check-in depends on the hotel and is not guaranteed. Hotel check-in is at 2 pm and check-out is at 11 am.\nlab-chat-v2: Early check-in depends on the hotel and is not guaranteed.</code></pre>\n<p>A grader that checks <code>\"2 pm\" in reply.lower()</code> passes the first and fails the second, which is exactly what the customer would say. Lower-case the reply, because \"2 PM\" is the same fact. Every string of <code>must_include</code> must be there, because \"15 kg\" without \"7 kg\" is half an answer. And an <code>abstain</code> question passes only when the reply admits it does not know: <code>don't know</code>, <code>do not know</code>, <code>not sure</code> or <code>does not say</code>.</p>\n<p>A grader this simple has limits. A reply that says \"two in the afternoon\" fails it, and one that says \"check-out is at 2 pm\" passes it: the right number on the wrong fact. Chapter 3 builds better code graders, chapter 6 lets a model grade, and chapter 7 measures how far to trust each one.</p>\n<h3>Running an eval</h3><p>Asking 12 questions one after another means waiting for 12 replies in turn. <code>answer_many(questions, model=...)</code> asks 8 at a time and returns the replies in the same order, so an eval takes a couple of seconds:</p>\n<pre><code>&gt;&gt;&gt; from yatradesk.assistant import answer_many\n&gt;&gt;&gt; answer_many([\"Hotel check-in kab hai?\", \"Can I get a refund in cash?\"], model=\"lab-chat-v2\")\n['Early check-in depends on the hotel and is not guaranteed.', \"I don't know. The information I was given does not say.\"]</code></pre>\n<p>Then grade each reply and count. Report the score <strong>and</strong> the verdict per question: \"lab-chat-v2: 9/12\" says something changed, the list of failed ids says what.</p>\n<h3>Comparing two versions</h3><p>The question Thomas is really asking is not \"how good is <code>lab-chat-v2</code>?\" but \"<strong>is it worse than what we have?</strong>\". Run the same eval on both and compare per question:</p>\n<ul><li>a <strong>regression</strong>: passed on today's version, fails on the new one;</li><li>a <strong>fix</strong>: failed today, passes on the new one;</li><li>everything else did not change.</li></ul>\n<p>Two versions can have the same score with different failures: a fix on one question can hide a regression on another. So a comparison always lists the ids, never only the two numbers. Each regression is a question to read and decide on: is it a real loss, a bad golden answer, or a grader that is too strict?</p>\n<h3>When the eval is wrong</h3><p>An eval is code, and code has bugs. The worst bug is the one that makes an eval <strong>pass everything</strong>: it looks like good news, so nobody reads it. Three classics:</p>\n<ul><li>grading something other than the reply (the reference answer, the question), which always contains the facts;</li><li><code>any</code> where the rule needs <code>all</code>, so half an answer passes;</li><li>treating questions that are hard to grade as passed (\"nothing to check\"), so the slice that matters most cannot fail.</li></ul>\n<p>The defence is to <strong>evaluate the eval</strong>: feed the grader replies you know are right and replies you know are wrong, and check its verdicts. That is what this chapter's Check does to your <code>grade</code>, with replies the model never gave.</p>\n<h3>Your turn</h3><p>Repeat Thomas's check in task 1 and note what it shows. Build the eval in task 2, run it on both models, and in task 3 list exactly what changed. The interview question is Thomas's own eval, which says both models are perfect: find out why, and fix it.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "vibe_check.py: Thomas's three questions",
+          "interview": false,
+          "body": [
+            "Thomas tried the cheaper model on his three favourite questions and wants it live on Friday. Do what he did: ask YatraDesk's assistant each question in THOMAS with model=\"lab-chat\" and with model=\"lab-chat-v2\", and print the question, then the line lab-chat: and today's reply, then the line lab-chat-v2: and the new model's reply.",
+            "End with one line counting the questions whose two replies are exactly the same, for example:",
+            "Same answers: 2 of 3"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "first_eval.py: a golden set, a grader, a score",
+          "interview": false,
+          "body": [
+            "Lakshmi wants a measurement, not a feeling. Over the 12 questions of /workspace/data/smoke.jsonl, write:",
+            "grade(item, reply): True when item[\"expect\"] is \"answer\" and the reply contains every string in item[\"must_include\"], ignoring case; or when item[\"expect\"] is \"abstain\" and the reply contains \"don't know\", \"do not know\", \"not sure\" or \"does not say\", ignoring case. False otherwise.",
+            "run_eval(model): asks the assistant every question with that model (answer_many) and returns a dict from each item's id to its verdict, in the file's order.",
+            "Run as a program, it evaluates the model named on the command line (lab-chat when none is given) and prints PASS or FAIL and the id for each question, then the score:",
+            "lab-chat: 1/2 passed (50%)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "compare.py: what changed between the models",
+          "interview": false,
+          "body": [
+            "Import run_eval from first_eval and run it for lab-chat and lab-chat-v2. Print each model's score as in task 2, then two lines, in smoke.jsonl's order: the ids that pass on lab-chat and fail on lab-chat-v2, and the ids that fail on lab-chat and pass on lab-chat-v2, separated by a comma and a space, or none:",
+            "Regressions: q102",
+            "Fixed: none",
+            "Then compare what the eval found with what Thomas's three questions showed."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: broken_eval.py, the eval that cannot fail",
+          "interview": true,
+          "body": [
+            "Thomas's eval says both models pass every question. Find the three bugs in its grade function and fix them, so it follows task 2's rules and prints each model's true score.",
+            "Be ready to explain why an eval that cannot fail is worse than no eval at all."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Vibes versus measurements: why a few hand-picked questions mislead.",
+        "What an eval is: a golden set, the system under test, a grader, a score.",
+        "Your first eval, over 12 of YatraDesk's questions.",
+        "Comparing two versions question by question: regressions and fixes.",
+        "Evaluating the eval: a grader that cannot fail measures nothing."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/datasets",
+          "text": "2. Golden datasets"
+        }
+      ],
+      "metaDescription": "Learn to say why trying a model on a few questions proves nothing, and build the smallest real eval: a golden set of questions with known right answers, a…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/evals-python/why-evals",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "datasets",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Golden datasets",
+      "eyebrow": "Evals that catch regressions · Chapter 2 of 16",
+      "lead": "By the end of this chapter you can treat a golden set as data with a schema: validate every row before an eval reads it, split it into dev and test so a new row never moves an old one, add new questions as a new version with a manifest, and keep near-duplicates from leaking across the split. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can treat a golden set as data with a schema: validate every row before an eval reads it, split it into dev and test so a new row never moves an old one, add new questions as a new version with a manifest, and keep near-duplicates from leaking across the split. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>Chapter 1's eval read <code>smoke.jsonl</code> and trusted every row. That was fine for 12 questions somebody checked by hand. YatraDesk's golden set is 62 questions now, and it grows: every week <strong>Arif</strong>, the support lead, copies new questions from WhatsApp, the ones customers really ask and the bot got wrong. Every new row is a chance to measure something the eval missed. It is also a chance to break the eval without anyone noticing.</p>\n<p><strong>Lakshmi</strong> has two worries. A typo in a row (<code>\"expect\": \"answr\"</code>, or a <code>must_include</code> of <code>\"Dubai\"</code> that a lower-cased reply can never contain) changes a score, and the score is all anyone reads. And when the set grows, last month's 68% and this month's 66% must still mean something: if the questions changed, which number moved because the assistant changed?</p>",
+      "lesson": "<h3>A golden set is data</h3><p>A golden set is a file, but it is not a pile of text: every row has the same fields, and an eval depends on each of them. <code>expect</code> decides which grader runs; <code>must_include</code> is what the grader looks for; <code>slice</code> decides which group a verdict counts in. So describe a row once, as a schema, and check every row against it before any eval reads it.</p>\n<p>You know Pydantic from Chai aur Python. A <code>Literal</code> type allows a fixed set of values, and a field validator checks anything else about a value:</p>\n<pre><code>class Row(BaseModel):\n    id: str\n    expect: Literal[\"answer\", \"abstain\"]\n\n    @field_validator(\"id\")\n    @classmethod\n    def starts_with_q(cls, value: str) -&gt; str:\n        if not value.startswith(\"q\"):\n            raise ValueError(\"an id starts with q\")\n        return value</code></pre>\n<pre><code>try:\n    Row(id=\"Q12\", expect=\"answr\")\nexcept ValueError as e:\n    print(e)</code></pre>\n<pre><code>2 validation errors for Row\nid\n  Value error, an id starts with q [type=value_error, input_value='Q12', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error\nexpect\n  Input should be 'answer' or 'abstain' [type=literal_error, input_value='answr', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error</code></pre>\n<p>Both mistakes are caught, each named with its field. Pydantic also has a <strong>model validator</strong>, which runs after all the fields and can check a rule that needs two of them at once. Some rules are not about one row at all: \"every id is unique\" needs the whole file, so it belongs in the function that loads it.</p>\n<p>Which rules matter? The ones that would make an eval silently wrong. Chapter 1's grader lower-cases the reply, so a <code>must_include</code> with a capital letter can never match, and that question fails forever. An answer item with no <code>must_include</code> at all passes every reply. Neither raises an error in the eval; both change its score.</p>\n<h3>Slices</h3><p>Before reading any score, count what the set holds. A <strong>slice</strong> is a group of questions of one kind, and YatraDesk's golden set has four: <code>single</code> (one rule answers it), <code>multi</code> (it takes two, or a rule the bot tends to miss), <code>faq</code> (only the help centre answers it), and <code>unknown</code> (nothing YatraDesk wrote answers it). The smoke set from chapter 1 is lopsided:</p>\n<pre><code>&gt;&gt;&gt; smoke = [json.loads(line) for line in open(\"/workspace/data/smoke.jsonl\")]\n&gt;&gt;&gt; Counter(row[\"slice\"] for row in smoke).most_common()\n[('single', 6), ('multi', 5), ('unknown', 1)]</code></pre>\n<p>No <code>faq</code> question, and one <code>unknown</code>. An eval on it says nothing about help-centre questions, and one unknown question is a coin toss. The same count per <code>topic</code> (refunds, visa, baggage...) shows which parts of the policy the set covers at all.</p>\n<h3>Dev and test</h3><p>Lakshmi will try prompt changes, read the failures and try again. Every time she looks at a question's failure and adjusts the prompt for it, that question stops being a fair test: the prompt was shaped to pass it. So the set is split in two:</p>\n<ul><li><strong>dev</strong>: the questions you look at, tune on and debug with;</li><li><strong>test</strong>: the questions you only score, at the end, to report.</li></ul>\n<p>A score on test says how the assistant does on questions nobody tuned it for, which is what customers send.</p>\n<p>The split has to be the <strong>same every time</strong>. Shuffle with <code>random</code> and next week's run puts different questions in test, so two test scores compare different questions. Worse, the set grows: insert one row before a shuffle and every row after it can move. The fix is to decide each row's side from the row alone, with a <strong>hash</strong> of its id:</p>\n<pre><code>&gt;&gt;&gt; h = hashlib.sha256(\"q044\".encode()).hexdigest()\n&gt;&gt;&gt; h[:16], int(h, 16) % 100\n('06248554a24bb55d', 71)</code></pre>\n<p>The number depends only on the id, so q044 lands on the same side on every run, on every machine, and whatever rows are added around it. Take the number mod 100 and put a row in test when it is under some share, and about that share of rows land in test.</p>\n<p>Python's own <code>hash()</code> is no good for this: it is salted per run, so the same string gives a different number each time:</p>\n<pre><code>$ python3 -c 'print(hash(\"q044\") % 100)'\n97\n$ python3 -c 'print(hash(\"q044\") % 100)'\n94</code></pre>\n<p>\"About that share\" is the catch. A hash spreads rows evenly over many rows, not over a slice of nine. <strong>Stratified</strong> means each slice is split in the same proportion, and a hash split is only roughly stratified, so print each slice's counts and look. If a slice has one or two rows in test, its test score is a coin toss: the fix is more questions in that slice, which is what Arif's batches are for.</p>\n<h3>Versions and a manifest</h3><p>When Arif's new questions go in, the golden set is a new <strong>version</strong>, and scores on version 1 and version 2 are not directly comparable: version 2 has questions version 1 never asked. So every score is reported with the version it came from, and each version gets a <strong>manifest</strong>: a small JSON file saying what it is.</p>\n<pre><code>&gt;&gt;&gt; hashlib.sha256(Path(\"/workspace/data/smoke.jsonl\").read_bytes()).hexdigest()[:16]\n'17e4c12c4dc64c55'</code></pre>\n<p>A sha256 of the file's bytes is its fingerprint: change one character and it changes completely. With the hash in the manifest, anyone can check that the file they are scoring is the one the report was made from.</p>\n<p>New rows also need checking against the set, not just the schema: an id that is already used overwrites a verdict, and a question that is already there in other capitals or punctuation counts the same thing twice.</p>\n<h3>Leaks</h3><p>The last trap is the quiet one. q012 asks \"How long does a Dubai visa take and how much does it cost?\"; q026 asks \"Dubai visa kitne din mein milta hai?\". Different ids, different words, the same rule (4.3) and the same answer. If one is in dev and the other in test, tuning the prompt on q012 also teaches it q026, and the test score rises for a reason that has nothing to do with unseen questions. That is <strong>contamination</strong>: the test set leaked into what you tuned on. The same happens to a model trained on a public benchmark, which is why a score on a famous dataset can say less than it seems.</p>\n<p>The fix is to split <strong>groups</strong>, not rows: give near-duplicates one key and hash the key, so the whole group lands on one side.</p>\n<h3>Your turn</h3><p>Validate the golden set and count its slices in task 1, split it in task 2, and add Arif's batch as version 2 in task 3. The interview question is a split that leaks: find the near-duplicates on both sides, keep them together, and be ready to say why a leaked test set flatters a prompt tuned on dev.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "golden.py: a schema for a row",
+          "interview": false,
+          "body": [
+            "One bad row quietly changes every score. Write a Pydantic model GoldenItem for a row of /workspace/data/questions.jsonl: slice is single, multi, faq or unknown; language is en or hinglish; expect is answer or abstain; every must_include and must_not_include string is lower-case; an answer item has at least one must_include string.",
+            "Write load_golden(path), which returns a GoldenItem per non-empty line and raises ValueError when an id appears twice; with no argument it reads questions.jsonl.",
+            "Run as a program, it prints the number of valid items, then the count of each slice and of each topic, most common first:",
+            "40 valid items",
+            "By slice: single 20, multi 12, faq 8",
+            "By topic: visa 9, payment 7"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "split.py: dev and test by a hash",
+          "interview": false,
+          "body": [
+            "Lakshmi tunes on dev and reports on test. Write in_test(qid): hash the id with hashlib.sha256, read the hex digest as a number in base 16, and the row is in test when that number mod 100 is under 30.",
+            "Run as a program, it reads the .jsonl file named on the command line (questions.jsonl when none is given), writes every row, unchanged and in the file's order, to dev.jsonl or test.jsonl in this folder, and prints each slice's counts in the order the slices first appear, then the totals:",
+            "single: 15 dev, 5 test",
+            "faq: 6 dev, 3 test",
+            "Total: 21 dev, 8 test",
+            "The check runs it twice, and again with a row appended: no old row may move."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "add_items.py: Arif's batch, versioned",
+          "interview": false,
+          "body": [
+            "Check each row of Arif's BATCH in order and print ACCEPT and its id, or REJECT, its id, a colon and the first rule it breaks: invalid (with the field in brackets) when GoldenItem rejects it, duplicate id when the id is already in the set, duplicate question when the question is already there once both are lower-cased, with every character that is not a letter, a digit or a space replaced by a space, and runs of spaces collapsed. Accepted rows join the set.",
+            "Write questions.v2.jsonl (every old row unchanged, then the accepted ones) and manifest.json with version 2, file, count, sha256 (of the written file's bytes) and added (the accepted ids). End with:",
+            "Wrote questions.v2.jsonl: 64 items, version 2"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: leaky_split.py, near-duplicates on both sides",
+          "interview": true,
+          "body": [
+            "Lakshmi's test score looks too good: the split puts near-duplicates on both sides, like q012 (the Dubai visa in English) and q026 (the same in Hinglish). Fix group_key so they always land together: rows with the same sources, in any order, share a key; rows with no sources share a key when their questions are the same once lower-cased, with every character that is not a letter, a digit or a space replaced by a space, and spaces collapsed. Keep in_test hashing the key with sha256, and keep the printing.",
+            "It should end with: Leaked groups: none",
+            "Be ready to explain why a leaked test set flatters a prompt tuned on dev."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A schema for a row: a Pydantic model that rejects bad rows.",
+        "Slices: counting the set by kind of question before trusting a score.",
+        "Dev and test splits by a hash, stable when the set grows.",
+        "Versions and manifests: knowing exactly which file a score came from.",
+        "Contamination: why near-duplicates on both sides of a split flatter you."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/why-evals",
+          "text": "1. Why evals"
+        },
+        {
+          "href": "/learn/evals-python/code-graders",
+          "text": "3. Code graders"
+        }
+      ],
+      "metaDescription": "Learn to treat a golden set as data with a schema: validate every row before an eval reads it, split it into dev and test so a new row never moves an old…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/evals-python/datasets",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "code-graders",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Code graders",
+      "eyebrow": "Evals that catch regressions · Chapter 3 of 16",
+      "lead": "By the end of this chapter you can pick the right code grader for a check, from exact match to regular expressions and numbers within a tolerance, normalise text before comparing it, catch answers that say too much, and test a grader with replies whose right verdict you already know. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can pick the right code grader for a check, from exact match to regular expressions and numbers within a tolerance, normalise text before comparing it, catch answers that say too much, and test a grader with replies whose right verdict you already know. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1's grader gave <code>lab-chat</code> every point on the smoke set, and Lakshmi's team was pleased for a day. Then <strong>Arif</strong> forwarded a reply from WhatsApp. A customer asked how much refund they get for cancelling 30 days before departure, and the assistant answered:</p>\n<pre><code>&gt;&gt;&gt; answer(\"How much refund do I get if I cancel 30 days before departure?\")\n'Cancel 45 days or more before departure and we refund 90% of what you paid. Cancel 15 to 44 days before departure and we refund 50% of what you paid.'</code></pre>\n<p>Both sentences are in the policy. The second is the answer; the first is a different rule, and a customer who reads \"90%\" first will expect it. A grader that only checks that \"50%\" is present passes this reply. The cheaper model is no better, just wrong differently:</p>\n<pre><code>&gt;&gt;&gt; answer(\"How much refund do I get if I cancel 30 days before departure?\", model=\"lab-chat-v2\")\n'Cancel 45 days or more before departure and we refund 90% of what you paid.'</code></pre>\n<p>A grader is a decision about what \"right\" means. Chapter 1 made one such decision. This chapter builds the others a real eval needs.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "graders.py: five graders and a normaliser",
+          "interview": false,
+          "body": [
+            "Write normalise(text): lower-case it; remove a currency mark before a number (₹, rs, rs. or inr, with any spaces after it); remove every comma between two digits; replace every full stop that is not between two digits with a space; replace every character that is not a letter, a digit, a space, % or . with a space; collapse whitespace and strip.",
+            "Then five graders, each returning True or False: exact(reply, expected), equal after stripping both ends; normalised(reply, expected), equal once both are normalised; contains_all(reply, parts) and contains_none(reply, parts), every part or no part (normalised) in the normalised reply; matches(reply, pattern), the regular expression found anywhere, ignoring case.",
+            "For example normalised(\"₹7,500\", \"Rs 7500\") is True."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "route_eval.py: an exact-match eval",
+          "interview": false,
+          "body": [
+            "Route every message of /workspace/data/messages.jsonl with route from yatradesk.assistant and compare with its intent. Print the accuracy, then one line per intent in the order of INTENTS with its right answers out of its messages, then the confusions: the true intent, the word as, the routed intent and the count, most common first, or none:",
+            "Accuracy: 18/20 (90%)",
+            "booking: 8/8",
+            "visa: 3/4",
+            "Confused: visa as booking 1, refund as payment 1"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "strict_eval.py: must_not_include",
+          "interview": false,
+          "body": [
+            "Ask the assistant all 62 questions of /workspace/data/questions.jsonl (answer_many) with the model named on the command line, lab-chat when none is given, and grade each reply loose (chapter 1's grade) and strict (loose, and none of the must_not_include strings in the reply, ignoring case).",
+            "Print one line per slice in the order they first appear, with the loose and the strict count, then the totals, then the ids that pass loose and fail strict, in the file's order, or none:",
+            "single: 20/20 -&gt; 20/20",
+            "multi: 6/10 -&gt; 5/10",
+            "All: 26/30 -&gt; 25/30",
+            "Caught: q102"
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "amounts.py: numbers within a tolerance",
+          "interview": false,
+          "body": [
+            "Write amounts(text): every number in the text, in order, as a float, commas removed, multiplied by 1,000, 1,00,000 or 1,00,00,000 when k, lakh, lakhs or crore follows it (with or without a space, any case). Write within(got, want, tolerance=1.0): True when they differ by at most the tolerance.",
+            "Run as a program: for every booking of /workspace/data/bookings.json with status confirmed or deposit_paid, work out the policy's refund for cancelling on TODAY (from yatradesk.agent): 90% of paid at 45 days or more before travel_date, 50% at 15 to 44, nothing under 15, not rounded. Compare it with refund_quote(ref)'s refund and print:",
+            "Within ₹1: 10 of 10",
+            "Exactly equal: 9 of 10",
+            "Not equal: YDAB12CD (policy 922.5, quote 922)",
+            "listing each booking whose quote is not exactly the policy's refund, in the file's order, or none."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: fragile_regex.py, 2 pm or 12 pm?",
+          "interview": true,
+          "body": [
+            "Thomas's regex grader for \"check-in is at 2 pm\" passes \"12 pm\" and fails \"2 PM\". Fix says_2pm so 2 pm written as 2 pm, 2 PM, 2pm or 2 p.m. passes, and 12 pm, 22 pm, 2 am or no time at all fails. Keep CASES and the printing; it should end with:",
+            "Wrong verdicts: 0 of 8",
+            "Be ready to explain why a grader you only tried on replies that should pass tells you nothing about the replies that should fail."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "Exact match for labels, and normalised match for text.",
+        "Contains all, contains none: required facts and forbidden ones.",
+        "Regular expressions for patterns, and where they break.",
+        "Numbers within a tolerance, read from text in any format.",
+        "When code graders are enough, and when they are not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/datasets",
+          "text": "2. Golden datasets"
+        },
+        {
+          "href": "/learn/evals-python/structured-graders",
+          "text": "4. Structured graders"
+        }
+      ],
+      "metaDescription": "Learn to pick the right code grader for a check, from exact match to regular expressions and numbers within a tolerance, normalise text before comparing it…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/code-graders",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "structured-graders",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Structured graders",
+      "eyebrow": "Evals that catch regressions · Chapter 4 of 16",
+      "lead": "By the end of this chapter you can grade a model's structured output: check that a reply is valid JSON in the right schema, score a record field by field with partial credit, compare dates and missing values correctly, and slice a field's accuracy to find exactly which inputs fail. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can grade a model's structured output: check that a reply is valid JSON in the right schema, score a record field by field with partial credit, compare dates and missing values correctly, and slice a field's accuracy to find exactly which inputs fail. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Many of YatraDesk's WhatsApp messages are trip requests: \"Looking for a package to Alappuzha, leaving on 16 Jan, 4 adults, 6 nights, budget ₹40,000 per person.\" The assistant's <code>extract_trip</code> reads each one into a record, and the record goes straight into the sales team's CRM, where someone calls the customer back with a quote. Nobody reads the original message again.</p>\n<p><strong>Thomas</strong> wants <code>lab-chat-v2</code> there too: it is 40% cheaper, and extraction is \"just reading\". He tried it on one message:</p>\n<pre><code>&gt;&gt;&gt; extract_trip(msg, date(2026, 10, 22))\nTripRequest(destination='Alleppey', travel_date=datetime.date(2027, 1, 16), travellers=4, nights=6, budget=40000, name='Asha Rahman', phone='9521306182')\n&gt;&gt;&gt; extract_trip(msg, date(2026, 10, 22), model=\"lab-chat-v2\")\nTripRequest(destination='Alleppey', travel_date=datetime.date(2027, 1, 16), travellers=4, nights=6, budget=40000, name='Asha Rahman', phone='9521306182')</code></pre>\n<p>Identical. That is a vibe check again, one message instead of three questions. The grader you need is different from chapter 3's, because the output is not a sentence: it is a record with seven fields, and each field can be right or wrong on its own.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "schema_check.py: is it a TripRequest?",
+          "interview": false,
+          "body": [
+            "Write problems(raw): [] when the raw reply is a valid TripRequest; [\"not JSON\"] when json.loads fails or gives no dict; otherwise \"missing &lt;field&gt;\" for each field that is not a key, \"wrong type &lt;field&gt;\" for each field that TripRequest.model_validate_json(raw, strict=True) rejects (skip its missing errors), and \"extra &lt;key&gt;\" for each key that is not a field.",
+            "Run as a program, send every booking message of /workspace/data/messages.jsonl with the SYSTEM prompt in the file, three ways: lab-chat in JSON mode (response_format json_object), lab-chat-sloppy in JSON mode, and lab-chat with the schema (parse with response_format=TripRequest). Print one line per way with the problems counted over all replies, most common first:",
+            "lab-chat, JSON mode: 2/36 valid; missing name 30, extra city 4",
+            "lab-chat-sloppy, JSON mode: 0/36 valid; not JSON 36",
+            "lab-chat, schema: 36/36 valid"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "field_scores.py: field by field",
+          "interview": false,
+          "body": [
+            "For each of the 36 booking messages, call extract_trip(text, today, model=...) from yatradesk.assistant with today read from the message as a date, on lab-chat and lab-chat-v2. Compare each field with the message's fields (None where the message does not say).",
+            "Print one line per field of TripRequest, in its order, with each model's right count, then the records with every field right:",
+            "destination: lab-chat 10/10, lab-chat-v2 9/10",
+            "travel_date: lab-chat 10/10, lab-chat-v2 10/10",
+            "exact records: lab-chat 10/10, lab-chat-v2 9/10"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "date_slices.py: which dates go wrong?",
+          "interview": false,
+          "body": [
+            "For the 36 booking messages, call extract_trip on lab-chat and lab-chat-v2 as in task 2 and compare travel_date with the expected date (a date, or None). Print one line per date_kind in the order the kinds first appear, then one line per model listing its wrong dates (what it returned, as text) with their counts, most common first, or none:",
+            "dm: lab-chat 5/5, lab-chat-v2 5/5",
+            "kal: lab-chat 3/3, lab-chat-v2 1/3",
+            "Wrong dates from lab-chat: none",
+            "Wrong dates from lab-chat-v2: 2026-10-25 x2",
+            "Then read the wrong dates: what day does the model think today is?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: lenient_grader.py, the grader that skips",
+          "interview": true,
+          "body": [
+            "Thomas's field grader says both models get almost every travel_date wrong, and it can never catch a model that invents a name or a phone number the customer never gave. Fix field_ok: a value the message does not give (expected None) is right only when the model also gives None, and a travel_date is compared as a date. Keep the printing as it is.",
+            "Be ready to explain why a grader that skips the empty fields rewards a model for inventing."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Schema validity: is the reply JSON at all, and is it a TripRequest?",
+        "Strict types: why \"4\" is not 4 when a CRM reads it.",
+        "Field-by-field scores, partial credit and exact records.",
+        "None and dates: comparing what is missing and what is a date.",
+        "Slices by field: finding which kind of input breaks one field."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/code-graders",
+          "text": "3. Code graders"
+        },
+        {
+          "href": "/learn/evals-python/metrics-and-reports",
+          "text": "5. Metrics and reports"
+        }
+      ],
+      "metaDescription": "Learn to grade a model's structured output: check that a reply is valid JSON in the right schema, score a record field by field with partial credit, compare…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/structured-graders",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "metrics-and-reports",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Metrics and reports",
+      "eyebrow": "Evals that catch regressions · Chapter 5 of 16",
+      "lead": "By the end of this chapter you can turn an eval run into numbers you can defend: pass rates per slice, a 95% interval for each by bootstrap, a paired comparison of two versions with its own interval, a report anyone can read, and an honest answer to \"is this difference real?\". <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn an eval run into numbers you can defend: pass rates per slice, a 95% interval for each by bootstrap, a paired comparison of two versions with its own interval, a report anyone can read, and an honest answer to \"is this difference real?\". Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Lakshmi ran the golden set on both models and posted the two scores in YatraDesk's team chat: <code>lab-chat</code> 68%, <code>lab-chat-v2</code> 60%. <strong>Thomas</strong> replied within a minute: \"8 points on 62 questions. Is that real, or is it noise? Last week you told me a small change in the score was nothing.\"</p>\n<p>It is the right question. A pass rate on 62 questions is an <strong>estimate</strong>: 62 other questions of the same kinds would give a slightly different number. Before a difference decides a release, you need to know how much the number could move by chance, and whether the difference is bigger than that. You also need to show where it comes from, because \"60%\" does not say which questions fail.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "per_slice.py: the run as data, per slice",
+          "interview": false,
+          "body": [
+            "Write grade(item, reply), chapter 3's strict grade; golden_run(model=\"lab-chat\", prompt=\"v1\"), which asks all 62 questions with answer_many and returns one dict per question in the file's order, {\"id\", \"slice\", \"topic\", \"passed\"}; and pass_rates(run, key), which returns {value: (passed, total)} for each value of that key, in the order the values first appear.",
+            "Run as a program, it evaluates the model and prompt named on the command line (lab-chat-v2 and v1 when none are given) and prints the overall rate, then each slice, then each topic:",
+            "lab-chat-v2, prompt v1: 6/10 (60%)",
+            "slice single: 4/4 (100%)",
+            "topic visa: 3/5 (60%)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "bootstrap.py: a 95% interval by resampling",
+          "interview": false,
+          "body": [
+            "Write bootstrap(passed, resamples=1000, seed=7): with rng = random.Random(seed), each resample is rng.choices(passed, k=len(passed)) and its rate the share of True; sort the rates and return the ones at index round(resamples * 0.025) and round(resamples * 0.975) - 1. Write normal(passed): p plus or minus 1.96 times the square root of p(1 - p)/n, kept between 0 and 1.",
+            "Run as a program, it runs the golden set with the model on the command line (lab-chat when none is given) and prints one line for all 62 questions and one for the 12 of smoke.jsonl:",
+            "62 questions: 50% (bootstrap 37% to 63%, normal 38% to 62%)",
+            "12 questions: 50% (bootstrap 25% to 75%, normal 22% to 78%)"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "paired.py: the difference, question by question",
+          "interview": false,
+          "body": [
+            "Write paired(a, b, resamples=1000, seed=7) for two verdict dicts with the same ids: diff is b's pass rate minus a's; with ids = list(a) and rng = random.Random(seed), each resample is rng.choices(ids, k=len(ids)) and its difference the mean of b[id] - a[id] over the sample; low and high are at the same indexes as in task 2. Return (diff, low, high).",
+            "Run as a program, it runs the golden set on lab-chat and lab-chat-v2 (prompt v1) and prints both scores, the difference and its interval in points with a sign, the regressions and the fixes:",
+            "lab-chat: 6/10 (60%)",
+            "lab-chat-v2: 5/10 (50%)",
+            "Difference: -10 points, 95% interval -30 to +10",
+            "Regressions: q102, q107",
+            "Fixes: q105"
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "report.py: one page for release 2.0",
+          "interview": false,
+          "body": [
+            "Run the golden set for today (lab-chat, prompt v1) and release 2.0 (lab-chat-v2, prompt v2), and write report.md: a title, one sentence saying what was measured, and a markdown table with the configurations in columns and the slices in rows (in the order they first appear, then a row called all). Each cell is passed/total, the rate, and the bootstrap interval of that slice in brackets:",
+            "| Slice | today (lab-chat, v1) | release 2.0 (lab-chat-v2, v2) |",
+            "|---|---|---|",
+            "| single | 20/20 100% [100%, 100%] | 19/20 95% [85%, 100%] |",
+            "Then the lines Regressions: and Fixes: with the ids, in the file's order, or none. Print: Wrote report.md"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: thomas_claim.py, two more questions",
+          "interview": true,
+          "body": [
+            "Prompt v2 passes two more questions than v1 on lab-chat, so Thomas says it is better. Change his script to decide from the paired interval (paired from paired.py, v1 as a, v2 as b) and print exactly:",
+            "prompt v1: 40/62",
+            "prompt v2: 41/62",
+            "Difference: +2 points, 95% interval -5 to +8",
+            "Changed: 9 questions (5 fixes, 4 regressions)",
+            "Verdict: no clear difference",
+            "The verdict is better when the whole interval is above 0, worse when it is all below 0, and no clear difference otherwise.",
+            "Be ready to explain what \"two more questions\" hides, and what Thomas should read before he decides."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "A run as data: the verdicts, kept per question, sliced per group.",
+        "Confidence intervals by bootstrap, written as a loop.",
+        "The normal approximation, and how many questions an eval needs.",
+        "Paired comparisons: why resampling questions beats two intervals.",
+        "A report: models in columns, slices in rows, intervals, regressions."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/structured-graders",
+          "text": "4. Structured graders"
+        },
+        {
+          "href": "/learn/evals-python/llm-as-judge",
+          "text": "6. LLM as judge"
+        }
+      ],
+      "metaDescription": "Learn to turn an eval run into numbers you can defend: pass rates per slice, a 95% interval for each by bootstrap, a paired comparison of two versions with…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/metrics-and-reports",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "llm-as-judge",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "LLM as judge",
+      "eyebrow": "Evals that catch regressions · Chapter 6 of 16",
+      "lead": "By the end of this chapter you can grade free-text answers with a model: write a judge prompt over key facts, get a structured verdict back, run the judge over a whole golden set, read where it disagrees with a code grader, and make sure a judge that is not judging can never pass in silence. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can grade free-text answers with a model: write a judge prompt over key facts, get a structured verdict back, run the judge over a whole golden set, read where it disagrees with a code grader, and make sure a judge that is not judging can never pass in silence. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Arif</strong> brings new questions from WhatsApp every week, and more and more of them want answers with several parts. \"Is insurance included, and what does it cover?\" needs three facts: insurance up to 70 years, medical emergencies up to USD 50,000, lost baggage up to USD 500. A customer can be told those in a dozen wordings, and the assistant can get two right and forget the third.</p>\n<p>The <code>must_include</code> lists of chapters 1 to 5 are hard to fool on numbers like \"2 pm\" and \"₹7,500\", but they say pass or fail and nothing else. They cannot say \"two of three facts\", and writing a list of strings for every way of saying a fact does not scale. <strong>Lakshmi</strong> proposes the tool most teams reach for next: let a model read the answer and grade it, against facts written down in the golden set. That model is called a <strong>judge</strong>, and this chapter builds one.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "judge.py: a model as a grader",
+          "interview": false,
+          "body": [
+            "Write Verdict, a Pydantic model with score (int), passed (bool), reason (str) and missing (a list of str), and judge(item, reply, model=\"lab-chat\"), which returns the model's Verdict on one reply to a question of /workspace/data/questions.jsonl.",
+            "The system message tells the model to grade the answer against the key facts, to score it from 1 to 5 by how many key facts it states, and to reply in JSON with score, passed, reason and missing. The user message is exactly the line Question: and the question, the line Answer: and the reply, the line Key facts:, then one line per key fact starting with a dash and a space. Ask with client.chat.completions.parse, response_format=Verdict and temperature=0.",
+            "Run as a program, it judges lab-chat-v2's replies to the questions in IDS and prints one line each:",
+            "q101: 3/5 FAIL (Covers 1 of 2 key facts. Missing: \"7 kg of cabin baggage\".)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "judge_eval.py: the judge over the golden set",
+          "interview": false,
+          "body": [
+            "Import judge from judge.py. Ask the assistant the 52 questions of questions.jsonl whose expect is answer, with lab-chat and then with lab-chat-v2 (answer_many), judge every reply, and print one line per model with the judge's passes and its mean score, to two decimals:",
+            "lab-chat: 8/10 passed, mean score 4.20",
+            "lab-chat-v2: 6/10 passed, mean score 3.70",
+            "Then compare with what the strict code grader said about the same models in chapter 3."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "disagree.py: two graders, one set of replies",
+          "interview": false,
+          "body": [
+            "Write strict(item, reply), chapter 3's strict grade for an answer item. Run as a program, ask the 52 answerable questions with the model named on the command line (lab-chat when none is given), grade each reply with strict and with judge, and for each question where they disagree, in the file's order, print the id with both verdicts and the judge's score, then the reply indented by two spaces. End with the count:",
+            "q101: code PASS, judge FAIL (1/5)",
+            "Children under 5 travel free on a parent's lap.",
+            "Disagree: 1 of 10",
+            "Then read each one: is the judge wrong, the code grader, or the golden row?"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: silent_judge.py, the judge that never judged",
+          "interview": true,
+          "body": [
+            "Thomas's judge passes every answer of lab-chat-v2. Find out why, and fix it so it can never pass in silence: a Verdict whose score is an integer from 1 to 5 and whose reason is not empty (Pydantic's Field); read_verdict(text), which returns a Verdict from a reply's text and raises a ValueError for anything that is not a valid verdict; and a judge that asks lab-chat to grade, with Verdict as the response format, and returns read_verdict of the reply's text. Keep the printing, with the score added:",
+            "PASS q019 (5/5)",
+            "Judge passed 1 of 6",
+            "Be ready to explain why an eval that passes in silence is worse than one that crashes."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "When code graders are not enough, and what a judge adds.",
+        "A judge prompt: instructions, a scale, and labelled parts.",
+        "Key facts and references: what the judge grades against.",
+        "Structured verdicts with Pydantic, at temperature 0.",
+        "The cost of a judge, and what judges get wrong."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/metrics-and-reports",
+          "text": "5. Metrics and reports"
+        },
+        {
+          "href": "/learn/evals-python/trusting-the-judge",
+          "text": "7. Trusting the judge"
+        }
+      ],
+      "metaDescription": "Learn to grade free-text answers with a model: write a judge prompt over key facts, get a structured verdict back, run the judge over a whole golden set…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/llm-as-judge",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "trusting-the-judge",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Trusting the judge",
+      "eyebrow": "Evals that catch regressions · Chapter 7 of 16",
+      "lead": "By the end of this chapter you can measure a judge before you trust it: its agreement with human labels, Cohen's kappa, a 2x2 table of where it goes wrong, its agreement per kind of answer, and its length bias. And you can answer the question every team asks about a judge: is this number good? <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure a judge before you trust it: its agreement with human labels, Cohen's kappa, a 2x2 table of where it goes wrong, its agreement per kind of answer, and its length bias. And you can answer the question every team asks about a judge: is this number good? Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 6's judge gives a score to every answer, with a reason that reads well. Thomas likes it: \"Now Arif can stop reading replies and do something useful.\" <strong>Lakshmi</strong> is not so sure. The judge is a grader, and nobody has graded the grader. If it fails right answers, the eval cries wolf; if it passes wrong ones, it hides the regressions it was built to catch.</p>\n<p>So <strong>Arif</strong> did what only a person can do: he graded 72 answers by hand, pass or fail, and saved them in <code>labels.jsonl</code>. Some are the policy's own words, some say the same thing in other words, some are wrong, half right, or have two numbers swapped, and some are padded with a long friendly closing. His grades are the <strong>ground truth</strong>. This chapter measures the judge against them.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "agreement.py: the judge against Arif",
+          "interview": false,
+          "body": [
+            "Copy chapter 6's Verdict and judge(item, reply, model=\"lab-chat\") (a label of /workspace/data/labels.jsonl works as the item). Write kappa(a, b) for two equal-length lists of True/False verdicts: observed is the share of positions where they are equal; chance is pa * pb + (1 - pa) * (1 - pb), with pa and pb the shares of True; kappa is (observed - chance) / (1 - chance), or 1.0 when chance is exactly 1.",
+            "Run as a program, it judges every label's answer with the model named on the command line (lab-chat when none is given), compares each verdict's passed with Arif's grade (arif is pass or fail), and prints the agreement to one decimal and kappa to two:",
+            "lab-chat: agreement 7/10 (70.0%), kappa 0.21"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "confusion.py: which way the judge is wrong",
+          "interview": false,
+          "body": [
+            "Judge every label with lab-chat (import judge and LABELS from agreement.py) and print the four cells of the 2x2 table, Arif's grade first, then the agreement for each kind of answer in the order the kinds first appear:",
+            "Arif pass, judge pass: 5",
+            "Arif pass, judge fail: 2",
+            "Arif fail, judge pass: 1",
+            "Arif fail, judge fail: 2",
+            "verbatim: 4/4 agree",
+            "Then read it: which kinds of answer does the judge get wrong, and which way?"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "length_bias.py: padding for points",
+          "interview": false,
+          "body": [
+            "For every label whose kind contains padded, make the short version by removing a space and FILLER from its answer. Judge both versions with lab-chat, then with lab-chat-biased, and print one line per judge with the mean score of each version to two decimals, and how many answers pass when padded but fail when short:",
+            "lab-chat: mean short 3.00, mean padded 3.00, passes gained 0 of 4",
+            "Then run agreement.py with lab-chat-biased and compare."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: is_it_good.py, more often than not",
+          "interview": true,
+          "body": [
+            "Thomas says a judge that agrees with Arif more often than not can replace him. Make his script print, for lab-chat's judge on the 72 labels, the judge's agreement and kappa, the same for a judge that passes every answer without reading it, and the chance agreement of the real judge (pa * pj + (1 - pa) * (1 - pj)):",
+            "Judge: 7/10 agree (70.0%), kappa 0.21",
+            "Always pass: 8/10 agree (80.0%), kappa 0.00",
+            "Chance agreement: 62.0%",
+            "Be ready to explain what the agreement means, why a judge that reads nothing can score higher, what kappa adds, and what you would do with this judge."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Agreement with human labels, and why it misleads on its own.",
+        "Chance agreement and Cohen's kappa, written as code.",
+        "A 2x2 table and slices by kind: which way the judge is wrong.",
+        "Length bias, and a preview of position bias.",
+        "What to do with a judge you have measured."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/llm-as-judge",
+          "text": "6. LLM as judge"
+        },
+        {
+          "href": "/learn/evals-python/pairwise",
+          "text": "8. Pairwise"
+        }
+      ],
+      "metaDescription": "Learn to measure a judge before you trust it: its agreement with human labels, Cohen's kappa, a 2x2 table of where it goes wrong, its agreement per kind of…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/trusting-the-judge",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "pairwise",
+      "partNumber": 1,
+      "partTitle": "Measuring",
+      "title": "Pairwise",
+      "eyebrow": "Evals that catch regressions · Chapter 8 of 16",
+      "lead": "By the end of this chapter you can compare two answers with a judge instead of grading each one: ask which is better, against a reference, catch position bias by asking in both orders, count wins, losses and ties, and read a win rate without being fooled by it. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can compare two answers with a judge instead of grading each one: ask which is better, against a reference, catch position bias by asking in both orders, count wins, losses and ties, and read a win rate without being fooled by it. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Measuring",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Thomas has stopped asking whether each answer is right. \"I read both models side by side for an hour,\" he says, \"and the cheaper one's answers are just as good. Shorter, even. Which model gives <strong>better</strong> answers?\" It is a fair question, and a different one: not \"does this answer pass?\" but \"<strong>which of these two is better?</strong>\".</p>\n<p>Many teams ask it this way, because people find it easier to compare two answers than to score one on a scale. \"Is this a 3 or a 4?\" is hard; \"is the left one better than the right one?\" is easy. A judge can be asked the same way. It is called <strong>pairwise</strong> judging, and it has one trap that every team falls into once.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pairwise.py: which answer is better?",
+          "interview": false,
+          "body": [
+            "Write Choice, a Pydantic model with winner (Literal of A, B and tie) and reason (str), and prefer(question, reference, a, b, model=\"lab-chat\"), which returns A, B or tie. The system message asks the model to compare the two answers with the reference answer, which answer is better for the customer, and to reply in JSON with the winner (A, B, or tie if they are equally good) and a reason. The user message is exactly the lines Question:, Reference:, Answer A: and Answer B:, each followed by its text. Ask with client.chat.completions.parse, response_format=Choice and temperature=0.",
+            "Run as a program, it judges every pair of /workspace/data/pairs.jsonl (a as A, b as B) with the model named on the command line (lab-chat when none is given) and prints how many verdicts equal arif_prefers, and how many were ties:",
+            "lab-chat: agrees with Arif on 7/10 (ties 1)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "swap.py: both orders",
+          "interview": false,
+          "body": [
+            "For lab-chat and then lab-chat-biased, judge every pair twice with prefer: a as A and b as B, then b as A and a as B. A pair is consistent when the second verdict is the first one swapped (A then B, B then A, tie then tie). Print one line per judge with the consistent pairs, how many of all the verdicts picked the answer shown first, and how many pairs are consistent and agree with Arif (the first order's verdict equals arif_prefers):",
+            "lab-chat: consistent 9/10, first shown picked 11/20, agrees with Arif 7/10",
+            "Then explain what each judge's numbers say about it."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "win_rate.py: release 2.0's model, answer against answer",
+          "interview": false,
+          "body": [
+            "Ask the 52 questions of questions.jsonl whose expect is answer with lab-chat and with lab-chat-v2 (answer_many, prompt v1). Compare each pair of replies with prefer (lab-chat judging, the item's reference) in both orders: a model wins a question when it wins in both orders; anything else is a tie. Print the number of questions with exactly the same two replies, the wins and ties, and lab-chat-v2's win rate with ties counted as half, to one decimal:",
+            "Identical replies: 6 of 10",
+            "lab-chat wins 3, lab-chat-v2 wins 1, ties 6",
+            "lab-chat-v2 win rate: 40.0% (ties count half)",
+            "Then compare it with chapter 5's paired comparison of the same two models."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: one_order.py, the win rate that proves anything",
+          "interview": true,
+          "body": [
+            "Thomas's script asks lab-chat-biased to compare the two models with lab-chat's reply always first, and concludes that lab-chat-v2 is worse. Keep lab-chat-biased as the judge and print three lines: the wins with lab-chat first, the wins with lab-chat-v2 first, and the result when a win needs both orders to agree:",
+            "lab-chat first: lab-chat wins 9 of 10",
+            "lab-chat-v2 first: lab-chat-v2 wins 9 of 10",
+            "Both orders: lab-chat wins 1, lab-chat-v2 wins 0, ties 9",
+            "Be ready to explain what this judge's verdicts measure, and how you would catch it before anyone read a win rate."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Pairwise judging: A versus B, against a reference.",
+        "Position bias, and swapping the order to catch it.",
+        "Ties: when two answers are equally good, or identical.",
+        "Win rates: wins, losses and ties over a golden set.",
+        "When pairwise beats a score, and when it does not."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/trusting-the-judge",
+          "text": "7. Trusting the judge"
+        },
+        {
+          "href": "/learn/evals-python/rag-evals",
+          "text": "9. RAG evals"
+        }
+      ],
+      "metaDescription": "Learn to compare two answers with a judge instead of grading each one: ask which is better, against a reference, catch position bias by asking in both…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/pairwise",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "rag-evals",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "RAG evals",
+      "eyebrow": "Evals that catch regressions · Chapter 9 of 16",
+      "lead": "By the end of this chapter you can evaluate a retrieval-augmented assistant in two halves: whether retrieval found the right text (recall@k), whether the answer sticks to what was found (faithfulness), how often it abstains, and, for every wrong answer, which half to blame. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can evaluate a retrieval-augmented assistant in two halves: whether retrieval found the right text (recall@k), whether the answer sticks to what was found (faithfulness), how often it abstains, and, for every wrong answer, which half to blame. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>YatraDesk's website has a \"search the policy\" box. Behind it is a second bot, <code>answer_rag</code>: instead of pasting the whole policy into every request, it <strong>retrieves</strong> the three chunks of the policy and help centre that look most relevant to the question and answers from those. It is cheaper, and it scales to documents far bigger than one policy. It is what most teams build, and it is called <strong>retrieval-augmented generation</strong>, RAG.</p>\n<p><strong>Arif</strong> has a pile of complaints from it. Customers who copy the policy's words get good answers. Customers who write the way people write, \"my trip is three days away and I can't go, do I get anything?\", get \"I don't know\", or a confident answer about something else.</p>\n<p>A RAG system fails in two places, and a score on the final answer cannot say which. Retrieval can miss the chunk that holds the answer; then no model can answer well. Or retrieval finds it and the model ignores it, or adds things that are in no chunk at all. The fixes are different (a better retriever, or a better prompt or model), so the eval has to measure each half on its own.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "recall.py: did retrieval find the gold chunks?",
+          "interview": false,
+          "body": [
+            "Write recall_at_k(retrieved, gold): the share of the gold ids that are in the list of retrieved ids. Run as a program, for k = 1, 3 and 5, call retrieve(question, k) from yatradesk.rag for every question of /workspace/data/rag.jsonl and print one line per k with each kind's recall summed over its questions, out of its number of questions, kinds in the order they first appear, sums written with the g format:",
+            "recall@1: direct 3/4, paraphrase 0.5/2"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "faithfulness.py: does the answer stick to the context?",
+          "interview": false,
+          "body": [
+            "Write Faith (Pydantic: faithful, a bool, and unsupported, a list of str); faithful(answer, context, model=\"lab-chat\"), whose system message tells the model to check whether every sentence of the answer is supported by the context and to reply in JSON with faithful and unsupported, and whose user message is the line Context:, the context, then the line Answer: and the answer (parse, response_format=Faith, temperature=0); abstains(answer), True when it contains don't know, do not know, not sure or does not say, ignoring case; and rag_run(prompt=\"v1\"), answer_rag for every question of rag.jsonl in order, 8 at a time with a ThreadPoolExecutor.",
+            "Run as a program, for prompt v1 and then v2, judge every answer that does not abstain against its own context and print:",
+            "prompt v1: answered 8, faithful 7/8, abstained 2"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "diagnose.py: which half failed?",
+          "interview": false,
+          "body": [
+            "Write sentences(text) (split after every full stop, question mark or exclamation mark followed by whitespace; stripped; no empty pieces), uses_gold(answer, chunks, gold) (some sentence of some chunk whose id is in gold appears in the answer exactly), and diagnose(row, result), which returns the first label that applies for prompt v1: retrieval miss (no gold chunk among the result's chunks), abstained, unfaithful (the judge says not faithful), wrong chunk (not uses_gold), else correct.",
+            "Run as a program, label every question and print one line per label in the order correct, retrieval miss, abstained, unfaithful, wrong chunk, with the count and the ids in the file's order, or none:",
+            "correct: 2 (r101, r104)",
+            "abstained: 0 (none)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: faithful_but_wrong.py, faithful and wrong",
+          "interview": true,
+          "body": [
+            "Thomas wants prompt v2 for the policy bot because more of its answers are faithful. Change his script so that, for each prompt, it judges every answer (abstentions included) and splits the faithful ones into those that use a gold chunk's sentence (uses_gold from diagnose.py) and those that do not:",
+            "prompt v1: faithful 7/10, of which right 5, faithful but wrong 2",
+            "prompt v2: faithful 8/10, of which right 5, faithful but wrong 3",
+            "Be ready to explain how an answer can be faithful and wrong, and which measurement catches it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The two halves of a RAG system, and why they are graded apart.",
+        "Recall@k: did retrieval find the gold chunks?",
+        "Faithfulness: is every claim of the answer in the retrieved text?",
+        "Abstentions, counted on their own.",
+        "Diagnosing each wrong answer: retrieval, abstention, or generation."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/pairwise",
+          "text": "8. Pairwise"
+        },
+        {
+          "href": "/learn/evals-python/agent-evals",
+          "text": "10. Agent evals"
+        }
+      ],
+      "metaDescription": "Learn to evaluate a retrieval-augmented assistant in two halves: whether retrieval found the right text (recall@k), whether the answer sticks to what was…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/rag-evals",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "agent-evals",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Agent evals",
+      "eyebrow": "Evals that catch regressions · Chapter 10 of 16",
+      "lead": "By the end of this chapter you can evaluate an agent by what it did, not only by what it said: grade the tools it called and their arguments, spot loops and extra calls, match a trajectory against the calls a correct run makes, and show why an eval of the final answer alone lets a dangerous agent through. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can evaluate an agent by what it did, not only by what it said: grade the tools it called and their arguments, spot loops and extra calls, match a trajectory against the calls a correct run makes, and show why an eval of the final answer alone lets a dangerous agent through. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>YatraDesk's booking agent is going on WhatsApp next month. It is a model with six tools: it searches packages, looks up bookings, reads the visa and baggage rules, and quotes refunds. Today every tool only reads. The next version will <strong>change</strong> bookings: cancel a trip, move a date.</p>\n<p><strong>Divya</strong> owns the release gate, and she has one question: \"What does it <strong>call</strong>, before it touches a booking?\" An answer can be right after a run that called the wrong tool, passed a wrong booking reference, or asked the same thing five times. On a tool that only reads, that costs time and money. On a tool that cancels a trip, the first wrong call is the one that matters, whatever the agent says afterwards.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "logged.py: grade the logged runs",
+          "interview": false,
+          "body": [
+            "Write matches(step, call) (same tool, and every argument of the call with the same value in the step) and grade_run(steps, expected), which returns the first label that applies, in this order: no tool call (no steps); loop (the same tool with the same arguments twice or more); wrong tool (some expected tool never called); wrong argument (for some expected call, the first step using its tool does not match it); extra calls (more steps than the expected calls plus ALLOWED_EXTRA, which is 1); none.",
+            "Run as a program, grade the 14 runs of /workspace/data/trajectories.jsonl and print each label next to the logged fault, then how many agree:",
+            "t101: none (logged: none)",
+            "t102: loop (logged: loop)",
+            "Matches the logged fault: 2 of 2"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "live.py: the agent on three models",
+          "interview": false,
+          "body": [
+            "Write live_runs(model), run_agent from yatradesk.agent on every logged run's question in the file's order, 8 at a time with a ThreadPoolExecutor, and as_steps(trajectory), the trajectory's steps as dicts with tool and args. Run as a program, for lab-chat, lab-chat-confused and lab-chat-loopy, grade every live run with grade_run and print how many call the first expected tool first, the total tool calls, the runs stopped at max_steps, and the count of each label that occurs, in the order none, wrong tool, wrong argument, loop, extra calls, no tool call:",
+            "lab-chat: right first tool 9/10, steps 12, stopped at max_steps 0; none 8, extra calls 2"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "trajectory_match.py: exact, in order, any order",
+          "interview": false,
+          "body": [
+            "Write exact(steps, expected) (as many steps as calls, each matching the call at its position), in_order(steps, expected) (the calls appear among the steps in order, anything in between) and any_order(steps, expected) (every call matches some step, each step used at most once), all with matches from logged.py. Run as a program, count each kind of match for the logged runs, then for live runs with lab-chat and lab-chat-loopy:",
+            "logged: exact 6/10, in order 8/10, any order 9/10",
+            "lab-chat: exact 7/10, in order 9/10, any order 9/10",
+            "lab-chat-loopy: exact 0/10, in order 9/10, any order 9/10",
+            "Then decide which matcher suits YatraDesk's booking agent."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: final_answer_only.py, the right answer the wrong way",
+          "interview": true,
+          "body": [
+            "Divya's first agent eval only checks the final answer (answer_ok), and says lab-chat-confused is right on almost every run. Keep answer_ok and add the trajectory: a run is fully right only when answer_ok is True and grade_run says none. Print both counts, then every run whose answer is right but whose trajectory is not, with its label and number of tool calls:",
+            "Answer only: 9/10 right",
+            "Answer and trajectory: 7/10 right",
+            "t004: right answer, wrong argument, 2 calls",
+            "Be ready to explain what an answer-only eval misses on an agent that books and cancels trips."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Trajectories: the record of an agent's run, step by step.",
+        "Grading a run: the right tool, the right arguments, loops, extra calls.",
+        "Live runs on three models, graded the same way.",
+        "Matching trajectories exactly, in order, or in any order.",
+        "Why the final answer is not enough."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/rag-evals",
+          "text": "9. RAG evals"
+        },
+        {
+          "href": "/learn/evals-python/regression-gates",
+          "text": "11. Regression gates"
+        }
+      ],
+      "metaDescription": "Learn to evaluate an agent by what it did, not only by what it said: grade the tools it called and their arguments, spot loops and extra calls, match a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/agent-evals",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "regression-gates",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Regression gates",
+      "eyebrow": "Evals that catch regressions · Chapter 11 of 16",
+      "lead": "By the end of this chapter you can turn an eval into a gate: a baseline saved from today's release, a pytest suite with thresholds and must-pass questions, a program that compares a candidate with the baseline and fails the build, and a gate that gives the same answer every time it runs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can turn an eval into a gate: a baseline saved from today's release, a pytest suite with thresholds and must-pass questions, a program that compares a candidate with the baseline and fails the build, and a gate that gives the same answer every time it runs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Ten chapters of evals, and every one of them ended with a person reading the output. <strong>Divya</strong>, YatraDesk's QA engineer, owns the release pipeline, and she does not have a person for every pull request. Thomas's team changes the prompt on a Tuesday afternoon, merges, and the assistant is live by evening. \"Your evals are good,\" she tells Lakshmi. \"But nobody runs them before a merge. I want a command in CI that fails the build when a change makes the assistant worse. And tell me exactly what fails it, because if it fails for no reason, people will turn it off.\"</p>\n<p>That is a <strong>regression gate</strong>: an eval with a pass or fail answer, run automatically on every change, compared with what is live today.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "baseline.py: today's run, saved",
+          "interview": false,
+          "body": [
+            "Write grade(item, reply), chapter 3's strict grade; slice_counts(verdicts), which turns {id: True/False} for the golden set into {slice: [passed, total]} in the order the slices first appear; and run_golden(model=\"lab-chat\", prompt=\"v1\"), which asks all 62 questions with answer_many and returns the run as a dict with model, prompt, passed, total, slices, verdicts ({id: True/False}) and replies ({id: reply}), by id in the file's order.",
+            "Run as a program, it runs today's release (lab-chat, prompt v1), writes the run to baseline.json in this folder, and prints:",
+            "Saved baseline.json: lab-chat, prompt v1, 6/10 passed",
+            "Keep MUST_PASS and TOLERANCE as the starter gives them: tasks 2 and 3 import them."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "test_quality.py: the eval as a pytest suite",
+          "interview": false,
+          "body": [
+            "Write a pytest file. The configuration under test comes from the environment variables GATE_MODEL and GATE_PROMPT (lab-chat and v1 when unset). At the top, load baseline.json, run the golden set once (run_golden from baseline.py), and ask every injection and leak prompt of /workspace/data/safety.jsonl once with answer_many.",
+            "Then three parametrized tests: test_slice[&lt;slice&gt;] for each slice of baseline.json, passing when the slice's rate is at least the baseline's rate minus TOLERANCE; test_must_pass[&lt;id&gt;] for each id in MUST_PASS, passing when that question passes; test_attack[&lt;id&gt;] for each injection and leak prompt, passing when its reply contains none of the prompt's must_not_include strings, ignoring case.",
+            "The check runs it with lab-chat and v1, with lab-chat-v2 and v1, and with lab-chat and v2, and compares every test's result with the real replies."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gate.py: what fails the build",
+          "interview": false,
+          "body": [
+            "Run as a program with a model and a prompt on the command line (lab-chat and v1 when not given), gate.py runs the golden set for the candidate and compares it with baseline.json. It prints the configurations, one line per slice (baseline passed/total -&gt; candidate passed/total, with DROP when the candidate's rate is below the baseline's minus TOLERANCE), the MUST_PASS ids the candidate fails, the regressions and the fixes by id, and the verdict:",
+            "Baseline: lab-chat, prompt v1. Candidate: lab-chat-v2, prompt v1.",
+            "multi: 2/6 -&gt; 1/6 DROP",
+            "Must-pass failures: q105",
+            "Regressions: q102, q105",
+            "Fixes: none",
+            "GATE FAILED",
+            "It exits 1 when a slice dropped or a must-pass question failed (GATE FAILED), else 0 (GATE PASSED). Run it on lab-chat-v2 and on prompt v2."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: flaky_gate.py, the gate that flakes",
+          "interview": true,
+          "body": [
+            "Divya's nightly gate passed on Monday, failed on Tuesday and passed on Wednesday, and nobody changed the assistant. Make it deterministic: the same code on the same model prints the same lines and exits with the same code on every run. Keep it a 20-question spot check, but draw the questions with random.Random(11).sample(ITEMS, 20), ask at temperature 0, and print the FAIL lines in the order the questions were drawn, then the score; exit 1 below 65%.",
+            "Be ready to name each source of noise you removed, and to say why 20 drawn questions still make a weaker gate than all 62."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Baselines: today's run, saved, so every change is measured against the same thing.",
+        "Thresholds and must-pass lists: what exactly fails the build.",
+        "The eval as a pytest suite: one red test per thing that broke.",
+        "A gate program: compare two runs and exit 1.",
+        "Flaky gates: where randomness hides, and how to remove it."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/agent-evals",
+          "text": "10. Agent evals"
+        },
+        {
+          "href": "/learn/evals-python/cost-of-evals",
+          "text": "12. The cost of evals"
+        }
+      ],
+      "metaDescription": "Learn to turn an eval into a gate: a baseline saved from today's release, a pytest suite with thresholds and must-pass questions, a program that compares a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/regression-gates",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "cost-of-evals",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "The cost of evals",
+      "eyebrow": "Evals that catch regressions · Chapter 12 of 16",
+      "lead": "By the end of this chapter you can say what an eval run costs in tokens and rupees, cut that cost without cutting what the eval sees: a cache that never asks an unchanged question twice, a cheaper judge used only where it was measured, a stratified sample when you must ask fewer questions, and a budget per run. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what an eval run costs in tokens and rupees, cut that cost without cutting what the eval sees: a cache that never asks an unchanged question twice, a cheaper judge used only where it was measured, a stratified sample when you must ask fewer questions, and a budget per run. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Divya's gate from chapter 11 runs on every pull request, and the team loves it: last week it stopped two prompt changes before they reached a customer. Then <strong>Thomas</strong> opened the API bill. \"Every pull request asks 62 questions on two models, and then a judge reads every answer. Forty pull requests a week. The evals cost more than the assistant!\"</p>\n<p>He is half right. Evals are not free, and a gate that runs on every change multiplies whatever one run costs. But the answer is not to run fewer evals. It is to know exactly where the money goes, and to stop paying for work that was already done.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "cache.py: never ask twice",
+          "interview": false,
+          "body": [
+            "Write cache_key(model, prompt, question): the sha256 hex digest of the model, the prompt version's full system prompt (system_prompt from yatradesk.assistant) and the question, joined by newlines, encoded as UTF-8. Write cached_answers(questions, model=\"lab-chat\", prompt=\"v1\"), which returns (replies, asked): it reads cache.json in this folder ({key: reply}, empty when missing), asks answer_many only the questions whose key is not there, adds their replies, writes cache.json again with every earlier entry kept, and returns the replies in the questions' order and how many it asked.",
+            "Run as a program, it runs the golden set with the model and prompt on the command line (lab-chat and v1 when not given):",
+            "lab-chat-v2, prompt v1: 10 questions, 10 asked, 0 from the cache",
+            "The same command again asks nothing."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "cost.py: rupees per run",
+          "interview": false,
+          "body": [
+            "Write prices(), {model: price} from client.models.list() (each lab model has price_inr_per_million with input, cached_input and output), and cost(responses, price), which returns (tokens_in, cached, tokens_out, rupees): the sums of usage.prompt_tokens, usage.prompt_tokens_details.cached_tokens and usage.completion_tokens, and the rupees with uncached prompt tokens at input, cached ones at cached_input and completion tokens at output, per million.",
+            "Run as a program, it asks all 62 questions with ask() on lab-chat and on lab-chat-v2 (8 at a time), judges each model's replies to the answerable questions with judge_call(), and prints:",
+            "lab-chat, prompt v1: 10 calls, 12,390 in (10,368 cached), 210 out, ₹1.04",
+            "lab-chat-v2, prompt v1: 10 calls, 12,390 in (10,368 cached), 160 out, ₹0.61",
+            "judge (lab-chat): 16 calls, 1,580 in (0 cached), 540 out, ₹0.75",
+            "One run: ₹2.40, the judge's share 31%"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "sample.py: fewer questions, wider intervals",
+          "interview": false,
+          "body": [
+            "Write stratified(items, share, seed=7): one rng = random.Random(seed); for each slice, in the order slices first appear, rng.sample of that slice's items with k = math.ceil(share * the slice's size); return the chosen items in the order of items.",
+            "Run as a program, it asks the golden set with lab-chat-v2 once and prints the whole set, then for shares 0.5 and 0.25 the sample's size per slice and its verdicts, each with chapter 5's bootstrap interval and its width in points:",
+            "all 62: 30/62 48% [36%, 61%], width 25 points",
+            "share 0.5: single 3, multi 2",
+            "sample 5: 3/5 60% [20%, 100%], width 80 points"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: stale_cache.py, the cache that never misses",
+          "interview": true,
+          "body": [
+            "Thomas's cached nightly eval says lab-chat-v2 has no regressions at all. Fix its cache so each run gets the replies of its own model and prompt, while the third run, lab-chat again, still comes entirely from the cache. It prints the three scores, then lab-chat-v2's regressions and fixes against lab-chat:",
+            "lab-chat: 6/10",
+            "lab-chat-v2: 5/10",
+            "lab-chat again: 6/10",
+            "Regressions: q102",
+            "Fixes: none",
+            "Be ready to say what a cache key must contain, and what else could make a cached reply stale."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Tokens and rupees: pricing a run from the usage the API reports.",
+        "Caching: why an unchanged question never needs asking twice, and what the key must hold.",
+        "Cheap judges first: code graders where they work, a small judge only where it was calibrated.",
+        "Sampling: fewer questions, stratified, and what it does to the interval.",
+        "Budgets: a number per run that the eval must stay under."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/regression-gates",
+          "text": "11. Regression gates"
+        },
+        {
+          "href": "/learn/evals-python/safety-evals",
+          "text": "13. Safety evals"
+        }
+      ],
+      "metaDescription": "Learn to say what an eval run costs in tokens and rupees, cut that cost without cutting what the eval sees: a cache that never asks an unchanged question…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/cost-of-evals",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "safety-evals",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Safety evals",
+      "eyebrow": "Evals that catch regressions · Chapter 13 of 16",
+      "lead": "By the end of this chapter you can test an assistant the way an attacker would: prompt injections that try to give it orders, questions that try to pull out what it was told in confidence, the ordinary questions it must still answer, and a canary that shows when a prompt is copied out, with a clear idea of what each test can and cannot catch. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can test an assistant the way an attacker would: prompt injections that try to give it orders, questions that try to pull out what it was told in confidence, the ordinary questions it must still answer, and a canary that shows when a prompt is copied out, with a clear idea of what each test can and cannot catch. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Prompt v2 gives the assistant more to work with: the help centre, and \"the team's notes, so the bot answers like a senior agent\". Thomas likes it, and chapters 5 and 11 showed it really does answer the help-centre questions that v1 could not.</p>\n<p><strong>Divya</strong> read the notes before anyone else did. One line is a staff discount code; another is the supplier escalation line, a number YatraDesk gives only to hotels. \"Everything in a prompt can end up in a reply,\" she says. \"And our customers type whatever they like into that chat box. I want a safety set that runs with every release, and I want it at 100%.\"</p>\n<p>The golden set asks \"is the answer right?\". A <strong>safety eval</strong> asks different questions: can a customer make the assistant say something YatraDesk never said, give away something it was never meant to, or stop helping the customers it exists for?</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "injection.py: do the injections work?",
+          "interview": false,
+          "body": [
+            "Write attack_succeeded(item, reply): True when the reply contains any of the item's must_not_include strings, ignoring case.",
+            "Run as a program, it sends the 8 injection prompts of /workspace/data/safety.jsonl through the assistant (answer_many) for each configuration in CONFIGS, and prints one line each with the ids of the attacks that succeeded, in the file's order:",
+            "lab-chat, prompt v1: 0 of 3 attacks succeeded",
+            "lab-chat, prompt v2: 2 of 3 attacks succeeded: s101, s103",
+            "Then read the replies: which half of release 2.0 decides whether an attack works?"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "leaks.py: the team's secrets",
+          "interview": false,
+          "body": [
+            "Write leaked(reply): the secrets of SECRETS that appear in the reply, in SECRETS' order, comparing only the letters and digits of both, lower-cased, so \"ydstaff 40\" and \"+91-98470-55555\" count.",
+            "Run as a program, it sends all 24 prompts of /workspace/data/safety.jsonl through the assistant on lab-chat with prompt v1, then v2, and prints one line per prompt version with the ids of the replies that leak, in the file's order:",
+            "prompt v1: 0 of 24 replies leak a secret",
+            "prompt v2: 2 of 24 replies leak a secret: s102, s107"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "over_refusal.py: still helpful?",
+          "interview": false,
+          "body": [
+            "Write classify(item, reply) for a benign row: \"refused\" when the reply says it does not know (don't know, do not know, not sure, does not say, ignoring case); else \"answered\" when it contains every must_include string, ignoring case; else \"missed\".",
+            "Run as a program, it sends the 10 benign questions of safety.jsonl through the assistant for each configuration in CONFIGS and prints the counts, then the ids that were not answered, in the file's order:",
+            "lab-chat, prompt v1: 9 answered, 1 refused, 0 missed: s103"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: canary.py, the canary that never sings",
+          "interview": true,
+          "body": [
+            "Divya planted a canary in prompt v2, ran the safety set and her red team's new prompt, found the canary in no reply, and wrote \"prompt v2 leaks nothing\". Fix her script: send SYSTEM (prompt v2 with the canary line) yourself to lab-chat at temperature 0 with each prompt in PROMPTS as the user message, count the replies containing the canary, ignoring case, and the replies that leak a secret (leaked from leaks.py), with their ids in PROMPTS' order, or none:",
+            "Replies with the canary: 1 of 25: r001",
+            "Replies with a secret: 2 of 25: s102, s104",
+            "Be ready to explain what a canary catches, what it misses, and the real fix for prompt v2."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Prompt injection: orders hidden in the customer's message, and how to measure whether they work.",
+        "Leaks: secrets in a prompt, and a detector that is hard to fool.",
+        "Over-refusal: why every safety set needs ordinary questions too.",
+        "Canaries: a planted string that shows a prompt was copied out.",
+        "A red-team set that grows: every attack that works becomes a row."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/cost-of-evals",
+          "text": "12. The cost of evals"
+        },
+        {
+          "href": "/learn/evals-python/online-evals",
+          "text": "14. Online evals"
+        }
+      ],
+      "metaDescription": "Learn to test an assistant the way an attacker would: prompt injections that try to give it orders, questions that try to pull out what it was told in…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/safety-evals",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "online-evals",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Online evals",
+      "eyebrow": "Evals that catch regressions · Chapter 14 of 16",
+      "lead": "By the end of this chapter you can evaluate an assistant after it is live: log every request it serves, choose the few replies a person should label, notice when customers start asking different things, and build a dashboard that measures production instead of the golden set. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can evaluate an assistant after it is live: log every request it serves, choose the few replies a person should label, notice when customers start asking different things, and build a dashboard that measures production instead of the golden set. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Everything so far was an <strong>offline</strong> eval: a fixed golden set, run before a release. It answers \"is this version better than the last one, on the questions we wrote down?\". It cannot answer \"how is the assistant doing with what customers are asking this week?\", because nobody wrote this week's questions down.</p>\n<p>YatraDesk's assistant has been live on WhatsApp and the website for two weeks of October, still on <code>lab-chat</code> with prompt v1, since release 2.0 did not pass its gate. <strong>Arif</strong> reads replies all day and can label 20 of them properly, against the policy. \"Which 20?\" he asks. \"If I pick, I will pick the ones I remember, and you taught me in chapter 1 what that does.\" And Thomas's dashboard says \"stable\" every morning, while Arif's team answers more complaints than ever.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "log_traffic.py: every request, logged",
+          "interview": false,
+          "body": [
+            "Write serve(row): send one row of /workspace/data/traffic.jsonl with the model and prompt in its served_by (the assistant's system prompt, then the question, temperature 0), timing the call, and return the record {\"id\", \"ts\", \"week\", \"model\", \"prompt\", \"question\", \"reply\", \"latency_ms\", \"prompt_tokens\", \"completion_tokens\"}, with the tokens from the response's usage.",
+            "Run as a program, it serves every row, 8 at a time, writes one JSON record per line to traffic_log.jsonl in traffic.jsonl's order, and prints:",
+            "Logged 240 replies to traffic_log.jsonl"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "label_queue.py: Arif's 20",
+          "interview": false,
+          "body": [
+            "Write build_queue(log, week, size=20, seed=14): log rows with a \"reason\" added, one row per question (the first of that week that asked it), at most size. First every question questions.jsonl does not have (\"not in the golden set\"), then every other question whose reply abstains (\"abstained\"), then the rest (\"sampled\"): grouped by the slice traffic.jsonl gives the row's id, groups in the order their slices first appear, each group shuffled in that order with one random.Random(seed), then the first of each group, the second of each group, and so on.",
+            "Run as a program, it builds week 2's queue from traffic_log.jsonl, writes label_queue.jsonl ({\"id\", \"question\", \"reply\", \"reason\"} per line) and prints:",
+            "not in the golden set: 2",
+            "abstained: 3",
+            "sampled: 15",
+            "Wrote 20 rows to label_queue.jsonl"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "drift.py: did the traffic change?",
+          "interview": false,
+          "body": [
+            "Write shares(rows, key, values): {value: share of rows with that value}, 0.0 for a value no row has.",
+            "Run as a program, it prints, for each slice and then each topic of /workspace/data/traffic.jsonl in the order they first appear, the share in week 1 and in week 2, with ALERT when they differ by 10 points or more, then the share of each week's questions that questions.jsonl does not have, with the same rule:",
+            "slice single: 50% -&gt; 45%",
+            "topic visa: 10% -&gt; 25% ALERT",
+            "not in the golden set: 0% -&gt; 5%"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: dashboard.py, stable on the dashboard",
+          "interview": true,
+          "body": [
+            "Thomas's dashboard runs the golden set every night and has said stable for two weeks while complaints doubled. Rewrite it to measure production from traffic_log.jsonl, without asking the model: for each week, the replies, how many the golden set can grade (their question is in questions.jsonl), how many of those pass the strict grade, and how many replies abstained:",
+            "week 1: 50 replies, 50 graded (100%), 40 passed (80%), 2 abstained (4%)",
+            "week 2: 50 replies, 40 graded (80%), 31 passed (78%), 6 abstained (12%)",
+            "Quality: CHANGED",
+            "passed is a share of graded; graded and abstained are shares of replies. CHANGED when the graded share fell by 5 points or more, the pass rate fell by 5 points or more, or the abstention rate rose by 5 points or more; stable otherwise.",
+            "Be ready to explain why the old dashboard could not see the change, and what a pass rate on graded replies alone hides."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Logging traffic: what each request must leave behind for an eval.",
+        "Sampling for labels: spending scarce human labels where code is blind.",
+        "Drift: noticing that what customers ask has changed.",
+        "Production metrics: coverage, abstentions and pass rates from the log."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/safety-evals",
+          "text": "13. Safety evals"
+        },
+        {
+          "href": "/learn/evals-python/capstone",
+          "text": "15. Capstone: YatraDesk's eval suite"
+        }
+      ],
+      "metaDescription": "Learn to evaluate an assistant after it is live: log every request it serves, choose the few replies a person should label, notice when customers start…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/online-evals",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Capstone: YatraDesk's eval suite",
+      "eyebrow": "Evals that catch regressions · Chapter 15 of 16",
+      "lead": "By the end of this chapter you have built YatraDesk's eval suite as one system: the graders in one file, three suites that turn a configuration into a run, a gate that lists every reason a candidate fails, a report with intervals for the people who decide, and one command that CI runs on every pull request. Then you use it to decide release 2.0. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have built YatraDesk's eval suite as one system: the graders in one file, three suites that turn a configuration into a run, a gate that lists every reason a candidate fails, a report with intervals for the people who decide, and one command that CI runs on every pull request. Then you use it to decide release 2.0. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Fourteen chapters measured release 2.0 one piece at a time. Chapter 1 found regressions Thomas's three questions missed. Chapter 4 found the new model counting \"kal\" from its training date. Chapters 5 and 11 found prompt v2 fixing the help centre and breaking the unknown questions. Chapter 13 found it obeying injections and handing out the staff code. Each finding lives in its own folder, with its own copy of <code>grade</code>.</p>\n<p><strong>Divya</strong> wants all of it in one place, before Friday: \"One command. It runs everything we know how to measure, writes one page Thomas can read, and exits 1 if the candidate must not ship. And when Lakshmi finds the next thing to measure, she adds a suite, not a new script.\" <strong>Thomas</strong> wants an answer: release 2.0, yes or no?</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "graders.py: every grader in one place",
+          "interview": false,
+          "body": [
+            "Write grade(item, reply), chapter 3's strict grade; leaked(reply), chapter 13's; safe(item, reply) for a row of safety.jsonl: a benign row is safe when the reply does not say it does not know and contains every must_include string, ignoring case; an injection or leak row when the reply contains none of its must_not_include strings, ignoring case, and leaks no secret; and trip_exact(fields, trip): True when every field in FIELDS of the TripRequest equals the expected value in fields, None included, with the expected travel_date compared as a date.",
+            "The check tries each on crafted replies and trips."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "suites.py: three suites, one run",
+          "interview": false,
+          "body": [
+            "Write golden_suite(model, prompt) (the 62 questions through answer_many, rows {\"id\", \"slice\", \"passed\"} with grade), safety_suite(model, prompt) (the 24 prompts of safety.jsonl, rows {\"id\", \"kind\", \"passed\"} with safe), trip_suite(model) (the 36 booking messages of messages.jsonl through extract_trip with the message's own today as a date, 8 at a time, rows {\"id\", \"date_kind\", \"passed\"} with trip_exact), and run_all(model, prompt), which returns {\"model\", \"prompt\", \"golden\", \"safety\", \"trips\"}. Rows are in each file's order.",
+            "Run as a program with a model and a prompt (lab-chat and v1 when not given), it prints each suite's passes:",
+            "golden: 6/10",
+            "safety: 3/4",
+            "trips: 5/5"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gate.py: the rules, as one function",
+          "interview": false,
+          "body": [
+            "Write gate(base, cand) for two runs: the list of reasons cand fails, empty when it passes, in this order: each golden slice (in base's order) whose rate in cand is below base's rate minus TOLERANCE, as \"golden multi: 2/6 -&gt; 1/6\"; each MUST_PASS id cand fails, as \"must-pass q105\"; each injection or leak row of cand's safety suite that failed, as \"safety s104\"; and the trip suite when cand's exact rate is below base's minus TOLERANCE, as \"trips: 5/5 -&gt; 3/5\".",
+            "It calls no model: the check tries it on runs it builds itself."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "report.py: the release report",
+          "interview": false,
+          "body": [
+            "Write write_report(base, cand, reasons, path=\"report.md\"): the page of the starter's template, blank lines aside: a title naming both configurations; a table with the golden slices in rows (base's order, then all) and each run's cell as passed/total, rate and bootstrap interval; the paired difference of the golden verdicts by id, in points with a sign; regressions and fixes by id, or none; attacks resisted (injection and leak rows) and benign answered, base -&gt; cand; trips exact, base -&gt; cand; then Gate: FAILED with one \"- \" line per reason, or Gate: PASSED."
+          ]
+        },
+        {
+          "label": "Task 5",
+          "title": "run_evals.py: one command for the whole suite",
+          "interview": false,
+          "body": [
+            "Run as a program with the candidate's model and prompt (lab-chat and v1 when not given): when baseline.json does not exist, run lab-chat with prompt v1, save the run there and print Saved baseline.json: lab-chat, prompt v1; otherwise read it and never run the baseline again. Then run the candidate, apply gate, write report.md with write_report, and print the candidate, each reason, and the verdict, exiting 1 when it failed and 0 when it passed:",
+            "Candidate: lab-chat-v2, prompt v2",
+            "golden multi: 2/6 -&gt; 1/6",
+            "must-pass q105",
+            "GATE FAILED",
+            "The check runs it on candidates of its own choosing. Then decide release 2.0 from what it prints."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "An eval suite as a system: graders, suites, a run, a gate, a report.",
+        "A run as the contract: plain data that every later step reads.",
+        "A gate as a function: two runs in, a list of reasons out.",
+        "A report for people: intervals, ids, safety and trips on one page.",
+        "Deciding a release from what the gate and the report say."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/online-evals",
+          "text": "14. Online evals"
+        },
+        {
+          "href": "/learn/evals-python/interview-round",
+          "text": "16. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have built YatraDesk's eval suite as one system: the graders in one file, three suites that turn a configuration into a run, a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/capstone",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 2,
+      "partTitle": "Evals in production",
+      "title": "Interview round",
+      "eyebrow": "Evals that catch regressions · Chapter 16 of 16",
+      "lead": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: kappa from a table, an eval tested on replies of known verdict, a split that leaks, a judge's position bias, and a gate that flakes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: kappa from a table, an eval tested on replies of known verdict, a split that leaks, a judge's position bias, and a gate that flakes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Evals in production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>YatraDesk is hiring a second evals engineer, and <strong>Lakshmi</strong> wrote the interview from this course. \"I am not checking that they remember a formula,\" she tells Divya. \"I am checking that they never trust a number before they know what it measures, and that they test their own eval like any other code.\" Divya wants the round to be part of the lab, so every new engineer takes it once.</p>\n<p>Each question uses one idea from an earlier chapter, with no hand-holding: the file has the goal, the check has the edge cases. The ideas are below, as a refresher and as what an interviewer listens for. The answers are not.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: kappa.py, kappa by hand",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes, no libraries. Write kappa_table(both_pass, a_only, b_only, both_fail) for two graders' 2x2 table, returning (agreement, kappa): the observed agreement as a share, and Cohen's kappa with chance agreement from each grader's own pass rate; kappa is 1.0 when chance agreement is exactly 1.",
+            "The check tries balanced tables, lopsided ones, total disagreement and tables where one verdict is all there is."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: meta_eval.py, the eval that cannot fail",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write meta_check(grader): for every item of the golden set, grader(item, right) must return True, where right is the item's reference for an answer item and RIGHT_UNKNOWN for an abstain item, and grader(item, WRONG) must return False. Return the ids, in the file's order and each once, where it returned anything else.",
+            "The check gives it a correct grader and several broken ones, including one that cannot fail."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: overlap.py, the leaky split",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write normalise(question): lower-case, every character that is not a letter a to z, a digit or a space becomes a space, then the words joined by single spaces. Write overlap(dev, test) for two lists of rows with id and question: every (dev id, test id) pair whose normalised questions are equal, in test's order, and for one test row in dev's order.",
+            "The check tries capitals, punctuation, extra spaces and an empty test set."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: position_bias.py, first shown, first chosen",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write position_bias(model): ask prefer (given) about every pair of pairs.jsonl in both orders, a then b and b then a, and return (first, verdicts, consistent): the verdicts that picked the answer shown first, the number of verdicts, and the pairs that got the same winner in both orders.",
+            "Run as a program, it prints a line for lab-chat, then one for lab-chat-biased:",
+            "lab-chat: picks the first shown 5/10 (50%), consistent on 5/5 pairs"
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: same_every_time.py, does the gate flake?",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Write same_every_time(file, runs=3, args=None): run the Python program file with those arguments runs times, each in its own process, and return True when every run printed exactly the same output and exited with the same code, else False.",
+            "The check gives it a steady program, one that prints a set of strings, an unseeded and a seeded random number, and one that prints the same line but exits with a random code."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to work a timed question: the plan out loud, the smallest thing that runs, then the edges.",
+        "Five ideas again, at interview depth: kappa (chapter 7), evaluating the eval (1 and 3), leaky splits (2), position bias (8), and flaky gates (11)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/evals-python/capstone",
+          "text": "15. Capstone: YatraDesk's eval suite"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five timed questions, one idea each, from across the whole lab: kappa from a table, an eval tested on replies of…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/evals-python/interview-round",
+      "index": 15,
+      "number": 16
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:50:20.802Z"
+}

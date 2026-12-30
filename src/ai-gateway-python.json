@@ -1,0 +1,1788 @@
+{
+  "title": "Build an AI gateway",
+  "description": "Build the AI gateway every production team needs, in Python: one API over three providers, routing, retries, fallbacks, caching, rate limits, budgets, streaming and tracing, with asyncio and httpx.",
+  "story": "Jawab, a Kochi support desk, answers customers for six Kerala brands on three AI providers that fail, slow down and cost different amounts. You build Darwaza, its gateway, and replay a whole day of traffic against an SLO and a budget.",
+  "summary": "21 chapters and 83 tasks in Python. Each chapter is a short lesson and tasks with tests: you write real code in the browser, with AI suggestions and a tutor in the editor, a real terminal, and a Check that tells you when it works. The first 2 chapters are free with a Google or GitHub sign-in.",
+  "metaDescription": "Build the AI gateway every production team needs, in Python: one API over three providers, routing, retries, fallbacks, caching, rate limits, budgets, streaming and tracing, with asyncio and httpx. 21 hands-on chapters you build in the browser, with AI in the editor, a real terminal and tests. The first 2 are free.",
+  "teaches": [
+    "Put three provider APIs behind one shape with routing by measured cost and quality",
+    "Survive outages with timeouts, retries, fallbacks, a circuit breaker and hedging",
+    "Cut cost with caching and keep teams in line with rate limits, budgets, tracing and guardrails"
+  ],
+  "parts": [
+    {
+      "number": 1,
+      "title": "One API over three providers",
+      "chapters": [
+        "meet-darwaza",
+        "three-providers",
+        "one-error-shape",
+        "tokens-and-rupees",
+        "routing",
+        "timeouts-and-deadlines"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "When providers fail",
+      "chapters": [
+        "retries-and-backoff",
+        "fallbacks",
+        "circuit-breaker",
+        "hedging-the-tail"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Spend less",
+      "chapters": [
+        "exact-cache",
+        "semantic-cache",
+        "prompt-caching",
+        "rate-limits",
+        "budgets"
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Run it in production",
+      "chapters": [
+        "streaming",
+        "tracing-and-logs",
+        "guardrails",
+        "load-testing",
+        "capstone",
+        "interview-round"
+      ]
+    }
+  ],
+  "id": "ai-gateway-python",
+  "source": "https://labs.chaicode.com/learn/ai-gateway-python",
+  "chapterCount": 21,
+  "taskCount": 83,
+  "chapters": [
+    {
+      "slug": "meet-darwaza",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Meet Jawab, and Darwaza's first route",
+      "eyebrow": "Build an AI gateway · Chapter 1 of 21",
+      "lead": "By the end of this chapter you can say what an AI gateway is and why companies put one in front of their models, call a provider by hand and read what it sends back, build Darwaza's first route, replay real traffic through it, and judge it with the numbers a team agreed on before anything broke. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what an AI gateway is and why companies put one in front of their models, call a provider by hand and read what it sends back, build Darwaza's first route, replay real traffic through it, and judge it with the numbers a team agreed on before anything broke. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p><strong>Jawab</strong>, in Kochi, answers customers for six brands from Kerala: Kaapi Kottai's filter coffee, Nila Handlooms' kasavu sarees, Payyoli Snacks' banana chips, Thenga Naturals' coconut oil, Malabar Spice Box's pepper and Kayal Pickles' fish pickle. Its app does five jobs with AI: <strong>triage</strong> (what is this ticket about, how urgent), <strong>reply</strong> (a draft answer in the brand's voice), <strong>faq</strong> (a product question answered from the brand's facts), <strong>summary</strong> (a conversation, for the person taking it over) and <strong>translate</strong> (into Malayalam, Hindi or Tamil).</p>\n<p>Every one of those features calls an AI provider itself. Last Tuesday, Nimbus, the provider they all use, went down for forty minutes after lunch. Every brand's customers got nothing, and each request hung for six seconds before it failed. <strong>Anjali</strong>, Jawab's founder, wants that never to happen again. <strong>Lakshmi</strong>, who pays the bills, wants to know what each brand's AI costs, and wants it to cost less. <strong>Joseph</strong>, who is on call, wants to know what failed and why, without reading five codebases.</p>\n<p><strong>Farhan</strong>, the platform engineer, has the answer most companies arrive at: put <strong>one door</strong> in front of every model. Every AI request goes through it; behind it, the door decides which provider and which model answers, what happens when one fails, what may be cached, who has used how much, and what gets logged. That door is an <strong>AI gateway</strong> (LiteLLM, Portkey, OpenRouter and Cloudflare's AI Gateway are well-known ones). Farhan has named Jawab's <strong>Darwaza</strong>, and you will build it with him, in Python.</p>",
+      "lesson": "<h3>Three providers, three APIs</h3><p>Jawab has accounts with three providers. They do the same work and agree on almost nothing else:</p>\n<table><thead><tr><th>Provider</th><th>Speaks</th><th>Models</th><th>Price (₹ per million tokens, in / out)</th></tr></thead><tbody><tr><td><strong>Nimbus</strong></td><td>OpenAI's Chat Completions format</td><td>nimbus-large, nimbus-mini</td><td>250 / 1,000 and 15 / 60</td></tr><tr><td><strong>Kestrel</strong></td><td>Anthropic's Messages format</td><td>kestrel-pro, kestrel-swift</td><td>150 / 750 and 20 / 100</td></tr><tr><td><strong>Tara</strong></td><td>Google's Gemini format</td><td>tara-flash</td><td>8 / 32</td></tr></tbody></table>\n<p><code>lab providers</code> in the terminal lists them, with their limits and their cache prices. The lab has no internet, so these three are the lab's own stand-ins, at <code>$NIMBUS_BASE_URL</code>, <code>$KESTREL_BASE_URL</code> and <code>$TARA_BASE_URL</code>. Each speaks the real format it is named after, counts tokens its own way, bills at its own prices and fails in its own way, on a schedule the lab keeps (Nimbus's outage is at 14:00, every time). What they write is predictable, not a neural network: the same request always gets the same answer, which is how this lab can tell whether Darwaza gave a customer the right one. A gateway does not care what a model thinks; it cares where the request goes, how long it takes, what it costs and what happens when it fails. Those parts are real.</p>\n<h3>One request, by hand</h3><p>This is what each feature of Jawab's app does today. The first request of Tuesday was a summary for Payyoli Snacks. Send it to Nimbus with <a href=\"https://www.python-httpx.org\" rel=\"noreferrer\" target=\"_blank\">httpx</a>, the HTTP client this lab uses:</p>\n<pre><code>nimbus = PROVIDERS[\"nimbus\"]\nres = httpx.post(\n    f\"{nimbus.base_url}/v1/chat/completions\",\n    headers={\"authorization\": f\"Bearer {nimbus.api_key}\"},\n    json={\"model\": \"nimbus-large\", \"messages\": req[\"messages\"], \"max_tokens\": req[\"max_tokens\"]},\n)\nbody = res.json()</code></pre>\n<pre><code>Kavya wrote about delivery for order PS-54624. They need it before Saturday, and the warehouse has not confirmed yet.\ntokens: 162 in, 30 out\ncost: ₹0.0705\ntook: 428 ms</code></pre>\n<p>Three things came back besides the answer. <strong>Usage</strong>: Nimbus read 162 tokens and wrote 30. <strong>Price</strong>: providers bill per million tokens, input and output at different prices, so this one call cost 162 x ₹250 + 30 x ₹1,000, over a million: seven paise. <strong>Time</strong>: 428 ms, most of it Nimbus thinking. Task 1 does this call and prints all four lines.</p>\n<p><code>json=</code> turns the dictionary into the request's JSON body and sets its content type; <code>res.json()</code> turns Nimbus's reply back into a dictionary, so the answer is <code>body[\"choices\"][0][\"message\"][\"content\"]</code> and the tokens are in <code>body[\"usage\"]</code>. A request in this lab is a dictionary too: <code>day()[0].request[\"messages\"]</code>.</p>\n<h3>What a gateway is</h3><p>Today the same twenty lines live in every feature of Jawab's app, each with a copy of Nimbus's key. Changing provider means changing all of them. Retrying means five different retry loops. Nobody can say what Kaapi Kottai spent this week.</p>\n<p>A gateway turns that inside out. The app speaks <strong>one shape</strong> to Darwaza, whatever model answers. Both shapes are plain dictionaries, described in <code>/workspace/shared/jawab.py</code>:</p>\n<pre><code>class GatewayRequest(TypedDict):\n    team: str            # \"kaapi\", \"nila\", ...\n    feature: str         # \"triage\", \"reply\", ...\n    messages: list[Message]\n    max_tokens: NotRequired[int]\n    temperature: NotRequired[float]\n\n# GatewayResponse, one of:\n{\"ok\": True, \"text\": ..., \"model\": \"nimbus/nimbus-large\", \"usage\": {\"input\": 162, \"output\": 30}, \"cost_inr\": 0.0705}\n{\"ok\": False, \"status\": 503, \"error\": \"The server is temporarily unavailable. Please try again later.\"}</code></pre>\n<p><code>team</code> is the brand the request is for, <code>feature</code> the job. Darwaza answers with the text, the model that wrote it (<code>\"nimbus/nimbus-large\"</code>: provider, slash, model), what it used and what it cost. <code>jawab.py</code> also has <code>PROVIDERS</code> (the addresses and keys: <code>PROVIDERS[\"nimbus\"].base_url</code>) and <code>PRICES</code> (Lakshmi's price sheet: <code>PRICES[\"nimbus/nimbus-large\"].input</code>).</p>\n<p>Notice the second shape. A provider that fails is not an exception to Darwaza: it is an <strong>answer with a status</strong>. The app gets <code>{\"ok\": False, \"status\": 503, \"error\": ...}</code> and decides what to show the customer; nothing is raised across the door. When the connection itself fails and there is no status at all, Darwaza uses <strong>502</strong> (bad gateway: the door could not reach what is behind it). httpx raises an <code>httpx.HTTPError</code> then (<code>httpx.ConnectError</code> when nothing answers): catch it and return the 502.</p>\n<h3>Darwaza v0</h3><p>Farhan's first Darwaza has one route: everything to Nimbus's nimbus-large. That sounds like nothing, but it already moves the key, the provider's format and the cost into one place. Task 2 writes it: <code>handle(req)</code> sends the request to Nimbus and turns Nimbus's JSON into a <code>GatewayResponse</code>.</p>\n<p>One thing is new: <code>handle</code> is <strong>async</strong>. Darwaza is one door for every request of the app, and most of a request's time is spent waiting for a provider. With <code>async def handle</code> and <code>await client.post(...)</code>, while one request waits, Python works on the next: hundreds can wait at once on one thread. So Darwaza uses <code>httpx.AsyncClient</code> instead of <code>httpx.post</code>, made once at the top of the file and shared by every request (it keeps its connections to Nimbus open between requests):</p>\n<pre><code>client = httpx.AsyncClient(timeout=60)\n\nasync def handle(req: GatewayRequest) -&gt; GatewayResponse:\n    res = await client.post(...)</code></pre>\n<p>Why <code>timeout=60</code>? httpx stops waiting after <strong>5 seconds</strong> unless told otherwise, which is a decision about Darwaza that nobody made yet. Jawab's features wait up to a minute today, so v0 does too; chapter 6 chooses better numbers, on purpose.</p>\n<h3>Jawab's day, replayed</h3><p>One request tells you little. Jawab's real traffic does. <code>day()</code> in the shared code is Tuesday 3 November 2026, 09:00 to 21:00: <strong>626 requests</strong>, in order, each with its time, its team, its feature and its messages (<code>lab traffic</code>):</p>\n<pre><code>626 requests, 09:02:03 to 20:58:07\nby feature: summary 59, reply 187, triage 191, faq 121, translate 68\nby team:    payyoli 173, kayal 83, kaapi 138, malabar 72, nila 75, thenga 85</code></pre>\n<p><code>replay(handle, \"10:00\", \"11:00\")</code> is a <strong>load generator</strong>: it plays a slice of that day through your gateway. Twelve hours would take twelve hours, so it squeezes the day: <strong>a minute of Jawab's day passes in 25 ms</strong>, and the whole day in about 18 seconds. Only the gaps between requests shrink. Each request still takes its real time at the provider, and each is sent at its own moment whether or not earlier ones have answered, the way real customers behave. That is why <code>handle</code> must be async: a replay keeps dozens of requests waiting at once. Meanwhile the providers live through the same day: at 14:00 by the replay's clock, Nimbus goes down.</p>\n<p><code>replay</code> is async too, so a script that replays runs inside <code>async def main()</code>, started once with <code>asyncio.run(main())</code>. It returns a <strong>report</strong> (<code>print_report</code> prints it): what Jawab's customers got. Every result in <code>report.results</code> is one customer request, with its <code>.status</code> and how long it waited (<code>.ms</code>). Each expected answer is known in advance, so the report also counts answers that came back <strong>wrong</strong>.</p>\n<h3>The hour after lunch</h3><p>Task 3 replays a quiet hour and the hour and a half around the outage:</p>\n<pre><code>Darwaza v0, 10:00 to 11:00: 37 requests\n  answered  37 (100%)   failed 0   wrong 0\n  latency   p50 383 ms   p95 2,196 ms   p99 2,208 ms\n  spent     ₹4.96   provider calls 37 (0 errors)\nDarwaza v0, 13:30 to 15:00: 102 requests\n  answered  58 (56.9%)   failed 44   wrong 0\n  latency   p50 469 ms   p95 6,011 ms   p99 6,013 ms\n  spent     ₹5.85   provider calls 102 (44 errors)\n503s after lunch: 44</code></pre>\n<p>In the morning every request was answered, but even then 2 of 37 took over 2 seconds: Nimbus's large model has a <strong>slow tail</strong>. After lunch, 44 of 102 customers got a 503, each after <strong>six seconds</strong> of waiting. Kestrel and Tara were up the whole time, idle, because v0 only knows one door behind the door. Most of this lab is about what Darwaza does instead.</p>\n<h3>The numbers that matter</h3><p>\"Is it good?\" needs numbers agreed before anything broke. Joseph's are an <strong>SLO</strong>, a service level objective:</p>\n<ul><li><strong>Answered</strong>: at least <strong>99.5%</strong> of requests get an answer.</li><li><strong>p95 latency</strong>: at most <strong>1,000 ms</strong>. Sort every request's time; p95 is the one 95% of customers waited no longer than. Averages hide the slow tail; a percentile shows it. By <strong>nearest rank</strong>, p95 of n times is the one at position ceil(0.95 x n), counting from 1 (so index <code>math.ceil(0.95 * n) - 1</code> in a Python list).</li></ul>\n<p>Lakshmi adds a third: <strong>rupees per 1,000 answers</strong>, and a daily budget for each brand (<code>lab teams</code>): ₹27.50 a day across all six.</p>\n<p>One more word: <strong>refused</strong>. Later chapters give Darwaza rules of Jawab's own: a brand over the requests a minute it pays for, or over its budget for the day, is told no, on purpose. A refusal is not a failure, so the scorecard leaves it out of both numbers. The interview task writes the scorecard: v0 after lunch is <strong>56.9% answered with p95 6,011 ms</strong>, and misses the SLO by a long way.</p>\n<p>Over the whole day, measured: v0 answers <strong>86.1%</strong> (44 outage 503s, 39 rate limits during Payyoli's evening sale, 4 server errors), with <strong>p95 6,003 ms</strong>, and spends <strong>₹54.57</strong>. The Darwaza you finish in chapter 20 answers every request that is not refused, with <strong>p95 about 500 ms</strong>, for about a third of the rupees.</p>\n<h3>Your turn</h3><p>Call Nimbus by hand in task 1. Write Darwaza's first route in task 2 and try it with <code>lab replay gateway.py 10:00 10:30</code>. Replay the morning and the outage in task 3. In the interview question, score v0 against the SLO.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "first_call.py: one request, by hand",
+          "interview": false,
+          "body": [
+            "Before Darwaza exists, every feature of Jawab's app calls a provider itself. Do what they do, once: send the first request of Jawab's day (day()[0].request, from jawab) to Nimbus's nimbus-large with httpx.post, at f\"{PROVIDERS['nimbus'].base_url}/v1/chat/completions\", with the Bearer key and json={\"model\": \"nimbus-large\", \"messages\": ..., \"max_tokens\": ...}. Print, in this order:",
+            "the answer (body[\"choices\"][0][\"message\"][\"content\"])",
+            "tokens: P in, C out   (usage's prompt_tokens and completion_tokens)",
+            "cost: ₹X   (P times the input price plus C times the output price, over 1,000,000, from PRICES[\"nimbus/nimbus-large\"]; 4 decimals)",
+            "took: N ms   (from before the request to after the JSON, a whole number)"
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gateway.py: Darwaza v0, the first route",
+          "interview": false,
+          "body": [
+            "Write async def handle(req: GatewayRequest) -&gt; GatewayResponse, Darwaza's first version, with one client for every request at the top of the file: client = httpx.AsyncClient(timeout=60). Every request goes to Nimbus's nimbus-large with req[\"messages\"], \"max_tokens\": req.get(\"max_tokens\") and \"temperature\": req.get(\"temperature\").",
+            "A 200 becomes {\"ok\": True, \"text\", \"model\": \"nimbus/nimbus-large\", \"usage\": {\"input\", \"output\"}, \"cost_inr\"} (input is prompt_tokens, output completion_tokens, cost_inr in rupees at PRICES[\"nimbus/nimbus-large\"]).",
+            "Any other status becomes {\"ok\": False, \"status\", \"error\"}, with the provider's own body[\"error\"][\"message\"]. handle never raises: when the request itself fails (httpx.HTTPError), return {\"ok\": False, \"status\": 502, \"error\": str(e)}."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "two_windows.py: a quiet morning, and after lunch",
+          "interview": false,
+          "body": [
+            "Replay two slices of Jawab's day through handle (from gateway) with await replay(handle, start, end, label=\"Darwaza v0\") inside async def main(), run with asyncio.run(main()), and print each with print_report: first \"10:00\" to \"11:00\", then \"13:30\" to \"15:00\". Then print one line from the second report's results:",
+            "503s after lunch: N   (how many results have status 503)"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: scorecard.py, is v0 good enough?",
+          "interview": true,
+          "body": [
+            "Write def scorecard(results: list[Result], inr: float) -&gt; dict returning {\"answered\", \"p95\", \"inr_per_1000\", \"meets_slo\"}. Leave out results with refused True, then: answered is the % with ok True (one decimal); p95 is their ms by nearest rank (sorted, the value at position ceil(0.95 x count), counting from 1; not with the given percentile()); inr_per_1000 is inr / answers x 1,000 (two decimals); meets_slo is answered &gt;= 99.5 and p95 &lt;= 1000.",
+            "Under if __name__ == \"__main__\":, replay \"13:30\" to \"15:00\" through handle and print, from scorecard(report.results, report.inr):",
+            "answered: X%",
+            "p95: N ms",
+            "₹ per 1,000 answers: Y",
+            "SLO: met   (or SLO: missed)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Jawab's three providers, each with its own API, prices and troubles.",
+        "One request by hand: what a provider wants, and what it sends back.",
+        "What a gateway is: one shape in, many providers behind it.",
+        "Darwaza v0: the first route, async, with errors returned as answers.",
+        "Jawab's day, replayed: the load generator, and what Nimbus's outage did.",
+        "The numbers that matter: answered, p95 latency, rupees, and an SLO."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/three-providers",
+          "text": "2. Three providers, three APIs"
+        }
+      ],
+      "metaDescription": "Learn to say what an AI gateway is and why companies put one in front of their models, call a provider by hand and read what it sends back, build Darwaza's…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/meet-darwaza",
+      "index": 0,
+      "number": 1
+    },
+    {
+      "slug": "three-providers",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Three providers, three APIs",
+      "eyebrow": "Build an AI gateway · Chapter 2 of 21",
+      "lead": "By the end of this chapter you can call Nimbus, Kestrel and Tara through one function, call(\"provider/model\", req), explain what each provider's API wants and why their answers look different, and turn all three answers, token counts included, into one shape that nothing after Darwaza has to think about. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can call Nimbus, Kestrel and Tara through one function, call(\"provider/model\", req), explain what each provider's API wants and why their answers look different, and turn all three answers, token counts included, into one shape that nothing after Darwaza has to think about. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "4 tasks",
+        "Python",
+        "Free chapter"
+      ],
+      "why": "<p>In chapter 1, Nimbus went down at 14:00 and 44 of Jawab's customers got a 503 after six seconds. Kestrel and Tara were up the whole time. <strong>Anjali</strong> asks the obvious question: why didn't Darwaza just send those requests to Kestrel?</p>\n<p>Because Darwaza v0 can only speak to Nimbus. Its one route builds Nimbus's request and reads Nimbus's answer. Kestrel and Tara do the same work, but they want a different URL, a different key header, the system prompt in a different place, different role names, and they answer in a different JSON with token counts that mean slightly different things. Send Kestrel a request built for Nimbus and it says 400.</p>\n<p>Every gateway starts here. LiteLLM, Portkey and OpenRouter all have one <strong>adapter</strong> per provider: a small piece of code that turns the gateway's one request into that provider's request, and that provider's answer back into the gateway's one answer. <strong>Farhan</strong> wants Darwaza to have three, so that every later chapter (routing, fallbacks, caching) can treat a model as just a name: <code>\"kestrel/kestrel-swift\"</code>.</p>",
+      "lesson": "<h3>Three APIs for one job</h3><p>Here is the same summary request (the first of Jawab's day) as each provider wants it. Same work, three shapes:</p>\n<table><thead><tr><th></th><th>Nimbus</th><th>Kestrel</th><th>Tara</th></tr></thead><tbody><tr><td>Real API it copies</td><td>OpenAI's Chat Completions</td><td>Anthropic's Messages</td><td>Google's Gemini <code>generateContent</code></td></tr><tr><td>URL</td><td><code>/v1/chat/completions</code></td><td><code>/v1/messages</code></td><td><code>/v1beta/models/tara-flash:generateContent</code></td></tr><tr><td>Key</td><td><code>authorization: Bearer ...</code></td><td><code>x-api-key: ...</code> and a <code>kestrel-version</code> header</td><td><code>x-tara-api-key: ...</code></td></tr><tr><td>System prompt</td><td>a message with role <code>system</code></td><td>a top-level <code>system</code> field</td><td><code>systemInstruction: {parts: [{text}]}</code></td></tr><tr><td>Turns</td><td><code>messages: [{role, content}]</code></td><td><code>messages</code>, only <code>user</code> and <code>assistant</code></td><td><code>contents: [{role, parts: [{text}]}]</code>, roles <code>user</code> and <code>model</code></td></tr><tr><td>Most tokens out</td><td><code>max_tokens</code>, optional</td><td><code>max_tokens</code>, <strong>required</strong></td><td><code>generationConfig.maxOutputTokens</code></td></tr></tbody></table>\n<p>Where the lab's names differ from the real ones, it is only the names: Anthropic's version header is <code>anthropic-version</code>, and Gemini's key header is <code>x-goog-api-key</code>. The shapes are the real ones, so an adapter you write here works against the real APIs with those two names changed.</p>\n<p>Nimbus is the easy one: Darwaza's <code>messages</code> are already in OpenAI's shape, which is why so many gateways use it as their own format. The other two need translating.</p>\n<h3>What a provider says when the shape is wrong</h3><p>Send Kestrel the Nimbus-shaped request, with the system prompt as a message, and this comes back (real output):</p>\n<pre><code>400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"messages: Unexpected role \\\"system\\\". The Messages API accepts a top-level `system` parameter, not \\\"system\\\" as an input message role.\"}}</code></pre>\n<p>Leave out <code>max_tokens</code>, or the version header, and Kestrel says which:</p>\n<pre><code>400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"max_tokens: Field required\"}}\n400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"kestrel-version: header is required\"}}</code></pre>\n<p>Kestrel requires <code>max_tokens</code> because it will not guess how long you are willing to pay for. Jawab's app nearly always sends <code>max_tokens</code>, but a gateway must not break when it does not: send a default (1024) for Kestrel.</p>\n<p>Tara has no <code>assistant</code>. A conversation with an earlier answer in it must call that turn <code>model</code>:</p>\n<pre><code>400 {\"error\":{\"code\":400,\"message\":\"Please use a valid role: user, model.\",\"status\":\"INVALID_ARGUMENT\"}}</code></pre>\n<p>Three providers, three error shapes too. Chapter 3 is about that; for now, every one of them puts its message in <code>body[\"error\"][\"message\"]</code>.</p>\n<h3>Adapters: one request in, three out</h3><p>An adapter is a plain function: Darwaza's <code>GatewayRequest</code> in, and out everything <code>httpx</code> needs to send it, in a small dataclass:</p>\n<pre><code>@dataclass\nclass Built:\n    url: str\n    headers: dict[str, str]\n    body: dict\n\nto_kestrel(\"kestrel-swift\", req)</code></pre>\n<pre><code>Built(url='http://127.0.0.1:11500/kestrel/v1/messages',\n      headers={'x-api-key': 'kes-...-key', 'kestrel-version': '2026-01-15'},\n      body={'model': 'kestrel-swift', 'max_tokens': 160,\n            'system': 'Summarise this support conversation for the person taking it over, ...',\n            'messages': [{'role': 'user', 'content': 'Customer (Kavya): My order PS-54624 ...'}],\n            'temperature': 0.2})</code></pre>\n<p>(Trimmed, and the key masked.) The system message has moved out of <code>messages</code> into <code>system</code>. Jawab's requests have one system message; if one ever has two, join their texts. An adapter never sends a field the request did not have: no <code>system</code> when there is no system message, no <code>temperature</code> when the app gave none. <code>req.get(\"temperature\")</code> is <code>None</code> when the key is missing, so test for that before you add it. There is no <code>content-type</code> header: <code>client.post(url, json=body)</code> adds <code>content-type: application/json</code> itself.</p>\n<p>Keeping adapters as plain functions that only <strong>build</strong> a request has a payoff later: chapter 8 builds a request again for the next provider when one fails, and chapter 16 builds the streaming version. Only <code>call</code> touches the network.</p>\n<h3>Three answers, one shape</h3><p>Here is what came back for that summary (real, trimmed):</p>\n<pre><code>nimbus   {\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Kavya wrote about delivery ...\"},\"finish_reason\":\"stop\"}],\n          \"usage\":{\"prompt_tokens\":162,\"completion_tokens\":30,\"prompt_tokens_details\":{\"cached_tokens\":0}}}\nkestrel  {\"content\":[{\"type\":\"text\",\"text\":\"Kavya wrote about delivery ...\"}],\"stop_reason\":\"end_turn\",\n          \"usage\":{\"input_tokens\":176,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":33}}\ntara     {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Kavya wrote about delivery ...\"}]},\"finishReason\":\"STOP\"}],\n          \"usageMetadata\":{\"promptTokenCount\":142,\"candidatesTokenCount\":27}}</code></pre>\n<p><code>res.json()</code> turns each into a Python dictionary. Darwaza reads all three into one tuple, <code>(text, finish, usage)</code>:</p>\n<ul><li><strong>text</strong>: Nimbus's first choice; Kestrel's <code>content</code> is a list of blocks, so join the text of every block of type <code>text</code>; Tara's first candidate's <code>parts</code>, joined.</li><li><strong>finish</strong>: <code>\"stop\"</code> when the model finished, <code>\"length\"</code> when it hit the most tokens it was allowed and was cut off mid-sentence. Nimbus says <code>length</code>, Kestrel <code>max_tokens</code>, Tara <code>MAX_TOKENS</code>. A cut-off answer matters later: chapter 11 never caches one.</li><li><strong>usage</strong>: next.</li></ul>\n<p>A key that may be missing is read with <code>.get</code>: <code>body[\"usage\"][\"x\"]</code> raises <code>KeyError</code> when there is no <code>x</code>, and a reader that crashes on a valid answer is worse than none.</p>\n<h3>Usage that means the same thing</h3><p>Each provider counted the same summary differently: 162 tokens in for Nimbus, 176 for Kestrel, 142 for Tara. That is not a bug. Every provider has its own tokenizer, and the lab's three are as different as real ones are (chapter 4 measures them). The provider's count is the one you are billed for, so Darwaza always takes the provider's own number.</p>\n<p>There is a subtler difference. Both Nimbus and Kestrel have a <strong>prompt cache</strong> (chapter 13): when the start of a prompt is the same as a recent request's, they charge much less for those tokens. They report it differently. Here is a Thenga reply sent twice to nimbus-mini (real):</p>\n<pre><code>{\"prompt_tokens\": 1392, \"completion_tokens\": 41, \"total_tokens\": 1433, \"prompt_tokens_details\": {\"cached_tokens\": 0}}\n{\"prompt_tokens\": 1392, \"completion_tokens\": 41, \"total_tokens\": 1433, \"prompt_tokens_details\": {\"cached_tokens\": 1280}}</code></pre>\n<p>The second time, 1,280 of the 1,392 prompt tokens came from Nimbus's cache. <strong>Nimbus's <code>prompt_tokens</code> includes the cached ones.</strong> Kestrel's <code>input_tokens</code> <strong>leaves them out</strong>: it reports cache reads and cache writes in their own fields. If Darwaza copied both numbers into <code>usage[\"input\"]</code>, a cached Nimbus call would look ten times dearer than it was.</p>\n<p>So Darwaza's usage has one meaning, whoever answered:</p>\n<table><thead><tr><th>usage key</th><th>means</th><th>Nimbus</th><th>Kestrel</th><th>Tara</th></tr></thead><tbody><tr><td><code>input</code></td><td>input billed at the <strong>full price</strong></td><td><code>prompt_tokens - cached_tokens</code></td><td><code>input_tokens</code></td><td><code>promptTokenCount</code></td></tr><tr><td><code>cached</code></td><td>read from the prompt cache</td><td><code>cached_tokens</code></td><td><code>cache_read_input_tokens</code></td><td>none</td></tr><tr><td><code>cache_write</code></td><td>written to the cache</td><td>none</td><td><code>cache_creation_input_tokens</code></td><td>none</td></tr><tr><td><code>output</code></td><td>written by the model</td><td><code>completion_tokens</code></td><td><code>output_tokens</code></td><td><code>candidatesTokenCount</code></td></tr></tbody></table>\n<p>That second Thenga call becomes <code>{\"input\": 112, \"output\": 41, \"cached\": 1280}</code>. Chapter 1's v0 used <code>prompt_tokens</code> as input; from now on Darwaza uses this table, and chapter 4 prices each part at its own rate.</p>\n<h3>call: any model by name</h3><p>From here on, a model in Darwaza is a <strong>target</strong>: <code>\"provider/model\"</code>, like <code>\"tara/tara-flash\"</code>. <code>build(target, req)</code> splits the name at the slash and picks the adapter; <code>call(target, req)</code> sends it and reads the answer into an <code>Attempt</code>, one try at one target:</p>\n<pre><code>@dataclass\nclass Attempt:\n    ok: bool\n    model: str          # the target\n    text: str = \"\"\n    usage: dict = field(default_factory=lambda: {\"input\": 0, \"output\": 0})\n    finish: str = \"stop\"\n    error: dict | None = None   # {\"provider\", \"status\", \"message\"}</code></pre>\n<p>Like chapter 1's <code>handle</code>, <code>call</code> never raises: a provider's error status comes back as <code>ok=False</code> with the provider's own message, and a request that fails on the way (<code>httpx.HTTPError</code>: nothing answered) as status 502. <code>call</code> uses one <code>httpx.AsyncClient</code> made at the top of the file, as v0 does, so the connections to the providers stay open from one call to the next. Chapter 3 gives every error one shape and decides which are worth trying again; chapter 8 uses <code>call</code> to move to the next provider when one fails.</p>\n<h3>The same request through all three</h3><p>Sent at the same moment to the three small models, the day's first summary (real):</p>\n<pre><code>nimbus/nimbus-mini: 162 in, 30 out, 152 ms\nkestrel/kestrel-swift: 176 in, 33 out, 100 ms\ntara/tara-flash: 142 in, 27 out, 333 ms</code></pre>\n<p>All three wrote the same words: \"Kavya wrote about delivery for order PS-54624. They need it before Saturday, and the warehouse has not confirmed yet.\" The lab's providers answer the same request the same way every time, whoever is asked; a real model does not, which is why Jawab's traffic day checks for the words a right answer contains, not whole answers. What does differ is real: the token counts (each provider's own), and the speed: kestrel-swift starts writing in about 70 ms, tara-flash in about 240 ms. Chapter 5 uses exactly that to route.</p>\n<p>To send them at the same moment, make the three coroutines first and hand them all to <code>asyncio.gather</code>, which runs them together and returns their results <strong>in the order you gave them</strong>, whichever finished first:</p>\n<pre><code>rows = await asyncio.gather(*(timed(t, req) for t in SMALL))</code></pre>\n<p>The whole comparison takes as long as the slowest provider. Awaiting them one by one in a <code>for</code> loop takes the sum of the three: each <code>await</code> waits for its call to finish before the next one starts.</p>\n<h3>Trying a real provider</h3><p>The lab has no internet, so its providers are stand-ins. On your own machine, with your own key, the same adapters talk to the real APIs: point <code>to_nimbus</code> at <code>https://api.openai.com</code>, <code>to_kestrel</code> at <code>https://api.anthropic.com</code> with the header <code>anthropic-version: 2023-06-01</code>, and <code>to_tara</code> at <code>https://generativelanguage.googleapis.com</code> with <code>x-goog-api-key</code>. Never put a real key in a file you share; read it from the environment (<code>os.environ[\"OPENAI_API_KEY\"]</code>).</p>\n<h3>Your turn</h3><p>Write the three request adapters in task 1 and the three answer readers in task 2. In task 3, put them together in <code>build</code> and <code>call</code>. In the interview question, send one request to all three providers at once and show that your adapters really are interchangeable.</p>",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "adapters.py: one request, three shapes",
+          "interview": false,
+          "body": [
+            "Write a dataclass Built(url, headers, body) and three plain functions that return one: to_nimbus(model, req), to_kestrel(model, req) and to_tara(model, req), with model the name alone (\"kestrel-swift\") and the addresses and keys from PROVIDERS.",
+            "Nimbus: f\"{base_url}/v1/chat/completions\", authorization: Bearer key, body {model, messages, max_tokens, temperature}.",
+            "Kestrel: f\"{base_url}/v1/messages\", x-api-key and kestrel-version (os.environ[\"KESTREL_VERSION\"]) headers, body {model, max_tokens, system, messages, temperature}: the system messages' text in system, only the user and assistant turns in messages.",
+            "Tara: f\"{base_url}/v1beta/models/{model}:generateContent\", x-tara-api-key header, body {\"systemInstruction\": {\"parts\": [{\"text\"}]}, \"contents\": [{\"role\", \"parts\": [{\"text\"}]}], \"generationConfig\": {\"maxOutputTokens\", \"temperature\"}}.",
+            "Trap: Kestrel requires max_tokens (send 1024 when the request has none), and a system role in its messages is a 400; Tara's roles are user and model (an assistant turn is model). Leave out what the request does not have."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "replies.py: three answers, one shape",
+          "interview": false,
+          "body": [
+            "Write from_nimbus(body), from_kestrel(body) and from_tara(body), plain functions each turning a provider's 200 JSON (a dict) into a tuple (text, finish, usage).",
+            "text: Nimbus's choices[0][\"message\"][\"content\"]; Kestrel's content blocks of type text, joined; Tara's candidates[0][\"content\"][\"parts\"] texts, joined.",
+            "finish: \"length\" for Nimbus's length, Kestrel's max_tokens and Tara's MAX_TOKENS; otherwise \"stop\".",
+            "usage: {\"input\", \"output\", \"cached\", \"cache_write\"}, where input is the input billed at the full price, cached the tokens read from the prompt cache, cache_write those written to it.",
+            "Trap: Nimbus's prompt_tokens includes its cached_tokens (in prompt_tokens_details, sometimes missing), so take them out of input; Kestrel's input_tokens already leaves out cache_read_input_tokens and cache_creation_input_tokens."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "call.py: any model by its name",
+          "interview": false,
+          "body": [
+            "Write a dataclass Attempt(ok, model, text, usage, finish, error), def build(target, req), which splits a target such as \"tara/tara-flash\" at the slash and returns that provider's request from adapters.py, and async def call(target, req) -&gt; Attempt, which posts it with one module-level httpx.AsyncClient (the url, the headers, json= the body).",
+            "A 200 becomes Attempt(True, target, text, usage, finish), read with replies.py.",
+            "Any other status becomes ok False with error {\"provider\", \"status\", \"message\"}, the message the provider's own body[\"error\"][\"message\"].",
+            "Trap: call never raises: when the request itself fails (httpx.HTTPError), return status 502 and the error's message."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: three_ways.py, one question, three providers",
+          "interview": true,
+          "body": [
+            "Write async def compare(req) -&gt; list[dict]: send req with call to \"nimbus/nimbus-mini\", \"kestrel/kestrel-swift\" and \"tara/tara-flash\", all three at the same time, and return one row each, in that order: {\"target\", \"ok\", \"text\", \"input\", \"output\", \"ms\"}, with the usage call gave and the ms from before that call to after it (a failed call: ok False, its message as text, 0 tokens).",
+            "Under if __name__ == \"__main__\":, compare the day's first triage request (day(features=[\"triage\"])[0].request) and print:",
+            "nimbus/nimbus-mini: P in, C out, N ms",
+            "kestrel/kestrel-swift: P in, C out, N ms",
+            "tara/tara-flash: P in, C out, N ms",
+            "same answer: yes   (or same answer: no, when the three texts differ)",
+            "Trap: one after another takes the sum of the three; at the same time takes as long as the slowest."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What each provider's API wants: the URL, the key, the system prompt, the roles, and the required fields.",
+        "Adapters: one request in, three requests out.",
+        "One answer shape: text, finish and usage, the same whoever answered.",
+        "Usage that means the same thing: why Nimbus's input tokens and Kestrel's input tokens are not the same number.",
+        "call(target, req): any model, by its provider/model name.",
+        "asyncio.gather: three calls at once, as long as the slowest."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/meet-darwaza",
+          "text": "1. Meet Jawab, and Darwaza's first route"
+        },
+        {
+          "href": "/learn/ai-gateway-python/one-error-shape",
+          "text": "3. Errors in one shape"
+        }
+      ],
+      "metaDescription": "Learn to call Nimbus, Kestrel and Tara through one function, call(\"provider/model\", req), explain what each provider's API wants and why their answers look…",
+      "free": true,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/three-providers",
+      "index": 1,
+      "number": 2
+    },
+    {
+      "slug": "one-error-shape",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Errors in one shape",
+      "eyebrow": "Build an AI gateway · Chapter 3 of 21",
+      "lead": "By the end of this chapter you can read any error from Nimbus, Kestrel or Tara and say in one word what kind of failure it is, whether trying again could help, and how long the provider asked Darwaza to wait. You can also decide what Jawab's app should be told, without the app ever learning a provider's private codes. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read any error from Nimbus, Kestrel or Tara and say in one word what kind of failure it is, whether trying again could help, and how long the provider asked Darwaza to wait. You can also decide what Jawab's app should be told, without the app ever learning a provider's private codes. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza can now call three providers. Every later chapter has to decide what to do when a call fails: try the same provider again (chapter 7), move to the next one (chapter 8), stop sending to a provider that keeps failing (chapter 9). Those decisions need one question answered first: <strong>what kind of failure was this?</strong></p>\n<p>Today Darwaza cannot answer it. Here is what the three providers sent back when each was asked to slow down, after a 350 ms wait was due (real output, headers trimmed to the ones that matter):</p>\n<pre><code>nimbus 429 {\"retry-after\": \"1\", \"retry-after-ms\": \"350\"}\n  {\"error\":{\"message\":\"Rate limit reached for nimbus-mini on requests per min (RPM/TPM): Limit 3000, Used 3000. Please try again in 350ms.\",\"type\":\"rate_limit_exceeded\",\"param\":null,\"code\":\"rate_limit_exceeded\"}}\nkestrel 429 {\"retry-after\": \"1\"}\n  {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"This request would exceed the rate limit for your organization of 4800 requests per minute. Please wait and try again.\"}}\ntara 429 {}\n  {\"error\":{\"code\":429,\"message\":\"Resource has been exhausted (e.g. check quota). Quota exceeded for requests per minute.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"0.35s\"}]}}</code></pre>\n<p>The same situation, three JSON shapes, and three different ways of saying \"wait 350 ms\". And the status codes do not line up either: Kestrel says <strong>529</strong> when it is overloaded, a code no other provider uses, and Tara says <strong>400</strong>, not 401, when the key is wrong.</p>\n<p><strong>Joseph</strong>, on call, wants one thing from Darwaza's errors: at 2 am, a word he can act on. \"rate_limited, wait 350 ms\" or \"auth: our key is wrong\", not three vendors' JSON. This chapter gives every error <strong>one shape</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "retry_after.py: \"try again in...\" in three dialects",
+          "interview": false,
+          "body": [
+            "Write def retry_after_of(headers, body) -&gt; int | None: how long the provider asked Darwaza to wait, in milliseconds, or None when it did not say.",
+            "Look in this order: the retry-after-ms header (milliseconds, Nimbus), the retry-after header (seconds, x 1,000: Nimbus and Kestrel), then Tara's body: the entry of error's details list whose \"@type\" ends in \"google.rpc.RetryInfo\", whose retryDelay is seconds as text (\"0.35s\" is 350).",
+            "Trap: Nimbus sends both headers, and retry-after is rounded up to a whole second, so read retry-after-ms first. The body may be None or have no details: never raise."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "normalize.py: every error in one shape",
+          "interview": false,
+          "body": [
+            "Write a dataclass ProviderError(provider, status, kind, retryable, message, retry_after_ms=None) and def normalize_error(provider, status, headers, body) -&gt; ProviderError.",
+            "kind from the status: 429 rate_limited, 529 overloaded, 503 unavailable, 504 or 408 timeout, any other 5xx server, 401 or 403 auth, 404 not_found, any other 4xx bad_request.",
+            "retryable is True for rate_limited, overloaded, server, unavailable, timeout, network and dropped, False for bad_request, auth and not_found. retry_after_ms is retry_after_of from retry_after.py. message is the provider's body[\"error\"][\"message\"], or f\"HTTP {status}\" when there is none.",
+            "Trap: Tara answers a wrong key with a 400 whose message mentions the API key: that is auth, not bad_request."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "call.py: call, with one error shape",
+          "interview": false,
+          "body": [
+            "Write async def call(target, req) -&gt; Attempt again, with a failed Attempt's error now a ProviderError. Use build, client, Attempt and the readers from darwaza.py (given).",
+            "A 200 is Attempt(True, target, text, usage, finish). Any other status is Attempt(False, target, error=normalize_error(provider, res.status_code, res.headers, body)).",
+            "Trap: when the request itself fails (httpx.HTTPError) there is no status at all: return ProviderError(provider, 502, \"network\", True, message), with message str(e), or type(e).__name__ when that is empty. call never raises."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: gateway.py, what status does the app get?",
+          "interview": true,
+          "body": [
+            "Write async def handle(req) -&gt; GatewayResponse: call req[\"model\"] when the app names one, else \"nimbus/nimbus-large\".",
+            "An answer is {\"ok\": True, \"text\", \"model\", \"usage\", \"finish\"}. A failure is {\"ok\": False, \"status\", \"error\": the provider's message, \"kind\", \"retry_after_ms\" (only when there is one)}, with status by kind: bad_request 400; rate_limited 429; auth and not_found 502; timeout 504; overloaded, unavailable, server, network and dropped 503.",
+            "Trap: the app never sees a provider's own code (a 529, or Tara's 400 for a wrong key): a provider refusing Darwaza's own key is Darwaza's problem, not the app's request."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Why providers fail, and the kinds of failure a gateway sees.",
+        "Retryable or not: which failures can go away if you try again.",
+        "\"Try again in...\": the three forms of retry-after.",
+        "normalize_error: any provider's error as one ProviderError.",
+        "What the app is told: one status per kind, never a provider's code."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/three-providers",
+          "text": "2. Three providers, three APIs"
+        },
+        {
+          "href": "/learn/ai-gateway-python/tokens-and-rupees",
+          "text": "4. Tokens and rupees"
+        }
+      ],
+      "metaDescription": "Learn to read any error from Nimbus, Kestrel or Tara and say in one word what kind of failure it is, whether trying again could help, and how long the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/one-error-shape",
+      "index": 2,
+      "number": 3
+    },
+    {
+      "slug": "tokens-and-rupees",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Tokens and rupees",
+      "eyebrow": "Build an AI gateway · Chapter 4 of 21",
+      "lead": "By the end of this chapter you can price any call to the paisa, cache discounts included, guess a request's tokens before sending it and say how far off the guess is for each provider, add up what each of Jawab's brands spent and match it to the providers' bill, and say the most a request can cost before it is sent. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can price any call to the paisa, cache discounts included, guess a request's tokens before sending it and say how far off the guess is for each provider, add up what each of Jawab's brands spent and match it to the providers' bill, and say the most a request can cost before it is sent. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Lakshmi</strong> runs Jawab's finance. Every month three invoices arrive, one from each provider, and none of them says which brand the money was for. Kaapi Kottai pays Jawab for its support; Nila Handlooms pays less; each brand has an AI budget for the day (<code>lab teams</code>: ₹6 for Kaapi, ₹2.50 for Nila, ₹27.50 across all six). Lakshmi wants three things:</p>\n<ul><li>what <strong>each brand</strong> spent today, in rupees;</li><li>that Darwaza's figures <strong>agree with the invoices</strong>, to the paisa, so she can trust them;</li><li>and later (chapter 15), that no brand goes over its budget, which means knowing what a request <strong>might</strong> cost <strong>before</strong> it is sent.</li></ul>\n<p>Darwaza already reads each provider's usage into one shape (chapter 2). But chapter 1's v0 priced every input token at the full price, and that is wrong as soon as a provider's cache is involved: a cached token on Nimbus costs a quarter, and Kestrel has two cache prices of its own. This chapter turns usage into rupees properly, and then turns rupees into something Lakshmi can act on.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "cost.py: what one call cost",
+          "interview": false,
+          "body": [
+            "Write def cost_inr(target, usage) -&gt; float, the rupees for one call at PRICES[target] (rupees per million tokens): usage[\"input\"] at the full input price (.input), usage[\"cached\"] at the cache-read price (Nimbus's .cached_in or Kestrel's .cache_read), usage[\"cache_write\"] at Kestrel's .cache_write price, and usage[\"output\"] at .output, added up and divided by 1,000,000.",
+            "Trap: \"cached\" and \"cache_write\" may be missing (count them as 0), and Tara has no cache prices at all (they are None). Pricing cached tokens at the full price makes a cached call look up to four times dearer than the bill."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "estimate.py: tokens, before sending",
+          "interview": false,
+          "body": [
+            "Write def estimate_tokens(messages) -&gt; int: for each message its characters / 4 rounded up, plus 4; then 3 more for the request.",
+            "Under if __name__ == \"__main__\":, send each of the day's first 20 requests (day()[:20]) with call from darwaza.py to \"nimbus/nimbus-mini\", \"kestrel/kestrel-swift\" and \"tara/tara-flash\". A request's error is (estimate - counted) / counted, where counted is every input token the provider reported (usage's input + cached + cache_write). Print, per provider, the average error in %, one decimal, with its sign:",
+            "nimbus: estimate off by +X%",
+            "kestrel: estimate off by -Y%",
+            "tara: estimate off by +Z%",
+            "Trap: counted must include the cached tokens: a cached request still had all of them read."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "spend.py: rupees per brand",
+          "interview": false,
+          "body": [
+            "Write an async gateway function that awaits handle (darwaza.py) and adds \"cost_inr\" (cost_inr(r[\"model\"], r[\"usage\"]), from cost.py) to each answer, passing failures on as they are. Replay \"10:00\" to \"12:00\" through it. Add up the answered results' cost_inr and count the answers per team, and print one line per team, most rupees first:",
+            "team: ₹X (N answers)   (4 decimals)",
+            "then:",
+            "Darwaza's sum: ₹X   (all teams, 2 decimals)",
+            "providers billed: ₹Y   (report.inr, 2 decimals)",
+            "Trap: the two totals must agree; they do only if every answer is priced from its own usage at the providers' prices."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: worst_case.py, the most it can cost",
+          "interview": true,
+          "body": [
+            "Write def worst_case_inr(target, req) -&gt; float: estimate_tokens(req[\"messages\"]) at the full input price plus req's max_tokens (1024 when there is none) at the output price, over 1,000,000, at PRICES[target]. It sends nothing.",
+            "Under if __name__ == \"__main__\":, for the day's first reply (day(features=[\"reply\"])[0].request), print, 4 decimals, for nimbus/nimbus-large, nimbus/nimbus-mini, kestrel/kestrel-pro, kestrel/kestrel-swift and tara/tara-flash in that order:",
+            "TARGET: at most ₹X",
+            "then:",
+            "cheapest worst case: TARGET",
+            "Trap: the worst case assumes no cache discount and every allowed output token; use the request's own max_tokens when it has one."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "How providers bill: per million tokens, input and output apart, and cached tokens at their own prices.",
+        "cost_inr(target, usage): one call, priced to the paisa.",
+        "Counting tokens before sending: a cheap estimate, and how wrong it is for each provider.",
+        "Rupees per brand: Darwaza's sums, checked against the bill.",
+        "The worst case: the most a request can cost, before anything is sent."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/one-error-shape",
+          "text": "3. Errors in one shape"
+        },
+        {
+          "href": "/learn/ai-gateway-python/routing",
+          "text": "5. Routing by task, cost and latency"
+        }
+      ],
+      "metaDescription": "Learn to price any call to the paisa, cache discounts included, guess a request's tokens before sending it and say how far off the guess is for each…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/tokens-and-rupees",
+      "index": 3,
+      "number": 4
+    },
+    {
+      "slug": "routing",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Routing by task, cost and latency",
+      "eyebrow": "Build an AI gateway · Chapter 5 of 21",
+      "lead": "By the end of this chapter you can measure which models do which of Jawab's jobs right, how fast and for how much, turn those measurements into a route table, and send each request to the model that fits its job. You will cut Jawab's bill by a third without one wrong answer. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can measure which models do which of Jawab's jobs right, how fast and for how much, turn those measurements into a route table, and send each request to the model that fits its job. You will cut Jawab's bill by a third without one wrong answer. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 4 gave <strong>Lakshmi</strong> her numbers, and they are not good: everything goes to nimbus-large, the most expensive model of the five, and the whole day costs <strong>₹54.28</strong> against a budget of ₹27.50. Most of Jawab's requests are small jobs: put a ticket in a category, look up a fact, translate a short reply. A model that costs a sixteenth as much might do them just as well. Or it might not, and then customers get wrong answers, which <strong>Anjali</strong> will not accept to save a few rupees.</p>\n<p><strong>Joseph</strong> has a third concern: speed. A customer typing in Kaapi Kottai's chat widget is waiting for the FAQ answer; nobody is waiting for the summary that goes to the next agent's screen. The fastest model for one is not the cheapest for the other.</p>\n<p>This is <strong>routing</strong>: choosing, for each request, the model that does its job right, as cheaply and as fast as the job needs. Every serious gateway does it (OpenRouter, Portkey and LiteLLM all route by name, by alias and by rules). Darwaza can now call any of five models by name (chapter 2) and price every answer (chapter 4). What it lacks is the knowledge of which model is good for what, and the rule that uses it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "quality.py: which model is good enough for which job?",
+          "interview": false,
+          "body": [
+            "Write async def measure(target, start, end) -&gt; list[dict]: replay start..end with every request sent to target (a gateway that returns await handle({**req, \"model\": target}), handle from darwaza.py), and return one dict per feature (triage, reply, faq, summary, translate) from that feature's results with ok True: {\"target\", \"feature\", \"requests\", \"wrong\" (right False), \"p50\" (percentile of their ms, 50), \"inr_per_answer\" (their cost_inr added up over requests; 0 if none)}.",
+            "Under if __name__ == \"__main__\":, measure nimbus/nimbus-large, nimbus/nimbus-mini, kestrel/kestrel-pro, kestrel/kestrel-swift and tara/tara-flash on 11:00 to 13:00, and print for each, features in that order (₹ with 4 decimals):",
+            "TARGET: wrong triage A, reply B, faq C, summary D, translate E",
+            "p50 triage N ms, reply N ms, faq N ms, summary N ms, translate N ms",
+            "₹ per answer triage X, reply X, faq X, summary X, translate X",
+            "Trap: count only answered results: a failed request is not a wrong answer, and has no time or price that says anything about the model."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "routes.py: the route table",
+          "interview": false,
+          "body": [
+            "From quality.py's measurements, write ROUTES (for each feature, the targets to use, best first), ALIASES (fast: the fastest model, cheap: the cheapest on the price sheet, smart: a large model) and def route(req) -&gt; list[str]: the app's named model (req[\"model\"], resolved through ALIASES) first, then the feature's route without it; a feature with no route uses reply's.",
+            "The rules for each list: only models with no wrong answers for the feature; only small ones (nimbus-mini, kestrel-swift, tara-flash) when any small one is right; triage and faq fastest first (p50, a customer is waiting); every other feature cheapest first per answer, as measured.",
+            "Trap: the price sheet is not the bill: compare the measured rupees per answer, which include the providers' caches. And route returns a new list: it never changes ROUTES."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gateway.py: Darwaza, routed",
+          "interview": false,
+          "body": [
+            "Write async def handle(req) -&gt; GatewayResponse: send req with call (darwaza.py) to route(req)[0] (routes.py) and answer with respond(attempt) (darwaza.py), which prices an answer and gives a failure the app's status. One call per request.",
+            "Under if __name__ == \"__main__\":, replay 10:00 to 12:00 through handle with the label \"Darwaza, routed\" and print the report.",
+            "Trap: the app's named model or alias still comes first: use route, not the table directly."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pick.py, routes from measurements",
+          "interview": true,
+          "body": [
+            "Write def pick_routes(rows) -&gt; dict[str, list[str]]: for each feature in rows, the targets with requests &gt; 0 and wrong 0; only the small ones (nimbus/nimbus-mini, kestrel/kestrel-swift, tara/tara-flash) if any of those is small; triage and faq ordered by p50, every other feature by inr_per_answer, lowest first.",
+            "Under if __name__ == \"__main__\":, measure all five models (measure from quality.py) on 15:00 to 17:00 and print one line per feature, in the order triage, reply, faq, summary, translate:",
+            "FEATURE: TARGET, TARGET, ...",
+            "Trap: a model with no answers for a feature was not measured on it: leave it out, even though its wrong count is 0."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Measuring quality: each model on each job, on real traffic, counting wrong answers.",
+        "Speed and cost per job: p50 and rupees per answer, measured, not read from a price sheet.",
+        "A route table: for each feature, the models to use, best first.",
+        "Aliases and named models: fast, cheap, smart, and an app that asks for a model by name.",
+        "What routing saves, measured on Jawab's day."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/tokens-and-rupees",
+          "text": "4. Tokens and rupees"
+        },
+        {
+          "href": "/learn/ai-gateway-python/timeouts-and-deadlines",
+          "text": "6. Timeouts and deadlines"
+        }
+      ],
+      "metaDescription": "Learn to measure which models do which of Jawab's jobs right, how fast and for how much, turn those measurements into a route table, and send each request to…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/routing",
+      "index": 4,
+      "number": 5
+    },
+    {
+      "slug": "timeouts-and-deadlines",
+      "partNumber": 1,
+      "partTitle": "One API over three providers",
+      "title": "Timeouts and deadlines",
+      "eyebrow": "Build an AI gateway · Chapter 6 of 21",
+      "lead": "By the end of this chapter you can stop Darwaza from waiting on a provider that has stopped answering, size a timeout to the model it guards, give a whole request one deadline however many providers it tries, and say what a call you gave up on still costs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can stop Darwaza from waiting on a provider that has stopped answering, size a timeout to the model it guards, give a whole request one deadline however many providers it tries, and say what a call you gave up on still costs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: One API over three providers",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Routing (chapter 5) moved most of Jawab's traffic off Nimbus, but replies still go to nimbus-large, and at 14:00 Nimbus goes down again. It does not fail fast. Every request <strong>hangs for six seconds</strong>, then gets a 503. Here is 13:30 to 14:30 through Darwaza as it is (real):</p>\n<pre><code>Darwaza, routed, 13:30 to 14:30: 83 requests\n  answered  69 (83.1%)   failed 14   wrong 0\n  latency   p50 133 ms   p95 6,004 ms   p99 6,008 ms\n  spent     ₹3.78   provider calls 83 (14 errors)</code></pre>\n<p>Fourteen customers waited six seconds each for nothing. <strong>Joseph</strong>'s SLO says p95 at most 1,000 ms; this hour's p95 is six times that. And six seconds is the lab's outage: a real provider in trouble can hold a connection open for a minute or more before anything says no.</p>\n<p>Darwaza cannot make Nimbus answer. It can decide <strong>how long it is willing to wait</strong>, and then stop. That is a <strong>timeout</strong>. Every later chapter needs it: a retry (chapter 7) or a move to another provider (chapter 8) is only possible once Darwaza has stopped waiting for the first one.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "timed_call.py: a call that stops waiting",
+          "interview": false,
+          "body": [
+            "Write async def call_within(target, req, timeout_ms) -&gt; Attempt: call's steps (build, await client.post, res.json(), a reader or normalize_error, from darwaza.py) inside async with asyncio.timeout(timeout_ms / 1000). When the time runs out (TimeoutError), return Attempt(False, target, error=ProviderError(provider, 504, \"timeout\", True, message)); any other failure of the request (httpx.HTTPError) is a network error (502), as in call. Never raise.",
+            "Under if __name__ == \"__main__\":, with day(features=[\"reply\"], teams=[\"nila\"])[0].request: set_clock(\"14:10\"), call_within \"nimbus/nimbus-large\" with 1000 ms, reset_clock(); then call_within \"kestrel/kestrel-pro\" with 150 ms. For each, print what happened (\"answered\" or the error's kind), how long it took, and what the providers billed meanwhile (ledger()[\"total\"][\"inr\"] after minus before, 4 decimals):",
+            "nimbus/nimbus-large at 14:10: KIND after N ms, billed ₹X",
+            "kestrel/kestrel-pro, 150 ms timeout: KIND after N ms, billed ₹X",
+            "Trap: running out of time is not a network failure: catch TimeoutError on its own. And httpx's own timeout= is per phase, not for the whole call: use asyncio's."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gateway.py: a timeout for every call",
+          "interview": false,
+          "body": [
+            "Write TIMEOUT_MS, a timeout for each of the five targets, at least twice the model's p50 on Jawab's day (the starter has chapter 5's numbers) and at most 1,500 ms.",
+            "Write async def handle(req) -&gt; GatewayResponse: call_within (timed_call.py) route(req)[0] with TIMEOUT_MS[target], then respond(attempt) (darwaza.py).",
+            "Under if __name__ == \"__main__\":, replay 13:50 to 14:50 through handle with the label \"Darwaza with timeouts\" and print the report.",
+            "Trap: a timeout below twice a model's p50 cuts off ordinary answers, which are billed anyway."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: deadline.py, two timeouts, one deadline",
+          "interview": true,
+          "body": [
+            "Write async def try_in_order(targets, req, deadline_ms) -&gt; Attempt: set one deadline before the first attempt (loop.time() + deadline_ms / 1000); for each target in order, stop if the deadline has passed, otherwise call_within with the smaller of TIMEOUT_MS[target] (gateway.py) and the milliseconds left, and return the first answer. When none answers, return the last attempt's error.",
+            "Trap: with timeouts alone, two attempts can take the sum of their timeouts; the deadline must cut the second one short, and no attempt may start after it."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Why a hung call is worse than a failed one, and what it costs Jawab.",
+        "asyncio.timeout: a limit on a whole block of awaits.",
+        "Why httpx's own timeout= is not a deadline: it is per phase.",
+        "A timeout as an error: kind timeout, retryable.",
+        "Sizing a timeout to the model: long enough for an ordinary answer, short enough to matter.",
+        "A deadline for the whole request, across several attempts.",
+        "What giving up costs: an abandoned answer is still billed."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/routing",
+          "text": "5. Routing by task, cost and latency"
+        },
+        {
+          "href": "/learn/ai-gateway-python/retries-and-backoff",
+          "text": "7. Retries, backoff and jitter"
+        }
+      ],
+      "metaDescription": "Learn to stop Darwaza from waiting on a provider that has stopped answering, size a timeout to the model it guards, give a whole request one deadline however…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/timeouts-and-deadlines",
+      "index": 5,
+      "number": 6
+    },
+    {
+      "slug": "retries-and-backoff",
+      "partNumber": 2,
+      "partTitle": "When providers fail",
+      "title": "Retries, backoff and jitter",
+      "eyebrow": "Build an AI gateway · Chapter 7 of 21",
+      "lead": "By the end of this chapter you can say which provider errors are worth trying again and which are not, how long to wait before the next try, why every client waiting the same time is a problem, how a deadline caps the waiting, and how a retry budget stops retries from making an outage worse. Darwaza will retry, and you will measure what that bought. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say which provider errors are worth trying again and which are not, how long to wait before the next try, why every client waiting the same time is a problem, how a deadline caps the waiting, and how a retry budget stops retries from making an outage worse. Darwaza will retry, and you will measure what that bought. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: When providers fail",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza now sends each feature to the right model (chapter 5) and gives up on a slow attempt (chapter 6). On a normal afternoon it still loses customers. <strong>Joseph</strong> replayed 15:00 to 18:00 through it:</p>\n<pre><code>Darwaza, chapter 6, 15:00 to 18:00: 104 requests\n  answered  96 (92.3%)   failed 8   wrong 0\n  latency   p50 276 ms   p95 507 ms   p99 704 ms\n  spent     ₹7.42   provider calls 104 (6 errors)</code></pre>\n<p>Six of the eight failures were a provider's bad moment: four <strong>529 Overloaded</strong> from Kestrel and two <strong>500</strong>s, one from Nimbus and one from Tara. None of them was down. Each was busy or hiccupped for a moment, said so, and Darwaza passed the error straight to the customer (as a 503: chapter 3's statuses for the app). <strong>Anjali</strong> asks the obvious question: if Kestrel was fine a second later, why did nobody ask it again?</p>\n<p><strong>Farhan</strong> agrees, and adds the warning every platform engineer learns the hard way: a retry is the easiest reliability feature to write and the easiest to get wrong. Done carelessly, retries turn a provider's bad second into a bad hour. This chapter does it carefully.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "backoff.py: how long to wait",
+          "interview": false,
+          "body": [
+            "Write def backoff(attempt: int, rand=random.random) -&gt; int, exponential backoff with full jitter: round(rand() * min(400, 50 * 2 ** attempt)), where attempt is the retry's number (1 for the first retry). So with rand lambda: 1, retry 1 waits 100 ms, retry 3 waits 400 ms, and retry 5 is capped at 400 ms; with random.random, every wait falls anywhere from 0 to that ceiling.",
+            "Then write def retry_wait(error: ProviderError, attempt: int, rand=random.random) -&gt; int: error.retry_after_ms when the provider gave one (exactly that), otherwise backoff(attempt, rand)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "budget.py: a retry budget",
+          "interview": false,
+          "body": [
+            "Write class RetryBudget with __init__(self, ratio=0.2, max=10) and a field tokens that starts at max. on_request() adds ratio to tokens, never above max. try_retry() spends one token and returns True when tokens is at least 1, and returns False otherwise.",
+            "So a new budget allows 10 retries in a row; after that, every 5 requests earn one more."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "retry.py: Darwaza retries",
+          "interview": false,
+          "body": [
+            "Write async def handle(req: GatewayRequest, deadline_ms: float = DEADLINE_MS) -&gt; GatewayResponse: the given handle (the first target of route(req), one call with its timeout and the deadline), plus retries. Make one RetryBudget(0.2, 10) at the top of the file and call on_request() for each request.",
+            "After a failed attempt, retry at most 2 times, only when error.retryable is True and error.kind is not \"timeout\". Wait retry_wait(error, retry) ms (retry is 1, then 2), but if the time so far plus the wait would reach deadline_ms, stop without sleeping; and stop when budget.try_retry() says no. Return respond(r, attempts).",
+            "Under if __name__ == \"__main__\":, replay \"09:00\" to \"12:00\" through handle with the label \"Darwaza with retries\" and print the report."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: herd.py, why add randomness?",
+          "interview": true,
+          "body": [
+            "Write async def retry_spread(wait) -&gt; float, where wait(attempt) is a number of ms. Take the first triage request of the day and send it 20 times at once (asyncio.gather) to \"kestrel/kestrel-swift\" with the given call. Each one that fails with a retryable error sleeps wait(1) ms, notes the time in ms (time.perf_counter() * 1000) just before it retries, and sends the request once more. Return the latest time noted minus the earliest.",
+            "Under if __name__ == \"__main__\":, print:",
+            "no jitter: N ms   (retry_spread(lambda a: 100))",
+            "full jitter: N ms   (retry_spread(backoff), your backoff)",
+            "Try it after lab fault kestrel 529 80 in the terminal."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Which errors to retry, and which never.",
+        "How long to wait: the provider's own retry-after, in three forms.",
+        "Exponential backoff, and why it needs jitter.",
+        "Deadlines: never sleep past the time the customer has.",
+        "A retry budget: retries capped at a share of the real requests.",
+        "What retries are worth, measured on Jawab's afternoon."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/timeouts-and-deadlines",
+          "text": "6. Timeouts and deadlines"
+        },
+        {
+          "href": "/learn/ai-gateway-python/fallbacks",
+          "text": "8. Fallbacks across providers"
+        }
+      ],
+      "metaDescription": "Learn to say which provider errors are worth trying again and which are not, how long to wait before the next try, why every client waiting the same time is…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/retries-and-backoff",
+      "index": 6,
+      "number": 7
+    },
+    {
+      "slug": "fallbacks",
+      "partNumber": 2,
+      "partTitle": "When providers fail",
+      "title": "Fallbacks across providers",
+      "eyebrow": "Build an AI gateway · Chapter 8 of 21",
+      "lead": "By the end of this chapter you can send a request that one provider failed to another provider, in that provider's own format, decide which errors are worth moving on for and which are not, keep models that cannot do a job out of the chain, and show what fallbacks did to Nimbus's forty-minute outage. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can send a request that one provider failed to another provider, in that provider's own format, decide which errors are worth moving on for and which are not, keep models that cannot do a job out of the chain, and show what fallbacks did to Nimbus's forty-minute outage. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: When providers fail",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 1 ended with a question nobody could answer: during Tuesday's outage, Kestrel and Tara were up the whole time, idle, while Jawab's customers got nothing. Chapter 6 made the waiting shorter, and chapter 7 retried a provider's bad moments. Neither helps when a provider is down: retrying Nimbus during the outage only waits for Nimbus again.</p>\n<p><strong>Joseph</strong> measured it. His route table puts Nimbus first for everything (<code>NIMBUS_FIRST</code>, given in <code>darwaza.py</code>), to see the outage at its worst. 13:50 to 14:50, with chapter 7's Darwaza, which only ever tries the first target:</p>\n<pre><code>No fallback, 13:50 to 14:50: 62 requests\n  answered  17 (27.4%)   failed 45   wrong 0\n  latency   p50 803 ms   p95 1,505 ms   p99 1,511 ms\n  spent     ₹1.20   provider calls 62 (45 errors)</code></pre>\n<p>The timeouts did their job: nobody waited six seconds. But 45 customers still got an error, fast. <strong>Anjali</strong> is not interested in fast errors. \"Never again forty minutes of nothing\" means someone else answers.</p>\n<p>This is the reason companies put a gateway in front of more than one provider at all, and it is the feature LiteLLM, Portkey and OpenRouter each lead with: <strong>fallbacks</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "chain.py: only models that can do the job",
+          "interview": false,
+          "body": [
+            "Write def chain(req: GatewayRequest, routes=ROUTES) -&gt; list[str]: route(req, routes) in its order, without the targets that cannot do this job. For a translate request whose system message says \"into Malayalam\", leave out every \"kestrel/...\" target (Kestrel's models cannot write Malayalam). For a reply, leave out every target in SMALL (small models drop a reply's second problem). Keep everything else.",
+            "So a Malayalam translation that asks for model \"fast\" gives [\"tara/tara-flash\", \"nimbus/nimbus-mini\"], and a reply that asks for \"cheap\" gives [\"nimbus/nimbus-large\", \"kestrel/kestrel-pro\"]."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "fallback.py: Darwaza falls back",
+          "interview": false,
+          "body": [
+            "Write async def handle(req: GatewayRequest, routes=ROUTES) -&gt; GatewayResponse. Call budget.on_request(), note the start time (the loop's clock), make a deadline with deadline_after(DEADLINE_MS), then go down chain(req, routes): for each target, r, calls = await try_target(target, req, deadline, started), and add up the calls. Return respond(r, attempts) at the first answer (its model is the one that answered). Stop at an error that is not retryable, or when the deadline has passed. When nothing answered, return respond(Attempt(False, \"\", error=last)).",
+            "Under if __name__ == \"__main__\":, replay \"09:00\" to \"12:00\" through handle with the label \"Darwaza with fallbacks\" and print the report."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "outage.py: the outage, with fallbacks",
+          "interview": false,
+          "body": [
+            "Replay \"13:50\" to \"14:50\" twice with Joseph's NIMBUS_FIRST table and print both reports: first through the given handle from darwaza (import it as first_only), as lambda req: first_only(req, NIMBUS_FIRST), labelled \"No fallback\"; then through your handle from fallback, as lambda req: handle(req, NIMBUS_FIRST), labelled \"With fallbacks\". Then print one line from the second report's results:",
+            "answered by: nimbus N, kestrel N, tara N",
+            "(the results whose model starts with nimbus/, kestrel/ and tara/)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fix_fallback.py, two bugs",
+          "interview": true,
+          "body": [
+            "old_fallback, given in the file, is Jawab's old reply service's fallback: during the outage it says every provider failed, and on a normal day it reports Nimbus whoever answered. Find its two bugs, then write async def fallback(req: GatewayRequest) -&gt; GatewayResponse: go down route(req) with the given call (each target with timeout_ms=TIMEOUT_MS[t] and one deadline_after(DEADLINE_MS) deadline), return respond of the first answer, stop at an error that is not retryable, and return the last error when nothing answered.",
+            "Under if __name__ == \"__main__\":, with day(features=[\"reply\"])[0].request, print:",
+            "old: X   (old_fallback)",
+            "fixed: X   (fallback)",
+            "X is the model that answered, or the status and the error. Try it after lab clock 14:10."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "A fallback chain: the route's targets, in order, tried one by one.",
+        "Which errors move on, which stop, and why a 429 moves on at once.",
+        "Rebuilding the request for each provider's API.",
+        "Models that cannot do the job, kept out of the chain.",
+        "What the answer says: the model that really answered, and the calls.",
+        "The outage, measured, with and without fallbacks."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/retries-and-backoff",
+          "text": "7. Retries, backoff and jitter"
+        },
+        {
+          "href": "/learn/ai-gateway-python/circuit-breaker",
+          "text": "9. The circuit breaker"
+        }
+      ],
+      "metaDescription": "Learn to send a request that one provider failed to another provider, in that provider's own format, decide which errors are worth moving on for and which…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/fallbacks",
+      "index": 7,
+      "number": 8
+    },
+    {
+      "slug": "circuit-breaker",
+      "partNumber": 2,
+      "partTitle": "When providers fail",
+      "title": "The circuit breaker",
+      "eyebrow": "Build an AI gateway · Chapter 9 of 21",
+      "lead": "By the end of this chapter you can explain what a circuit breaker is and why every serious gateway has one, build one with its three states, decide which errors count against a provider, and measure what it saves during Nimbus's outage: calls to a dead provider, and the time customers spend waiting for them. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain what a circuit breaker is and why every serious gateway has one, build one with its three states, decide which errors count against a provider, and measure what it saves during Nimbus's outage: calls to a dead provider, and the time customers spend waiting for them. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: When providers fail",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Chapter 8's fallbacks answered every customer during the outage. <strong>Joseph</strong> is happy with the answered column and not with the rest:</p>\n<pre><code>Fallbacks, no breaker, 13:50 to 14:50: 62 requests\n  answered  62 (100%)   failed 0   wrong 0\n  latency   p50 897 ms   p95 1,957 ms   p99 1,991 ms\n  spent     ₹5.56   provider calls 108 (46 errors)</code></pre>\n<p>A p50 of 897 ms during the outage means the typical customer waited almost a second. Why? Every request still went to Nimbus first, waited out nimbus-mini's 800 ms timeout (or nimbus-large's 1,500 ms), and only then moved on. At 14:30, Nimbus had been down for half an hour and had failed dozens of times in a row, and Darwaza still sent it the next request as if nothing had happened. All 62 requests called Nimbus; 45 of those calls failed.</p>\n<p><strong>Farhan</strong> puts it simply: Darwaza knows Nimbus is down. It just does not remember. A <strong>circuit breaker</strong> is that memory.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "breaker.py: closed, open, half-open",
+          "interview": false,
+          "body": [
+            "Write class Breaker with __init__(self, window=10, min_calls=4, failure_rate=0.5, cooldown_ms=500, now=now_ms), where now() gives the time in ms (the default: time.monotonic() * 1000), and a field state, starting \"closed\".",
+            "allow(self) -&gt; bool: closed gives True; open gives False until cooldown_ms has passed since it opened, then it is half-open; half-open gives True for one probe and False while that probe is out.",
+            "record(self, ok: bool): in half-open, the probe's result: ok closes it and forgets the old results, a failure opens it again (a fresh cooldown). Otherwise keep the last window results, and once there are at least min_calls, open it when failures / results reaches failure_rate, noting now() as when it opened."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "guarded.py: a breaker for every target",
+          "interview": false,
+          "body": [
+            "Write async def handle(req: GatewayRequest, routes=ROUTES) -&gt; GatewayResponse: the given handle (down chain(req, routes) with try_target), with one Breaker per target, kept in a dictionary at the top of the file and made the first time a target is seen. Skip a target whose breaker's allow() says no. After try_target, record healthy (True) for an answer, an error that is not retryable, or a 429; record False for every other error. When every target was skipped, return {\"ok\": False, \"status\": 503, \"error\": ..., \"kind\": \"unavailable\"}.",
+            "Under if __name__ == \"__main__\":, replay \"09:00\" to \"12:00\" through handle with the label \"Darwaza with breakers\" and print the report."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "outage_slow.py: the outage at 250 ms a minute",
+          "interview": false,
+          "body": [
+            "Replay \"13:50\" to \"14:50\" at ms_per_minute=250 twice with Joseph's NIMBUS_FIRST table, and print both reports: through the given handle (import it as no_breaker), lambda req: no_breaker(req, NIMBUS_FIRST), labelled \"Fallbacks, no breaker\"; then through your handle from guarded the same way, labelled \"With the breaker\". Then print:",
+            "calls to Nimbus: N without, M with",
+            "(each report's by_provider[\"nimbus\"][\"calls\"])."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: what_counts.py, what is a failure?",
+          "interview": true,
+          "body": [
+            "Write def is_failure(e: ProviderError) -&gt; bool: True for the kinds that say the provider is unhealthy (overloaded, server, unavailable, timeout, network, dropped), False for rate_limited, bad_request, auth and not_found.",
+            "Under if __name__ == \"__main__\":, make a ProviderError for a 400 (kind \"bad_request\", retryable False) and two new Breakers. Record it 20 times in each: record(False) in the first (every error counts), record(not is_failure(e)) in the second. Print:",
+            "every error counts: &lt;the first breaker's state&gt;",
+            "is_failure: &lt;the second breaker's state&gt;"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a circuit breaker is: three states, and what moves it between them.",
+        "Failure rate over a window, and why a minimum number of calls.",
+        "The cooldown and the probe: how the breaker finds out a provider is back.",
+        "What counts as a failure: not a 400, not a 429.",
+        "Why this chapter replays the outage slower: the squeeze's one cost.",
+        "What the breaker saves, measured."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/fallbacks",
+          "text": "8. Fallbacks across providers"
+        },
+        {
+          "href": "/learn/ai-gateway-python/hedging-the-tail",
+          "text": "10. Hedging the slow tail"
+        }
+      ],
+      "metaDescription": "Learn to explain what a circuit breaker is and why every serious gateway has one, build one with its three states, decide which errors count against a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/circuit-breaker",
+      "index": 8,
+      "number": 9
+    },
+    {
+      "slug": "hedging-the-tail",
+      "partNumber": 2,
+      "partTitle": "When providers fail",
+      "title": "Hedging the slow tail",
+      "eyebrow": "Build an AI gateway · Chapter 10 of 21",
+      "lead": "By the end of this chapter you can say what a slow tail is and why timeouts and fallbacks cannot fix it, build a hedge that races a second call against a slow first one and stops the loser, decide which requests are worth hedging, and measure what it does to the whole day's slow tail, and what it costs. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say what a slow tail is and why timeouts and fallbacks cannot fix it, build a hedge that races a second call against a slow first one and stops the loser, decide which requests are worth hedging, and measure what it does to the whole day's slow tail, and what it costs. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: When providers fail",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza now retries, falls back, and skips a provider that is down. On a normal day, it answers all but one request. <strong>Joseph</strong> looks at the last column of the report, the one his SLO does not mention yet, and frowns:</p>\n<pre><code>No hedging, 09:00 to 21:00: 626 requests\n  answered  625 (99.8%)   failed 1   wrong 0\n  latency   p50 263 ms   p95 715 ms   p99 1,919 ms\n  spent     ₹40.37   provider calls 680 (37 errors)</code></pre>\n<p>Half of Jawab's customers wait 263 ms. One in twenty waits more than 700 ms, and one in a hundred almost two seconds. Those are not failures, and they are not an outage: they are the <strong>slow tail</strong>, and on a busy day one customer in twenty is a lot of customers. <strong>Anjali</strong> has read the reviews: \"the chat is usually instant, but sometimes it just sits there\".</p>\n<p><strong>Farhan</strong> explains where those seconds come from, and the trick Google made famous for them: <strong>hedged requests</strong>.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "hedge.py: race a slow call",
+          "interview": false,
+          "body": [
+            "Write async def hedge(first, second, after_ms) -&gt; tuple[Attempt, bool], where first and second take no arguments and return a coroutine that gives an Attempt. Start first() as a task. If it has not finished after after_ms, start second() as a task too (hedged becomes True). The first good answer wins: return (answer, hedged). A failure is not an answer: wait for the other call if it is running, and when every started call has failed, return the last failure. If first fails before after_ms, return (that failure, False) at once and never start second. In a finally, cancel every task you started and await them, so the loser really stops."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "hedged.py: Darwaza hedges small models",
+          "interview": false,
+          "body": [
+            "Write HEDGE_AFTER_MS ({\"kestrel/kestrel-swift\": 200, \"nimbus/nimbus-mini\": 300, \"tara/tara-flash\": 600}), stats = {\"hedges\": 0}, and async def hedged_attempt(target, nxt, req, deadline, started): when nxt is not None, target and nxt are both in SMALL and req.get(\"stream\") is not True, hedge a call to target with a call to nxt after HEDGE_AFTER_MS[target] (each call is call(t, req, timeout_ms=TIMEOUT_MS[t], deadline=deadline)), count the hedge, and return (r, 2 if hedged else 1, hedged); otherwise return try_target's (r, calls) and False. Write async def handle(req, routes=ROUTES) returning await run_chain(req, routes, hedged_attempt).",
+            "Under if __name__ == \"__main__\":, replay \"09:00\" to \"12:00\" through handle with the label \"Darwaza with hedging\", print the report, then hedges: N."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "tail.py: the whole day's slow tail",
+          "interview": false,
+          "body": [
+            "Replay the whole day (no start or end) twice, each after resetting the lab (httpx.post(f\"{LAB_URL}/lab/reset\"), what lab reset does): first through the given handle from darwaza (import it as no_hedge), labelled \"No hedging\"; then through your handle from hedged, labelled \"With hedging\". Print both reports, then:",
+            "hedges: N (X% of requests)",
+            "(stats[\"hedges\"], and X as N over the second report's requests x 100, one decimal)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: race.py, why cancel the loser?",
+          "interview": true,
+          "body": [
+            "Write async def count_calls(h) -&gt; int. Send the first 10 triage requests of the day one after another through await h(first, second, 250), where first() calls \"kestrel/kestrel-swift\" and second() \"tara/tara-flash\" with the given call. Count every call started (make first and second small async functions that add 1, then call). After the last one, await asyncio.sleep(1) so late calls are counted, then return the count.",
+            "Under if __name__ == \"__main__\":, print:",
+            "naive hedge: N calls   (count_calls(naive_hedge), the given one)",
+            "hedge: N calls   (count_calls(hedge), yours)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The slow tail: a few calls in a hundred that take far longer.",
+        "Why a timeout is the wrong tool for it, and what it costs.",
+        "A hedge: start a second call when the first is slow; first answer wins.",
+        "Cancelling the loser, and why it is still billed.",
+        "What to hedge: small, cheap models only.",
+        "The whole day's p95 and p99, measured, and the bill."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/circuit-breaker",
+          "text": "9. The circuit breaker"
+        },
+        {
+          "href": "/learn/ai-gateway-python/exact-cache",
+          "text": "11. The exact cache"
+        }
+      ],
+      "metaDescription": "Learn to say what a slow tail is and why timeouts and fallbacks cannot fix it, build a hedge that races a second call against a slow first one and stops the…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/hedging-the-tail",
+      "index": 9,
+      "number": 10
+    },
+    {
+      "slug": "exact-cache",
+      "partNumber": 3,
+      "partTitle": "Spend less",
+      "title": "The exact cache",
+      "eyebrow": "Build an AI gateway · Chapter 11 of 21",
+      "lead": "By the end of this chapter you can say when an AI answer can be reused and when it must not be, build a cache key from everything that changes an answer, keep answers for a while without keeping too many, share one provider call between identical requests that arrive together, and show the bug that serves one brand's answer to another brand's customer. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can say when an AI answer can be reused and when it must not be, build a cache key from everything that changes an answer, keep answers for a while without keeping too many, share one provider call between identical requests that arrive together, and show the bug that serves one brand's answer to another brand's customer. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Spend less",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza is reliable now: on a normal day it answers every request, and the slow tail is short. The next three chapters are for <strong>Lakshmi</strong>: what it costs, and how to make it cost less.</p>\n<p>Lakshmi starts with the simplest question there is. Kaapi Kottai's FAQ widget asked \"Is the coffee powder chicory free?\" five times on Tuesday, word for word, with the same brand facts, at temperature 0. The answer was the same all five times:</p>\n<pre><code>09:07:54 kaapi faq | 11:11:30 kaapi faq | 13:25:21 kaapi faq | 16:57:05 kaapi faq | 19:39:55 kaapi faq</code></pre>\n<p>Jawab paid for it five times, and each customer waited for a model to work out what it had already worked out. Over the whole day, <strong>75 requests</strong> are exact repeats of an earlier one: FAQs asked again, and triage tickets the app sent twice. A gateway is the natural place to remember answers, because it sees every request from every team. LiteLLM, Portkey and Cloudflare's AI Gateway all have a cache for this reason.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "cache_key.py: everything that changes the answer",
+          "interview": false,
+          "body": [
+            "Write def cache_key(req: GatewayRequest) -&gt; str: the sha256 hex (hashlib, hexdigest()) of json.dumps([team, feature, model or None, messages as [role, content] pairs, max_tokens or None, temperature or None]), encoded. Never the id, and never json.dumps(req) (the order of a dictionary's keys would change the key).",
+            "Then write def cacheable(req: GatewayRequest) -&gt; bool: True only when temperature is exactly 0 and stream is not True."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "exact_cache.py: a TTL and a size cap",
+          "interview": false,
+          "body": [
+            "Write class ExactCache with __init__(self, ttl_ms=600_000, max=5000, now=now_ms) (now gives ms; the default is time.monotonic() * 1000), fields hits and misses (0), and an OrderedDict from cache_key(req) to (value, expires).",
+            "get(req): when there is no entry, or its expires is at or before now(), count a miss (delete a stale one) and return None; otherwise count a hit, move the entry to the end (move_to_end) and return its value.",
+            "set(req, value): never keep an answer whose \"finish\" is \"length\"; store (value, now() + ttl_ms) at the end; while there are more than max entries, drop the first one (popitem(last=False), the least recently used)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "cached.py: Darwaza caches",
+          "interview": false,
+          "body": [
+            "Write cache = ExactCache() and async def handle(req: GatewayRequest, routes=ROUTES) -&gt; GatewayResponse. A request that is not cacheable goes straight to the given handle (import it as darwaza). A hit returns {**hit, \"cached\": \"exact\", \"cost_inr\": 0, \"attempts\": 0}. On a miss, if an identical request (same cache_key) is on its way to a provider, await its task (keep a dictionary from key to asyncio.create_task(darwaza(req, routes)) while the call is out), and return its answer marked the same way when it is ok. Otherwise start the call that way, await it, and keep the answer in the cache when it is ok, never an error.",
+            "Under if __name__ == \"__main__\":, replay \"17:00\" to \"20:00\" through handle with the label \"Darwaza with a cache\", print the report, then hits: N, misses: M (cache.hits and cache.misses)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: shared_key.py, a key that mixes brands",
+          "interview": true,
+          "body": [
+            "Write async def nila_gets(key) -&gt; str, where key(req) gives a cache key. Make a new dictionary from key to answer text. Ask Kaapi Kottai's FAQ \"Do you ship outside India?\" (the first kaapi faq in day() with that question), then Nila Handlooms' same question: for each, look up key(req), and on a miss send it through the given handle and keep its text when ok. Return the text Nila's customer got.",
+            "Under if __name__ == \"__main__\":, print:",
+            "naive key: &lt;nila_gets(naive_key)&gt;   (the given key: the question alone)",
+            "cache_key: &lt;nila_gets(cache_key)&gt;   (yours)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "When an answer can be reused: temperature 0, a whole answer.",
+        "The cache key: everything that changes the answer, and nothing else.",
+        "A TTL and a size cap, and which entry to drop.",
+        "Requests in flight: one provider call for identical requests at once.",
+        "The cross-brand bug, and why the key holds the team.",
+        "What it saves, measured on the whole day."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/hedging-the-tail",
+          "text": "10. Hedging the slow tail"
+        },
+        {
+          "href": "/learn/ai-gateway-python/semantic-cache",
+          "text": "12. The semantic cache"
+        }
+      ],
+      "metaDescription": "Learn to say when an AI answer can be reused and when it must not be, build a cache key from everything that changes an answer, keep answers for a while…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/exact-cache",
+      "index": 10,
+      "number": 11
+    },
+    {
+      "slug": "semantic-cache",
+      "partNumber": 3,
+      "partTitle": "Spend less",
+      "title": "The semantic cache",
+      "eyebrow": "Build an AI gateway · Chapter 12 of 21",
+      "lead": "By the end of this chapter you can explain how a semantic cache decides that two questions mean the same thing, turn text into embeddings and compare them, build a cache that never gives one brand's answer to another, keep it from slowing anything down when the embedding provider is down, and choose its threshold by measuring instead of guessing. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain how a semantic cache decides that two questions mean the same thing, turn text into embeddings and compare them, build a cache that never gives one brand's answer to another, keep it from slowing anything down when the embedding provider is down, and choose its threshold by measuring instead of guessing. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Spend less",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Kaapi Kottai's FAQ widget gets the same few questions all day. \"Can I pause my subscription?\" comes in at 10:12, and \"How do I stop my subscription for a while?\" at 15:40. The answer is the same, word for word, and Darwaza pays a provider for it twice.</p>\n<p>The exact cache from chapter 11 cannot help. Its key is a hash of the exact words, so \"How do I stop my subscription for a while?\" and \"Can I pause my subscription?\" are two different keys. Even \"is the fish pickle made with coconut oil\" in lower case, without its question mark, misses. Of the day's 121 FAQs, the exact cache answers 61; <strong>45 more are the same questions in other words</strong>, and every one of them goes to a provider.</p>\n<p><strong>Lakshmi</strong> would like those rupees back. <strong>Anjali</strong> has one condition: a cached answer must never be the wrong answer. A customer who asks whether the fish pickle is made with coconut oil must never get the mango pickle's answer. That condition is most of this chapter.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "similar.py: how close are two questions?",
+          "interview": false,
+          "body": [
+            "Embed three of Thenga Naturals' questions in one request to nimbus-embed (httpx.post to f\"{PROVIDERS['nimbus'].base_url}/v1/embeddings\" with the Bearer key and json={\"model\": \"nimbus-embed\", \"input\": [A, B, C]}): A \"Is the coconut oil safe for babies?\", B \"Can I use the coconut oil for my baby?\", C \"Is the coconut oil safe for cooking?\". Print, in this order:",
+            "numbers per text: N   (the length of one embedding)",
+            "paraphrase: X   (the cosine of A and B, 3 decimals)",
+            "near miss: X   (the cosine of A and C, 3 decimals)",
+            "cost: ₹X for N tokens   (usage's prompt_tokens x PRICES[\"nimbus/nimbus-embed\"].input over 1,000,000, 6 decimals)",
+            "The embeddings are unit length, so the cosine is the sum of a[i] x b[i]."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "semantic.py: the semantic cache",
+          "interview": false,
+          "body": [
+            "Write async def embed(text) -&gt; list[float] | None (nimbus-embed's data[0][\"embedding\"], inside its own asyncio.timeout(0.3); None on any failure), def cosine(a, b) (the sum of a[i] x b[i]), and class SemanticCache: __init__(self, threshold=0.85) keeps self.threshold;",
+            "async get(req) returns a tuple (value, vec, score): only for a faq at temperature 0 (anything else: (None, None, None) without embedding); embed the last user message (no vector: (None, None, None)); compare with every answer stored in the same scope (team, feature and system prompt); the best score at or above the threshold is a hit (value, vec, score), otherwise (None, vec, score).",
+            "set(req, vec, value) stores (vec, value) in the request's scope, but not when vec is None, value[\"finish\"] is \"length\", or the request is not a temperature-0 FAQ."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gateway.py: plug it into Darwaza",
+          "interview": false,
+          "body": [
+            "At the top level: cache = SemanticCache(0.85) (from semantic) and gateway = create_darwaza(semantic=cache) (from darwaza). Under if __name__ == \"__main__\":, replay only the day's FAQs through gateway (await replay(gateway, entries=day(features=[\"faq\"]))), print the report, then:",
+            "semantic hits: N   (gateway.stats[\"semantic_hits\"])"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: threshold.py, choose the threshold",
+          "interview": true,
+          "body": [
+            "Write def choose_threshold(pairs: list[dict]) -&gt; dict, each pair {\"score\", \"same\"}, returning {\"threshold\", \"caught\", \"missed\"}: threshold is the lowest value in steps of 0.01 above the highest score of any pair with same False (a different pair at exactly 0.80 gives 0.81); caught counts same pairs with score &gt;= threshold, missed the other same pairs.",
+            "Under if __name__ == \"__main__\":, for each team, take its distinct FAQ question texts from day(features=[\"faq\"]) (the last message), each with its entry's expect joined by \"|\"; embed them; pair every two texts of the same team (score: their cosine; same: their expects are equal) and print:",
+            "pairs: N (S same question, D different)",
+            "closest different pair: X (team)   (3 decimals)",
+            "threshold: T   (2 decimals)",
+            "paraphrases caught: C of S"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Embeddings: a text as a list of numbers, and what one costs.",
+        "Cosine similarity: how close two questions are, from 0 to 1.",
+        "The threshold: how close is close enough, and the near misses that make it hard.",
+        "The scope: why the cache is split by team, feature and system prompt.",
+        "What to cache: only FAQs at temperature 0, only whole answers.",
+        "Failing safe: a cache that never makes an answer slower, even at 14:00.",
+        "Measuring the threshold on questions whose right answers you know."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/exact-cache",
+          "text": "11. The exact cache"
+        },
+        {
+          "href": "/learn/ai-gateway-python/prompt-caching",
+          "text": "13. Provider prompt caching"
+        }
+      ],
+      "metaDescription": "Learn to explain how a semantic cache decides that two questions mean the same thing, turn text into embeddings and compare them, build a cache that never…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/semantic-cache",
+      "index": 11,
+      "number": 12
+    },
+    {
+      "slug": "prompt-caching",
+      "partNumber": 3,
+      "partTitle": "Spend less",
+      "title": "Provider prompt caching",
+      "eyebrow": "Build an AI gateway · Chapter 13 of 21",
+      "lead": "By the end of this chapter you can explain what a provider's prompt cache keeps and what it charges, read cached tokens out of three providers' usage, ask Kestrel to cache a brand's guide, order a prompt so the cache keeps working, and measure what all of it does to Jawab's bill. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain what a provider's prompt cache keeps and what it charges, read cached tokens out of three providers' usage, ask Kestrel to cache a brand's guide, order a prompt so the cache keeps working, and measure what all of it does to Jawab's bill. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Spend less",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Lakshmi</strong> has Kestrel's invoice for Tuesday open, and one line is most of it: kestrel-pro, ₹52.10, almost all of it <strong>input tokens</strong>. Every reply Jawab drafts sends the brand's guide first: the brand's voice, its facts and Jawab's support policy, about 1,500 tokens, the same for every one of that brand's customers. The customer's message after it is 30 tokens. Darwaza pays full price for the same 1,500 tokens 190 times a day.</p>\n<p>The caches of chapters 11 and 12 cannot help: they reuse whole <strong>answers</strong>, and every reply is to a different customer about a different order, so no two replies have the same answer. What repeats is the <strong>start of the prompt</strong>. The providers have a cache for exactly that, and Darwaza has never asked for it.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "by_hand.py: Kestrel's prompt cache, by hand",
+          "interview": false,
+          "body": [
+            "Send nila's first reply (day(features=[\"reply\"], teams=[\"nila\"])[0].request) to Kestrel's kestrel-pro twice with httpx.post, with the system prompt as one block marked for the cache: \"system\": [{\"type\": \"text\", \"text\": SYSTEM, \"cache_control\": {\"type\": \"ephemeral\"}}], and the messages without the system one. Print one line per call:",
+            "call N: written W, read R, input I, output O, ₹X",
+            "W is usage's cache_creation_input_tokens, R cache_read_input_tokens, I input_tokens, O output_tokens; ₹X prices each at its own rate in PRICES[\"kestrel/kestrel-pro\"] (.input, .cache_write, .cache_read, .output), over 1,000,000, 4 decimals."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "kestrel_cache.py: Kestrel's adapter, with the cache",
+          "interview": false,
+          "body": [
+            "Write def to_kestrel_cached(model, req, stream=False) -&gt; Built, the same request to_kestrel (darwaza.py) builds, except that \"system\" is a list of one block: [{\"type\": \"text\", \"text\": SYSTEM, \"cache_control\": {\"type\": \"ephemeral\"}}], SYSTEM being the system messages' content joined with \"\\n\". With no system message, leave \"system\" out."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gateway.py: Darwaza with prompt caching",
+          "interview": false,
+          "body": [
+            "At the top level: gateway = create_darwaza(adapters={\"to_kestrel\": to_kestrel_cached}). Under if __name__ == \"__main__\":, take ledger() before and after replaying \"12:00\" to \"15:00\" through gateway, print the report, and print:",
+            "kestrel cache: R tokens read, W written",
+            "R and W add up what the replay added to \"cached\" and \"cacheWrite\" over the ledger's models whose \"provider\" is \"kestrel\"."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: stable_prefix.py, the note that broke the cache",
+          "interview": true,
+          "body": [
+            "Write def with_note(req, note) -&gt; GatewayRequest: a new request (the original and its messages unchanged) with the note at the start of the last user message, f\"{note}\\n\\n{content}\", and nothing else changed.",
+            "Under if __name__ == \"__main__\":, with req = day(features=[\"faq\"], teams=[\"malabar\"])[0].request and a fresh note f\"Local time: {datetime.now().isoformat()}\" for each call, send req to \"nimbus/nimbus-mini\" with call four times: twice with the given on_top(req, note), then twice with with_note(req, note). After each, print the answer's usage[\"cached\"]:",
+            "on top, call 1: N cached",
+            "on top, call 2: N cached",
+            "with_note, call 1: N cached",
+            "with_note, call 2: N cached"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "What a prompt cache keeps: the prefix, for a few minutes, at the provider.",
+        "Three providers, three rules: Nimbus caches on its own, Kestrel only when asked, Tara not at all.",
+        "What it costs: cached reads at a quarter or a tenth, Kestrel's writes at a premium.",
+        "cache_control: asking Kestrel to keep the brand guide.",
+        "The order of a prompt: why one changing line at the top turns the cache off.",
+        "Warm and cold: why fallbacks and spreading traffic cost cache hits.",
+        "Measuring it: the whole day's bill, with and without."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/semantic-cache",
+          "text": "12. The semantic cache"
+        },
+        {
+          "href": "/learn/ai-gateway-python/rate-limits",
+          "text": "14. Rate limits per team"
+        }
+      ],
+      "metaDescription": "Learn to explain what a provider's prompt cache keeps and what it charges, read cached tokens out of three providers' usage, ask Kestrel to cache a brand's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/prompt-caching",
+      "index": 12,
+      "number": 13
+    },
+    {
+      "slug": "rate-limits",
+      "partNumber": 3,
+      "partTitle": "Spend less",
+      "title": "Rate limits per team",
+      "eyebrow": "Build an AI gateway · Chapter 14 of 21",
+      "lead": "By the end of this chapter you can explain how a token bucket enforces \"so many a minute\", hold each of Jawab's brands to its own plan with Darwaza's own 429, keep Darwaza under a provider's limit before the provider has to say no, and explain why a counter that resets every minute lets twice the limit through. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can explain how a token bucket enforces \"so many a minute\", hold each of Jawab's brands to its own plan with Darwaza's own 429, keep Darwaza under a provider's limit before the provider has to say no, and explain why a counter that resets every minute lets twice the limit through. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Spend less",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>At 18:00 every Tuesday, <strong>Payyoli Snacks</strong> runs a flash sale on banana chips. For half an hour its customers flood the support widget: 90 of the 125 requests between 18:00 and 18:30 are Payyoli's. In the replay, those thirty minutes of Jawab's day take 750 ms of real time, so Payyoli sends about <strong>120 requests a second</strong>.</p>\n<p>The providers' limits are per <strong>account</strong>: Kestrel's 4,800 requests a minute are for Jawab's key, shared by all six brands. On Tuesday the sale fit inside them. But Payyoli's plan with Jawab is 1,800 requests a minute, like every brand's, and its sale used four times that. Next month's sale may be bigger, or Kestrel's limit smaller, and then Kestrel's \"too many requests\" lands on whichever request comes next: a Kaapi Kottai customer asking about a refund, who has nothing to do with banana chips. That is the <strong>noisy neighbour</strong>.</p>\n<p><strong>Anjali</strong> wants every brand to get what it pays for, whatever another brand is doing. <strong>Joseph</strong> wants Darwaza to never be the reason a provider says no. Darwaza so far has no idea how fast anyone is sending.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "bucket.py: the token bucket",
+          "interview": false,
+          "body": [
+            "Write class TokenBucket: __init__(self, per_minute, capacity=None, now=a clock in ms) (capacity None means per_minute / 60; now defaults to a function returning time.monotonic() * 1000). It starts full, refills per_minute / 60,000 tokens per ms (worked out from now() at each take) and never holds more than capacity. take(n=1) takes n and returns (True, 0) when there are n; otherwise it takes nothing and returns (False, retry_after_ms), the ms until there are n, rounded up (math.ceil)."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gateway.py: limits per team",
+          "interview": false,
+          "body": [
+            "Write async def handle(req): per team (TEAMS), one TokenBucket(team.rpm) for requests and one TokenBucket(team.tpm) for tokens. Take 1 request, then estimate_tokens(req[\"messages\"]) + (req.get(\"max_tokens\") or 256) tokens; if either says no, return {\"ok\": False, \"status\": 429, \"kind\": \"team_limit\", \"retry_after_ms\": ..., \"error\": ...} without calling a provider; otherwise return await darwaza.handle(req), with darwaza = create_darwaza() made once at the top.",
+            "Under if __name__ == \"__main__\":, replay \"18:00\" to \"18:30\" through handle, print the report, then one line per team of TEAMS:",
+            "payyoli: N requests, R refused"
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "provider_limits.py: stay under the provider's limit",
+          "interview": false,
+          "body": [
+            "Write class ProviderLimits: __init__(self, rpm, share=0.9, now=a clock in ms) makes one TokenBucket per provider of the dictionary rpm, at share x rpm a minute (holding one second of that); allow(target) takes 1 from the bucket of the target's provider (the part before the slash) and returns whether it could; a provider not in rpm is always allowed; each False adds 1 to self.skipped (0 at the start)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: fixed_window.py, why not a counter per minute?",
+          "interview": true,
+          "body": [
+            "Write class FixedWindow(limit, window_ms, now=a clock in ms) whose take() allows while the count in the current window (math.floor(now() / window_ms)) is below limit, starting again at 0 in each new window, and def max_in_any_window(times, window_ms): the most times inside any span [t, t + window_ms).",
+            "Under if __name__ == \"__main__\":, on a fake clock, offer one request every ms from t = 900 to t = 1099 to a FixedWindow(60, 1000, now) and a TokenBucket(3600, 60, now), keep the times each allowed, and print:",
+            "fixed window: N allowed, at most M in one second",
+            "token bucket: N allowed, at most M in one second"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "The token bucket: a capacity, a steady refill, and how long to wait.",
+        "Limits per team: requests and tokens a minute, from each brand's plan.",
+        "Darwaza's own 429: a refusal with \"kind\": \"team_limit\" and \"retry_after_ms\", not a failure.",
+        "The noisy neighbour: what one brand's burst does to the others at a shared provider.",
+        "Limits per provider: counting Darwaza's own calls and stopping short of the provider's limit.",
+        "Fixed windows: why \"reset the counter every minute\" is the wrong design."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/prompt-caching",
+          "text": "13. Provider prompt caching"
+        },
+        {
+          "href": "/learn/ai-gateway-python/budgets",
+          "text": "15. Budgets in rupees"
+        }
+      ],
+      "metaDescription": "Learn to explain how a token bucket enforces \"so many a minute\", hold each of Jawab's brands to its own plan with Darwaza's own 429, keep Darwaza under a…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/rate-limits",
+      "index": 13,
+      "number": 14
+    },
+    {
+      "slug": "budgets",
+      "partNumber": 3,
+      "partTitle": "Spend less",
+      "title": "Budgets in rupees",
+      "eyebrow": "Build an AI gateway · Chapter 15 of 21",
+      "lead": "By the end of this chapter you can keep each of Jawab's brands within its daily budget in rupees, explain why \"check, then spend\" overspends the moment requests arrive together, reserve the worst case and settle the real cost, move a brand to cheaper models as it nears its limit, and reconcile Darwaza's own sums with the providers' bill. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep each of Jawab's brands within its daily budget in rupees, explain why \"check, then spend\" overspends the moment requests arrive together, reserve the worst case and settle the real cost, move a brand to cheaper models as it nears its limit, and reconcile Darwaza's own sums with the providers' bill. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Spend less",
+        "3 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p><strong>Lakshmi</strong> has sold each brand a plan: so many rupees of AI a day. Nila Handlooms pays for ₹2.50, Payyoli Snacks for ₹8 (<code>lab teams</code>). Today nothing stops a brand from spending ten times that: a bug in Nila's app that retries every reply in a loop, or a sale bigger than planned, and Jawab pays the difference. She wants three things: no brand ever past its budget, a warning before it gets there, and Darwaza's numbers to match the providers' invoices.</p>\n<p>Chapter 14 limited <strong>how fast</strong> a brand may send. This chapter limits <strong>how much it may spend</strong>. A slow, steady stream of expensive replies passes every rate limit and can still empty a budget by lunch.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "budgets.py: a budget in rupees per team",
+          "interview": false,
+          "body": [
+            "Write class Budgets: __init__(self, limit_of=a function giving each team's daily_budget_inr from TEAMS, or math.inf), keeping self.limit_of, self.spent and self.reserved (dictionaries of team to rupees); used(team) is spent + reserved; level(team) is \"ok\" under 80% of the limit, \"tight\" from 80%, \"over\" from 100%; reserve(team, inr) holds inr and returns True only if used + inr does not pass the limit (otherwise holds nothing and returns False); settle(team, reserved_inr, actual_inr) takes reserved_inr off reserved and adds actual_inr to spent."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "gateway.py: Darwaza within budget",
+          "interview": false,
+          "body": [
+            "At the top level, budgets = Budgets() and darwaza = create_darwaza(). Write async def handle(req): level \"over\" returns {\"ok\": False, \"status\": 402, \"kind\": \"budget\", \"error\": ...} without calling anything; level \"tight\" sends a copy of the request with \"model\" set to the cheapest target of route(req) (by PRICES[t].input + PRICES[t].output); reserve the highest worst_case_inr over route(req) (402 when it does not fit); await darwaza.handle, settle with the answer's cost_inr (0 when it failed) and return the answer.",
+            "Under if __name__ == \"__main__\":, replay the whole day through handle with ledger() before and after, print the report, then per team of TEAMS and a last line:",
+            "kaapi: ₹S of ₹B, level",
+            "Darwaza's sum: ₹A, the providers' bill: ₹C"
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: race.py, ten requests, one budget",
+          "interview": true,
+          "body": [
+            "With Nila's first summary (day(features=[\"summary\"], teams=[\"nila\"])[0].request) on \"kestrel/kestrel-swift\" and a limit of ₹0.04, send ten at once (asyncio.gather) twice. First check then spend (skip if spent &gt;= 0.04, else call and add the cost after), then reserve then settle (Budgets(lambda team: 0.04): reserve worst_case_inr, call, settle). Print:",
+            "check then spend: N calls, ₹X of ₹0.04",
+            "reserve then settle: N calls, ₹X of ₹0.04",
+            "(4 decimals; the second X is budgets.used(\"nila\") at the end.)"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 3 tasks",
+      "learn": [
+        "Spend per team: rupees from each answer's usage, added up per brand.",
+        "The race: why \"if spent < limit, call\" lets ten requests through at once.",
+        "Reserve, then settle: hold the worst case before a call, swap in the real cost after.",
+        "The worst case: what a request could cost, wherever its route ends up.",
+        "Levels: under 80% fine, from 80% cheaper models first, at 100% Darwaza's own 402.",
+        "Reconciling: Darwaza's sums against the providers' ledger, and why they differ a little."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/rate-limits",
+          "text": "14. Rate limits per team"
+        },
+        {
+          "href": "/learn/ai-gateway-python/streaming",
+          "text": "16. Streaming through the gateway"
+        }
+      ],
+      "metaDescription": "Learn to keep each of Jawab's brands within its daily budget in rupees, explain why \"check, then spend\" overspends the moment requests arrive together…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/budgets",
+      "index": 14,
+      "number": 15
+    },
+    {
+      "slug": "streaming",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Streaming through the gateway",
+      "eyebrow": "Build an AI gateway · Chapter 16 of 21",
+      "lead": "By the end of this chapter you can read server-sent events from a response's lines, turn three providers' stream formats into one stream of pieces, pass those pieces to the customer as they arrive, tell an answer that ended from a connection that dropped, decide when a stream may still fall back and when it must not, and make sure a customer who leaves stops the provider too. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can read server-sent events from a response's lines, turn three providers' stream formats into one stream of pieces, pass those pieces to the customer as they arrive, tell an answer that ended from a connection that dropped, decide when a stream may still fall back and when it must not, and make sure a customer who leaves stops the provider too. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Jawab's live chat widget shows replies as they are written, word by word, the way people expect AI chat to look. 46 of Tuesday's replies came from it, with <code>\"stream\": True</code>. A reply takes about half a second to write in full; the first words can be on the screen in about 300 ms. For a customer watching a chat bubble, that difference is the product.</p>\n<p>Darwaza has no stream. Every request goes through <code>handle</code>, which waits for the whole answer and returns it at once. And a stream brings problems a whole answer never had: three providers stream in three formats; a stream can <strong>drop</strong> in the middle, leaving half an answer that looks like a whole one; once a customer is reading one model's words, Darwaza cannot quietly switch to another; and a customer who closes the widget should not leave a provider writing, and billing, to nobody.</p>\n<p><strong>Joseph</strong> wants every stream to end in one of two clear ways, never silence. <strong>Lakshmi</strong> wants streams billed like everything else, from their usage.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "sse.py: read server-sent events",
+          "interview": false,
+          "body": [
+            "Write async def sse_events(lines), an async generator over a response's lines (as httpx's aiter_lines() gives them, without line endings), yielding {\"event\": name or None, \"data\": text} per server-sent event: each blank line ends a block; event: gives the name (stripped), data: lines the data (without \"data:\" and one space after it, if there is one; several joined with \"\\n\"). A block with no data is not an event, nor is a block the lines end in the middle of. Yield each event as soon as its blank line has arrived."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "stream_from.py: three stream formats, one kind of piece",
+          "interview": false,
+          "body": [
+            "Write async def stream_from(target, req), an async generator yielding pieces: {\"type\": \"delta\", \"text\"} for every piece of text as it comes, then exactly one {\"type\": \"end\", \"usage\", \"finish\"} or {\"type\": \"fail\", \"error\": ProviderError}. Send build(target, req, True) with async with client.stream(\"POST\", ...) (client from darwaza); an error status: one fail from normalize_error; httpx.HTTPError before the stream starts: a fail of kind \"network\". Read the lines with sse_events and each provider's format (Nimbus: choices[0].delta.content, usage in a last chunk, [DONE]; Kestrel: message_start, content_block_delta, message_delta, message_stop; Tara: candidates per piece, finishReason and usageMetadata on the last). usage is Darwaza's Usage (input at full price, cached, cache_write, output); finish is \"length\" for length, max_tokens or MAX_TOKENS. Only the provider's own end means the answer is whole: lines that end or break (httpx.HTTPError) before it give a fail of kind \"dropped\" (status 502)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "gateway.py: streaming through Darwaza",
+          "interview": false,
+          "body": [
+            "Write async def stream(req), an async generator of GatewayEvents, and gateway = SimpleNamespace(handle=darwaza.handle, stream=stream) with darwaza = create_darwaza(). For each target of route(req): until the first delta, wait for each piece at most TIMEOUT_MS[target] (1500 if missing) with asyncio.timeout around await anext(pieces, None), and give the target up when it passes; yield each delta right away; on end yield {\"type\": \"done\", \"model\": target, \"usage\", \"cost_inr\", \"finish\"} and stop; on a fail before any delta go to the next target; on a fail after a delta yield {\"type\": \"error\", \"status\": 502, \"error\"} and stop; however the target ends (finally), await pieces.aclose(). No target left: one error with the last failure's status and message (503 if none).",
+            "Under if __name__ == \"__main__\":, replay \"12:00\" to \"21:00\" through gateway, print the report, then from the results of streamed requests (ttft_ms or complete not None):",
+            "streams: N, ended with done or error: C",
+            "time to first piece: p50 X ms, p95 Y ms"
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: cancel.py, the customer closed the chat",
+          "interview": true,
+          "body": [
+            "Write async def first_words(req, n): read stream(req) from gateway only until the text has n words (split on whitespace), stop reading, close the stream (aclose, or async with contextlib.aclosing(...)), and return the first n words joined with single spaces.",
+            "Under if __name__ == \"__main__\":, with Thenga's first reply ({**day(features=[\"reply\"], teams=[\"thenga\"])[0].request, \"stream\": True}) and kestrel-pro's \"output\" from ledger() before and after each run (after settle()), print:",
+            "whole answer: N output tokens billed   (reading the stream to the end)",
+            "first 8 words: (the words)",
+            "stopped after 8 words: N output tokens billed   (with first_words(req, 8))"
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Server-sent events: the text format every provider streams in.",
+        "Async generators: Python's way to hand on pieces as they come.",
+        "Three formats: where Nimbus, Kestrel and Tara put the text, the usage and the end.",
+        "Pieces as they come: time to first piece, and why buffering throws it away.",
+        "Drops: why only the provider's end marker means an answer is whole.",
+        "Fallback before the first piece, error after it: and a first-piece timeout.",
+        "Closing: stopping the provider when the reader goes away, and what it is billed."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/budgets",
+          "text": "15. Budgets in rupees"
+        },
+        {
+          "href": "/learn/ai-gateway-python/tracing-and-logs",
+          "text": "17. Traces, percentiles and logs"
+        }
+      ],
+      "metaDescription": "Learn to read server-sent events from a response's lines, turn three providers' stream formats into one stream of pieces, pass those pieces to the customer…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/streaming",
+      "index": 15,
+      "number": 16
+    },
+    {
+      "slug": "tracing-and-logs",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Traces, percentiles and logs",
+      "eyebrow": "Build an AI gateway · Chapter 17 of 21",
+      "lead": "By the end of this chapter you can follow one request through Darwaza step by step, tie every provider call to the request that made it, work out which model is slow from Darwaza's own records, and write a log line that helps at 2 am without holding a key or a customer's phone number. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can follow one request through Darwaza step by step, tie every provider call to the request that made it, work out which model is slow from Darwaza's own records, and write a log line that helps at 2 am without holding a key or a customer's phone number. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza now routes, retries, falls back, caches, limits and streams. Each layer made Jawab's numbers better, and each one made a single request harder to follow. At 14:10, during a bad minute at Kestrel and Nimbus's outage, a Kayal Pickles FAQ was turned away by kestrel-swift twice, waited 800 ms on nimbus-mini, gave up, and was answered by tara-flash. The customer saw a slow answer. Nobody else saw anything.</p>\n<p><strong>Joseph</strong>, who is on call, asks three questions every time something feels slow: which request, which step, and which provider. \"When a customer says the reply took a second, I want to see the request: every call it made, in order, how long each took and how it ended. When Kestrel asks me which call failed, I want to give them something they can find. And I want a log I can search at 2 am that never shows me a key or a customer's Aadhaar number.\"</p>\n<p>Darwaza so far answers none of that. <code>print_report</code> says how the day went on average; it cannot say what happened to one request. The providers log what they received, but they cannot tell which of Darwaza's requests a call belonged to. And nothing is written down at all.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "tracing.py: a trace, and its spans",
+          "interview": false,
+          "body": [
+            "Below the given Span and now(), write class Trace: trace_id (32 lowercase hex characters, secrets.token_hex(16)), spans (every span, in the order they start) and root (the first span, started in __init__ with its name and attrs).",
+            "start(name, attrs=None, parent=None) returns a new Span: the trace's trace_id, a span_id (secrets.token_hex(8)), parent_id (the parent's span_id, or the root's when no parent is given; the root has None), the name, start=now() and a copy of attrs, and appends it to spans. end(span, attrs=None) sets span.end = now() and adds attrs to span.attrs. traceparent(span) returns f\"00-{trace_id}-{span_id}-01\"."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "traced.py: a trace for every request",
+          "interview": false,
+          "body": [
+            "Add tracing to the given request loop in traced.py. traces = [] at the top. At the start of handle, make Trace(\"gateway\", {\"team\": ..., \"feature\": ...}) and append it to traces.",
+            "For every provider call, start a span named \"attempt\" with \"gen_ai.provider.name\" and \"gen_ai.request.model\" (the target), pass headers={\"traceparent\": trace.traceparent(span)} to call, and end the span with \"http.response.status_code\" (200 or the error's status), plus \"gen_ai.usage.input_tokens\" and \"gen_ai.usage.output_tokens\" when it answered, or \"error.type\" (the error's kind) when not. Before every return, end the root span with \"http.response.status_code\" and, when answered, \"gen_ai.response.model\"."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "percentiles.py: p50, p95 and p99 per model",
+          "interview": false,
+          "body": [
+            "Write def latency_by_model(traces) -&gt; {model: {\"calls\", \"p50\", \"p95\", \"p99\"}}, from the spans named \"attempt\" that have an end and ended with \"http.response.status_code\" 200, grouped by \"gen_ai.request.model\". Each span's time is round(end - start); the percentiles are by nearest rank.",
+            "Under if __name__ == \"__main__\":, replay \"09:00\" to \"12:00\" through handle from traced, print_report it, then print one line per model, most calls first: the model (provider/model), calls N, p50 N ms, p95 N ms, p99 N ms."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: log.py, a log line for 2 am",
+          "interview": true,
+          "body": [
+            "Write def redact(text) -&gt; str: every secret replaced by [secret] and the rest kept: Darwaza's three keys wherever they appear, the token after Bearer, the value after ?key= or &amp;key=, and the value of an x-api-key or x-tara-api-key header (x-api-key: v or \"x-api-key\": \"v\").",
+            "Write def log_line(trace, req, res) -&gt; str: json.dumps of {\"trace\", \"team\", \"feature\", \"status\", \"model\" (when answered) or \"error\" (when not), \"ms\" (the root span's end - start, rounded), \"attempts\" (the number of attempt spans)}, run through redact. Never the messages. Under if __name__ == \"__main__\":, send day(tags=[\"pii\"])[0].request through handle from traced and print its log line."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Traces and spans: one request as a tree of timed steps.",
+        "Trace ids and span ids, and the W3C traceparent header that carries them to the providers.",
+        "OpenTelemetry's names for what an AI call records (gen_ai.*).",
+        "Percentiles per model, from Darwaza's own spans.",
+        "A log line: what goes in, what never goes in, and redaction."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/streaming",
+          "text": "16. Streaming through the gateway"
+        },
+        {
+          "href": "/learn/ai-gateway-python/guardrails",
+          "text": "18. Guardrails at the edge"
+        }
+      ],
+      "metaDescription": "Learn to follow one request through Darwaza step by step, tie every provider call to the request that made it, work out which model is slow from Darwaza's…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/tracing-and-logs",
+      "index": 16,
+      "number": 17
+    },
+    {
+      "slug": "guardrails",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Guardrails at the edge",
+      "eyebrow": "Build an AI gateway · Chapter 18 of 21",
+      "lead": "By the end of this chapter you can keep customers' personal data from ever reaching a provider, refuse a request that is too big before it costs a paisa, hold back an answer that should never reach a customer, and prove all of it with the providers' own numbers. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can keep customers' personal data from ever reaching a provider, refuse a request that is too big before it costs a paisa, hold back an answer that should never reach a customer, and prove all of it with the providers' own numbers. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Customers write what they write. \"You can call me on 81290 85705.\" \"My Aadhaar is 3709 5334 4639 if you need it.\" \"My email is vivek.r@example.com.\" Jawab's app passes their words on, and Darwaza passes them to whichever provider answers. After v0 replays Tuesday, <code>lab ledger</code> ends with the providers' own count:</p>\n<pre><code>personal data the providers were sent: 14 phone, 22 email, 26 aadhaar</code></pre>\n<p>Sixty-two pieces of personal data in one day, sent to three companies outside Jawab, none of which needed them to triage a ticket or draft a reply. Darwaza as it is now sends 61 (one such request was refused or answered from the cache). <strong>Anjali</strong> has promised Jawab's brands that customers' details stay with Jawab. <strong>Lakshmi</strong> has a second worry: a feature with a bug once sent a whole order history as one message, and it was billed like a novel. And <strong>Joseph</strong> has seen the worst kind of answer: right in every word, for the wrong brand.</p>\n<p>Darwaza checks nothing on the way in or on the way out. It is the one place every request passes, which makes it the right place to check.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "pii.py: find personal data",
+          "interview": false,
+          "body": [
+            "Write PII = {\"phone\", \"email\", \"aadhaar\"}, a compiled pattern (re.compile) for each: an Indian mobile number (10 digits starting 6 to 9, maybe +91 first, maybe a space or a dash after the fifth digit), an email address, and an Aadhaar number (12 digits in groups of four, the first 2 to 9, joined by spaces or dashes).",
+            "Write def mask_pii(text) -&gt; tuple[str, int]: the text with every match replaced by [phone], [email] or [aadhaar], and how many were replaced. Order ids, amounts, dates, pincodes and OTPs stay as they are."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "guard.py: mask, and stop what is too big",
+          "interview": false,
+          "body": [
+            "Write def guard_request(req) -&gt; (request or None, masked, error or None): when all the messages together are over 24,000 characters, (None, 0, {\"ok\": False, \"status\": 413, \"error\", \"kind\": \"too_large\"}); otherwise (a new request with mask_pii applied to every message except the system prompt (the request you were given stays unchanged), how many items were replaced, None).",
+            "Write async def handle(req): guard_request first; a refusal goes back as it is; otherwise await darwaza.gateway.handle(the guarded request) (import darwaza)."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "answer_check.py: look at the answer",
+          "interview": false,
+          "body": [
+            "Write def check_answer(team, text) -&gt; str | None: a reason when the text names another of Jawab's brands (a TEAMS name other than the team's own, in any case), otherwise None.",
+            "Write async def handle(req): handle from guard first; when it answered and check_answer gives a reason, return {\"ok\": False, \"status\": 502, \"error\": \"held back: \" + reason, \"kind\": \"guard\"} instead; otherwise its response as it is."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: pii_report.py, what did the providers see?",
+          "interview": true,
+          "body": [
+            "Write async def pii_sent(gateway) -&gt; dict: replay day(tags=[\"pii\"]) through the gateway with await replay(gateway, entries=..., ms_per_minute=5), and return {\"phone\", \"email\", \"aadhaar\"}: the ledger's \"pii\" counts after the replay minus before (ledger() from jawab).",
+            "Under if __name__ == \"__main__\":, print v0: N sent (P phones, E emails, A Aadhaar numbers) with pii_sent(v0) (v0 from darwaza), then the same line for Darwaza with guardrails, with pii_sent(handle), handle from answer_check."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Guardrails: rules at the gateway's edge, on the way in and out.",
+        "Finding personal data with patterns, and what a pattern must not match.",
+        "Masking: replacing it before any provider sees it, and why the system prompt is left alone.",
+        "A size limit that refuses before anything is spent.",
+        "A check on the answer before it goes back.",
+        "Measuring what reached the providers, from their own ledger."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/tracing-and-logs",
+          "text": "17. Traces, percentiles and logs"
+        },
+        {
+          "href": "/learn/ai-gateway-python/load-testing",
+          "text": "19. Load testing the gateway"
+        }
+      ],
+      "metaDescription": "Learn to keep customers' personal data from ever reaching a provider, refuse a request that is too big before it costs a paisa, hold back an answer that…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/guardrails",
+      "index": 17,
+      "number": 18
+    },
+    {
+      "slug": "load-testing",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Load testing the gateway",
+      "eyebrow": "Build an AI gateway · Chapter 19 of 21",
+      "lead": "By the end of this chapter you can load-test Darwaza the way Jawab's app will use it, over HTTP; tell an honest load test from one that hides the worst minutes; find how much traffic Darwaza can take before the SLO breaks; and check the SLO for each brand, not only for Jawab as a whole. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you can load-test Darwaza the way Jawab's app will use it, over HTTP; tell an honest load test from one that hides the worst minutes; find how much traffic Darwaza can take before the SLO breaks; and check the SLO for each brand, not only for Jawab as a whole. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every chapter so far measured Darwaza by calling its <code>handle</code> function in the same program as the replay. Jawab's app will not do that: it will send HTTP requests to Darwaza running as a service. And Tuesday is only one day. <strong>Anjali</strong> has signed two more brands for next month, and Payyoli is planning a bigger sale. Her question is simple: \"How much more can Darwaza take before customers notice?\"</p>\n<p><strong>Joseph</strong> has a second question. A friend's team load-tested their gateway with a popular tool, saw p95 under 600 ms, and went live; the first outage gave customers six-second waits the test never showed. \"I want to know our test would have caught that.\"</p>\n<p>Darwaza has no answer to either yet: it has never been tested over HTTP, never been pushed past Tuesday's traffic, and the replay's report is one number for six brands.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "over_http.py: Darwaza over HTTP",
+          "interview": false,
+          "body": [
+            "Write async def start(port) -&gt; asyncio.Server: serve gateway (from darwaza) on that port with await serve(gateway, port) from jawab, and return the server.",
+            "Under if __name__ == \"__main__\":, server = await start(8700), replay \"http://127.0.0.1:8700\" from \"10:00\" to \"12:00\" with the label \"Darwaza over HTTP\", print_report it, then close the server (server.close() and await server.wait_closed())."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "closed_loop.py: open loop, closed loop",
+          "interview": false,
+          "body": [
+            "Write async def closed_loop(handle, entries, users) -&gt; dict: users coroutines at once (asyncio.gather), each taking the next entry not yet sent, awaiting handle(entry.request) and timing it, until none are left. Return {\"requests\", \"answered\" (% ok, one decimal), \"p50\", \"p95\"} (percentile() of the times).",
+            "Under if __name__ == \"__main__\":, with v0 from darwaza: replay(v0, \"13:50\", \"14:50\") and print open loop: N requests, answered X%, p50 N ms, p95 N ms (answered is success_rate); then start_day(\"13:50\") (given), closed_loop(v0, the same entries, 2), reset_clock(), and print the same line starting closed loop:."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "capacity.py: how much can Darwaza take?",
+          "interview": false,
+          "body": [
+            "Write def meets_slo(report) -&gt; bool: success_rate at least 99.5 and p95 at most 1,000.",
+            "Under if __name__ == \"__main__\":, for ms_per_minute 25, 12, 6, 3 in turn, replay the whole day through a new create_darwaza(semantic=0.85) at that speed and print M ms a minute: R requests a second, answered X%, p95 N ms, SLO met (or missed), where R is 626 / (720 x M / 1000), rounded. Stop after the first speed that misses the SLO, then print capacity: about R requests a second (the fastest speed that met it)."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: team_report.py, does every brand get the SLO?",
+          "interview": true,
+          "body": [
+            "Write def team_report(results) -&gt; list[dict]: one row per team that has results, in the order of TEAMS: {\"team\", \"requests\", \"refused\", \"answered\" (% ok of those not refused, one decimal), \"p95\" (percentile() of their ms), \"inr\" (the sum of cost_inr, None counts 0, two decimals)}.",
+            "Under if __name__ == \"__main__\":, replay the whole day through create_darwaza(semantic=0.85) and print a line per row (TEAM N requests N refused answered X% p95 N ms ₹Y), then all of Jawab: answered X%, p95 N ms, then SLO missed by: TEAM, TEAM (under 99.5% or over 1,000 ms) or SLO met by every team."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Testing what users meet: the gateway over HTTP.",
+        "Open loop and closed loop, and coordinated omission: how a load test can hide exactly the slowness it exists to find.",
+        "Capacity: speeding up the day until the SLO breaks, and what breaks first.",
+        "The SLO per team, and why small numbers are harsh."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/guardrails",
+          "text": "18. Guardrails at the edge"
+        },
+        {
+          "href": "/learn/ai-gateway-python/capstone",
+          "text": "20. Capstone: Darwaza runs Jawab's day"
+        }
+      ],
+      "metaDescription": "Learn to load-test Darwaza the way Jawab's app will use it, over HTTP; tell an honest load test from one that hides the worst minutes; find how much traffic…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/load-testing",
+      "index": 18,
+      "number": 19
+    },
+    {
+      "slug": "capstone",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Capstone: Darwaza runs Jawab's day",
+      "eyebrow": "Build an AI gateway · Chapter 20 of 21",
+      "lead": "By the end of this chapter Darwaza is yours, whole, in four files you organised: it serves Jawab's entire Tuesday within the SLO and every brand's budget, sends no personal data anywhere, finishes every stream, and holds up on a day you have never seen. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter Darwaza is yours, whole, in four files you organised: it serves Jawab's entire Tuesday within the SLO and every brand's budget, sends no personal data anywhere, finishes every stream, and holds up on a day you have never seen. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "4 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Every chapter built one layer and measured it alone, with the rest given. Jawab is about to put Darwaza in front of every customer of six brands, and <strong>Anjali</strong>, <strong>Lakshmi</strong> and <strong>Joseph</strong> each have a line in the sand:</p>\n<ul><li><strong>Anjali</strong>: at least <strong>99.5%</strong> of customers answered (those Jawab's own rules refuse are counted apart), and never again forty minutes of nothing.</li><li><strong>Joseph</strong>: <strong>p95 at most 1,000 ms</strong>, every stream ends properly, and no answer that is wrong.</li><li><strong>Lakshmi</strong>: at most <strong>₹27.50</strong> for the day, and every brand within its own budget.</li><li>And all three: <strong>no personal data</strong> reaches a provider.</li></ul>\n<p>Layers interact. A cache in front of the guard leaks phone numbers into cache keys. A budget checked after the call cannot stop the call. A retry with no deadline turns a fast fallback into a slow one. Only the whole gateway, measured on the whole day, says whether the layers work together.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1",
+          "title": "providers.py: one shape over three APIs",
+          "interview": false,
+          "body": [
+            "Your own Darwaza, in four files, from your work in chapters 2 to 19 (no given darwaza.py). This file talks to providers: the adapters (to_nimbus, to_kestrel, to_tara, from_nimbus, from_kestrel, from_tara), ProviderError, Attempt, normalize_error, retry_after_of, provider_of, build, async call (never raises), cost_inr, estimate_tokens, worst_case_inr, ROUTES, ALIASES, route, TIMEOUT_MS, DEADLINE_MS, sse_events and stream_from, with the names and shapes of chapters 2 to 6 and 16.",
+            "The check calls each provider and compares usage and rupees with the providers' log and bill, forces a 529, two kinds of 429, a 404, a timeout and a dropped stream, and asks for routes: replies only on large models, no translation on Kestrel."
+          ]
+        },
+        {
+          "label": "Task 2",
+          "title": "resilience.py: when providers fail",
+          "interview": false,
+          "body": [
+            "Write backoff (full jitter: a random wait between 0 and min(400, 50 x 2 ** attempt), with rand as its second parameter), retry_wait (retry-after first, else backoff), RetryBudget (starts full; on_request adds ratio; try_retry), Breaker (closed, open, half-open with one probe; a good probe closes it and forgets the old failures; injectable now) and async hedge (the second call only after after_ms; the first good answer wins; the other cancelled; returns (attempt, hedged)), as in chapters 7 to 10.",
+            "The check runs each on check-made inputs and a fake clock."
+          ]
+        },
+        {
+          "label": "Task 3",
+          "title": "savings.py: spend less, share fairly",
+          "interview": false,
+          "body": [
+            "Write cache_key, cacheable, ExactCache (TTL, size cap, never a cut-off answer), async embed, cosine, SemanticCache (threshold 0.85, faq only, scoped by team, feature and system prompt; get returns (answer or None, vector, score)), TokenBucket (per_minute, capacity, injectable now; take returns (ok, retry_after_ms)), TeamLimits and Budgets (reserve, settle, level ok, tight from 80%, over), as in chapters 11 to 15.",
+            "The check uses each on check-made requests, a fake clock and real embeddings."
+          ]
+        },
+        {
+          "label": "Task 4",
+          "title": "darwaza.py: Darwaza runs Jawab's day",
+          "interview": false,
+          "body": [
+            "Write create_darwaza(**options) (every layer on unless turned off; no options is the Darwaza Jawab runs, the semantic cache on) and gateway = create_darwaza(), with async handle and an async generator stream, the guard (chapter 18) and traces (chapter 17) in this file. Under if __name__ == \"__main__\":, replay the whole day through create_darwaza() with the scenario sys.argv[1] (or \"normal\") and the label f\"Darwaza, {scenario} day\", and print_report it.",
+            "The check replays Jawab's whole day, then a stormy day you have not seen, each through a fresh create_darwaza(). At least 99.5% answered on Tuesday and 99% on the stormy day (of those not refused; an SLO is kept over a month, and a stormy day may use some of it), and on both: p95 at most 1,000 ms, 0 wrong, at most ₹27.50, every team within its daily budget, 0 personal data sent, every stream complete."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 4 tasks",
+      "learn": [
+        "Organising a gateway by concern: what talks to providers, what survives their failures, what saves money, and what composes them.",
+        "The order of the layers, and why each sits where it does.",
+        "What each layer is worth, measured by turning it off.",
+        "Testing on a day you have not seen, so you build for failures, not for Tuesday."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/load-testing",
+          "text": "19. Load testing the gateway"
+        },
+        {
+          "href": "/learn/ai-gateway-python/interview-round",
+          "text": "21. Interview round"
+        }
+      ],
+      "metaDescription": "By the end of this chapter Darwaza is yours, whole, in four files you organised: it serves Jawab's entire Tuesday within the SLO and every brand's budget…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/capstone",
+      "index": 19,
+      "number": 20
+    },
+    {
+      "slug": "interview-round",
+      "partNumber": 4,
+      "partTitle": "Run it in production",
+      "title": "Interview round",
+      "eyebrow": "Build an AI gateway · Chapter 21 of 21",
+      "lead": "By the end of this chapter you have answered five questions an interviewer for a platform or AI infrastructure role asks about gateways, each one the way this lab taught you: say what is wrong in one sentence, fix it, and prove the fix with a small measurement. A retry loop that storms, a cache key that mixes teams, a breaker that never closes, a log line with a secret, and a p95 computed wrong. <span class=\"hl\">Build it in your browser</span>: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "leadText": "By the end of this chapter you have answered five questions an interviewer for a platform or AI infrastructure role asks about gateways, each one the way this lab taught you: say what is wrong in one sentence, fix it, and prove the fix with a small measurement. A retry loop that storms, a cache key that mixes teams, a breaker that never closes, a log line with a secret, and a p95 computed wrong. Build it in your browser: a real editor and terminal, AI that explains, and tests that tell you when it works.",
+      "facts": [
+        "Part: Run it in production",
+        "5 tasks",
+        "Python",
+        "In the all labs plan"
+      ],
+      "why": "<p>Darwaza runs Jawab's day. Jawab is hiring a second platform engineer, and <strong>Farhan</strong> runs the interview the way he built Darwaza with you: \"I will not ask what a circuit breaker is. I will show you code that ran in production and hurt someone, and ask what is wrong. Then you fix it, and show me a number that says it is fixed. Ten minutes each.\"</p>\n<p>Each question is real code with a real bug, given in the file. The bugs are the ones gateways actually ship with: each looks reasonable, passes a quick test, and fails on a bad day. The ideas behind them are below, as a refresher and as what an interviewer listens for. The fixes are yours.</p>",
+      "lesson": "",
+      "tasks": [
+        {
+          "label": "Task 1 · interview question",
+          "title": "Interview: storm.py, a retry loop that storms",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. The given with_retries retries forever, every 100 ms. Fix it, keeping its name and parameters (target, req, deadline_ms=3000): at most 3 attempts in all, only for retryable errors; before each retry wait retry_wait(error, attempt) ms from darwaza (the provider's retry-after, or full jitter); and when the wait alone would end after the deadline, return the error at once.",
+            "The check makes Kestrel answer 529 to 30 requests at once and times when their retries leave, sends a 429 with a 300 ms retry-after, and a 429 whose 2,000 ms retry-after is past a 1,500 ms deadline."
+          ]
+        },
+        {
+          "label": "Task 2 · interview question",
+          "title": "Interview: cache_key.py, a cache key that mixes teams",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. The given cache_key is the feature and the last message. Fix it: a sha256 of everything that changes the answer, in a fixed order: the team, the feature, the model asked for, every message (role and content, the system prompt too), max_tokens and temperature; not the request's id.",
+            "The given main block asks kaapi's and nila's \"Do you ship outside India?\" through the given cached gateway; fixed, nila gets its own answer. The check also tries every field one at a time."
+          ]
+        },
+        {
+          "label": "Task 3 · interview question",
+          "title": "Interview: breaker.py, a breaker that never closes",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. Run python3 breaker.py: the given Breaker opens after a good probe. Fix it, keeping its name, __init__ (cooldown_ms, now) and methods: after the cooldown, one probe at a time (half-open); a probe that answers closes it and the failures that opened it no longer count; a probe that fails opens it again with a new cooldown; once closed, it opens only after min_calls recent calls with half of them failed."
+          ]
+        },
+        {
+          "label": "Task 4 · interview question",
+          "title": "Interview: log_line.py, a log line with a secret",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. The given log_attempt logs the URL and the headers. Fix it, keeping its name and parameters (target, url, headers, status, ms): one JSON line with target, path (the URL's path, without the query string), status and ms; never the headers; and none of Darwaza's keys anywhere in the line.",
+            "The check logs a call to each provider as build() makes it, a Tara URL with ?key=, and a key it has never seen."
+          ]
+        },
+        {
+          "label": "Task 5 · interview question",
+          "title": "Interview: p95.py, a p95 computed wrong",
+          "interview": true,
+          "body": [
+            "Time yourself: 10 minutes. The given old_p95 is the old dashboard's. Write def p95(results) -&gt; int: the p95 of the ms of the results not refused, sorted as numbers, by nearest rank (position ceil(0.95 x count), counting from 1), 0 when there are none; not with percentile().",
+            "Under if __name__ == \"__main__\":, replay \"10:00\" to \"11:00\" through v0 and print old p95: N ms (old_p95 of the results) then p95: N ms (yours)."
+          ]
+        }
+      ],
+      "taskHeading": "What you build: 5 tasks",
+      "learn": [
+        "How to answer a gateway question: the cause in one sentence, the smallest fix, and a measurement.",
+        "Five ideas again, at interview depth: retry storms (chapter 7), cache keys (11), the breaker's way back (9), secrets in logs (17) and percentiles (1, 17)."
+      ],
+      "pager": [
+        {
+          "href": "/learn/ai-gateway-python/capstone",
+          "text": "20. Capstone: Darwaza runs Jawab's day"
+        }
+      ],
+      "metaDescription": "By the end of this chapter you have answered five questions an interviewer for a platform or AI infrastructure role asks about gateways, each one the way…",
+      "free": false,
+      "source": "https://labs.chaicode.com/learn/ai-gateway-python/interview-round",
+      "index": 20,
+      "number": 21
+    }
+  ],
+  "scrapedAt": "2026-12-30T06:47:39.673Z"
+}
