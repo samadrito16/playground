@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpRight,
-  ArrowRight,
+  Atom,
   BookOpen,
   Check,
   ChevronDown,
@@ -21,20 +21,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import {
-  chapters,
-  key,
-  link,
-  pad,
-  read,
-  route,
-  save,
-  sections,
-  stats,
-  tasks,
-  type Progress,
-  type Stats,
-} from './lab'
+import { key, pad, useLab, type Progress, type Stats } from './lab'
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/jetbrains-mono'
@@ -45,7 +32,12 @@ const milestones = [
   { Icon: Medal, title: 'First chapter' },
   { Icon: Trophy, title: 'Lab complete' },
 ]
+function Root() {
+  const { id } = useLab()
+  return <App key={id} />
+}
 function App() {
+  const { read, save, stats, route, home, title } = useLab()
   const [current, navigate] = useState(route)
   const [search, setSearch] = useState(false)
   const [light, setLight] = useState(read('theme') === 'light')
@@ -72,8 +64,7 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    document.title =
-      (current ? current.c.title + ' · ' : '') + 'JavaScript, inside out · ChaiCode Labs'
+    document.title = (current ? current.c.title + ' · ' : '') + title + ' · ChaiCode Labs'
     if (current) save('recent', key(current.c.index, current.t))
   }, [current])
   function pass(id: string) {
@@ -94,7 +85,7 @@ function App() {
       </div>
       <header>
         <nav>
-          <a className="logo" aria-label="ChaiCode Labs overview" href="#/">
+          <a className="logo" aria-label="ChaiCode Labs overview" href={home}>
             <img src="/flask.svg" alt="" />
             <span>
               ChaiCode <b>Labs</b>
@@ -106,7 +97,7 @@ function App() {
             </button>
           ) : (
             <>
-              <a className="active navlink" href="#/">
+              <a className="active navlink" href={home}>
                 Learn
               </a>
               <a className="navlink" href={summary.resume.url}>
@@ -180,24 +171,34 @@ function Overview({
   search: () => void
   hard: boolean
 }) {
+  const { link, sections, chapters, read, tasks, title, name, id, isReact } = useLab()
   const recent = !!read('recent') || s.total > 0
   const [expanded, setExpanded] = useState(() => new Set([s.resume.chapter.section]))
   const all = expanded.size === sections.length
   return (
     <main className="home">
-      <div className="crumb">
-        <LibraryBig /> Labs <ChevronRight /> Programming languages <ChevronRight />
-        <strong>JavaScript</strong>
+      <div className="lab-switch">
+        <span>
+          <LibraryBig /> Labs
+        </span>
+        <a href="#/javascript" aria-current={!isReact ? 'page' : undefined}>
+          <span className="js">JS</span> JavaScript
+        </a>
+        <a href="#/react" aria-current={isReact ? 'page' : undefined}>
+          <Atom /> React
+        </a>
       </div>
-      <section className="hero">
+      <section className={'hero' + (isReact ? ' reactHero' : '')}>
         <div className="copy">
           <div className="meta">
-            <span className="js">JS</span> JavaScript <i /> Self-paced
+            {isReact ? <Atom className="atom" /> : <span className="js">JS</span>} {name} <i />{' '}
+            Self-paced
           </div>
-          <h1>JavaScript, inside out</h1>
+          <h1>{title}</h1>
           <p>
-            Take Tapri, a neighborhood chai stall, online. Build the menu, handle orders and run the
-            kitchen as you learn JavaScript.
+            {isReact
+              ? 'Rebuild Parda’s ticket booking app for Pune’s cinemas and stages. Start with JSX and finish with a working seat picker, checkout and ticket.'
+              : 'Take Tapri, a neighborhood chai stall, online. Build the menu, handle orders and run the kitchen as you learn JavaScript.'}
           </p>
           <div className="actions">
             <a className="primary" href={s.resume.url}>
@@ -228,7 +229,10 @@ function Overview({
           </div>
         </div>
         <div className="visual">
-          <img src="/javascript.webp" alt="Tapri chai stall at sunset" />
+          <img
+            src={'/' + id + '.webp'}
+            alt={isReact ? 'React · Parda' : 'Tapri chai stall at sunset'}
+          />
         </div>
       </section>
       <div className="homegrid">
@@ -347,7 +351,7 @@ function Overview({
       </div>
       <footer>
         Local practice edition{' '}
-        <a href="https://labs.chaicode.com/learn/javascript" target="_blank" rel="noreferrer">
+        <a href={'https://labs.chaicode.com/learn/' + id} target="_blank" rel="noreferrer">
           Original lab <ArrowUpRight />
         </a>
       </footer>
@@ -356,6 +360,7 @@ function Overview({
 }
 
 function Finder({ close, summary }: { close: () => void; summary: Stats }) {
+  const { chapters, link } = useLab()
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   useEffect(() => {
@@ -410,4 +415,4 @@ function Finder({ close, summary }: { close: () => void; summary: Stats }) {
     </dialog>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<Root />)

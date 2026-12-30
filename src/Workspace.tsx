@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { EditorView } from '@codemirror/view'
 import { javascript } from '@codemirror/lang-javascript'
@@ -20,9 +20,43 @@ import {
   Terminal,
   TriangleAlert,
 } from 'lucide-react'
-import { key, link, pad, read, save, tasks, type Chapter, type Stats, type Progress } from './lab'
+import { key, pad, useLab, type Chapter, type Stats, type Progress } from './lab'
+import * as fixtures from './sandbox/fixtures.js'
 import { run, type Result } from './runner'
 
+function PreviewInput({ preview, starter }: { preview: string; starter: string }) {
+  const input =
+    preview +
+    '\n' +
+    starter
+      .split('\n')
+      .filter((line) => line.includes("from './parda'"))
+      .join('\n')
+  return (
+    <details className="sample">
+      <summary>Preview input</summary>
+      <pre>{preview}</pre>
+      <p>
+        {preview.includes('draw(')
+          ? 'draw renders JSX. C is your default export and unit contains all your exports.'
+          : 'm renders your default component with the given props.'}{' '}
+        {preview.includes('log') && 'log prints a value below the preview.'} Use Run to restart.
+      </p>
+      {Object.entries(fixtures).map(([name, value]) => {
+        if (!new RegExp('\\b' + name + '\\b(?!\\s*:)').test(input)) return null
+        const list = Array.isArray(value)
+        const index = Number(input.match(new RegExp('\\b' + name + '\\[(\\d+)\\]'))?.[1] ?? 0)
+        return (
+          <div key={name}>
+            <b>{list ? name + '[' + index + ']' : name}</b>
+            <pre>{JSON.stringify(list ? value[index] : value, null, 2)}</pre>
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+const ReactConsole = lazy(() => import('./ReactConsole'))
 type Props = {
   c: Chapter
   t: number
@@ -33,6 +67,7 @@ type Props = {
   summary: Stats
 }
 export default function Workspace({ c, t, light, hard, done, pass, summary }: Props) {
+  const { read, save, link, tasks, home, isReact, chapters } = useLab()
   const task = c.tasks[t],
     id = key(c.index, t)
   const [code, setCode] = useState(() => read(id) ?? task.starter)
@@ -42,7 +77,8 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
   const [expression, setExpression] = useState('')
   const [lastExpression, setLastExpression] = useState('')
   const hideAnswer = task.prediction && hard && !done[id]
-  const [file, setFile] = useState('exercise.js')
+  const primary = task.filename ?? 'exercise.js'
+  const [file, setFile] = useState(primary)
   const [showLesson, setLesson] = useState(t === 0)
   const stop = useRef<() => void>(() => {})
   const terminal = useRef<HTMLDivElement>(null)
@@ -51,9 +87,11 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
   const finished = summary.finished(c)
   const extensions = useMemo(
     () => [
-      javascript(),
+      javascript({ jsx: isReact }),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': 'JavaScript editor' }),
+      EditorView.contentAttributes.of({
+        'aria-label': isReact ? 'React editor' : 'JavaScript editor',
+      }),
     ],
     [],
   )
@@ -67,7 +105,7 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
     if (busy) return
     setBusy(true)
     setOutput(null)
-    setFile('exercise.js')
+    setFile(primary)
     setLastExpression(input)
     const session = run(
       code,
@@ -88,7 +126,7 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      if (!isReact && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
         execute(true)
       }
@@ -100,7 +138,7 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
   return (
     <main className="workspace">
       <div className="worknav">
-        <a href="#/" className="back">
+        <a href={home} className="back">
           <ArrowLeft /> <span>Lab overview</span>
         </a>
         <div className="worktitle">
@@ -163,10 +201,11 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
               {task.name} {done[id] && <CircleCheck className="green" />}
             </h3>
             <p className="instructions">{task.instructions}</p>
+            {task.preview && <PreviewInput preview={task.preview} starter={task.starter} />}
             <details className="sample">
               <summary>Test case</summary>
               <pre>{task.sample}</pre>
-              {!hideAnswer && (
+              {!hideAnswer && !isReact && (
                 <>
                   <b>Expected result</b>
                   <pre>{task.expected}</pre>
@@ -205,11 +244,11 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
             )}
           </div>
         </section>
-        <section className="right pane">
+        <section className={isReact ? 'right pane reactPane' : 'right pane'}>
           <div className="tabbar">
-            {['exercise.js', ...Object.keys(task.modules ?? {})].map((f) => (
+            {[primary, ...Object.keys(task.modules ?? {})].map((f) => (
               <button className={file === f ? 'selected' : ''} onClick={() => setFile(f)} key={f}>
-                <span className="js">JS</span>
+                {isReact ? <span className="atom">⚛</span> : <span className="js">JS</span>}
                 {f}
               </button>
             ))}
@@ -218,7 +257,7 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
               className="icon"
               aria-label="Reset code"
               title="Reset to starter"
-              disabled={busy || file !== 'exercise.js'}
+              disabled={busy || file !== primary}
               onClick={() => {
                 if (confirm('Replace this draft with the starter code?')) edit(task.starter)
               }}
@@ -229,13 +268,13 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
           <div className="editor">
             <CodeMirror
               key={file}
-              value={file === 'exercise.js' ? code : task.modules?.[file]}
-              readOnly={busy || file !== 'exercise.js'}
+              value={file === primary ? code : task.modules?.[file]}
+              readOnly={busy || file !== primary}
               theme={light ? 'light' : oneDark}
               extensions={extensions}
               height="100%"
               onChange={(value) => {
-                if (file === 'exercise.js') edit(value)
+                if (file === primary) edit(value)
               }}
               basicSetup={{
                 foldGutter: false,
@@ -245,123 +284,142 @@ export default function Workspace({ c, t, light, hard, done, pass, summary }: Pr
               }}
             />
           </div>
-          <div className="controls">
-            <span>
-              <Terminal /> Console
-            </span>
-            <div className="stretch" />
-            {busy ? (
-              <button className="secondary" onClick={() => stop.current()}>
-                <Square /> Stop
-              </button>
-            ) : (
-              <>
-                <button className="secondary" onClick={() => execute(false)}>
-                  <Play /> Run
-                </button>
-                <button
-                  className="primary"
-                  onClick={() => execute(true)}
-                  title="Check code (⌘ Enter)"
-                >
-                  <Check /> Check
-                </button>
-              </>
-            )}
-          </div>
-          <div className="consoleBody">
-            <div className="terminal" ref={terminal} role="status">
-              {busy ? (
-                'Running…'
-              ) : !output ? (
-                <p>Run the test case to see output here. Use Check to save a pass.</p>
-              ) : (
-                <>
-                  {lastExpression && <pre className="accent">&gt; {lastExpression}</pre>}
-                  {output.error ? (
-                    <strong className="red">
-                      <TriangleAlert /> {output.error}
-                    </strong>
-                  ) : (
-                    output.checked && (
-                      <strong className={success ? 'green' : 'red'}>
-                        {success ? (
-                          <>
-                            <CircleCheck />{' '}
-                            {!summary.next
-                              ? 'All 51 chapters complete!'
-                              : finished
-                                ? 'Chapter complete!'
-                                : 'Task passed'}
-                          </>
-                        ) : (
-                          <>
-                            <TriangleAlert /> Check failed
-                          </>
-                        )}
-                      </strong>
-                    )
-                  )}
-                  {output.logs.map(([method, line], i) => (
-                    <pre
-                      key={i}
-                      className={method === 'error' ? 'red' : method === 'warn' ? 'accent' : ''}
+          {isReact ? (
+            <Suspense fallback={<p className="loading">Loading React…</p>}>
+              <ReactConsole
+                code={code}
+                task={task}
+                onPass={() => pass(id)}
+                next={next?.url ?? home}
+                nextText={
+                  !next ? 'Review progress' : next.chapter === c ? 'Next task' : 'Next chapter'
+                }
+                complete={!summary.next}
+                finished={finished}
+                setBusy={setBusy}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <div className="controls">
+                <span>
+                  <Terminal /> Console
+                </span>
+                <div className="stretch" />
+                {busy ? (
+                  <button className="secondary" onClick={() => stop.current()}>
+                    <Square /> Stop
+                  </button>
+                ) : (
+                  <>
+                    <button className="secondary" onClick={() => execute(false)}>
+                      <Play /> Run
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() => execute(true)}
+                      title="Check code (⌘ Enter)"
                     >
-                      {line}
-                    </pre>
-                  ))}
-                  {!output.error && (!success || !output.checked) && (
+                      <Check /> Check
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="consoleBody">
+                <div className="terminal" ref={terminal} role="status">
+                  {busy ? (
+                    'Running…'
+                  ) : !output ? (
+                    <p>Run the test case to see output here. Use Check to save a pass.</p>
+                  ) : (
                     <>
-                      <pre>Result {output.value}</pre>
-                      {output.checked && !hideAnswer && task.expected !== output.value && (
-                        <pre className="green">Expected {task.expected}</pre>
+                      {lastExpression && <pre className="accent">&gt; {lastExpression}</pre>}
+                      {output.error ? (
+                        <strong className="red">
+                          <TriangleAlert /> {output.error}
+                        </strong>
+                      ) : (
+                        output.checked && (
+                          <strong className={success ? 'green' : 'red'}>
+                            {success ? (
+                              <>
+                                <CircleCheck />{' '}
+                                {!summary.next
+                                  ? 'All ' + chapters.length + ' chapters complete!'
+                                  : finished
+                                    ? 'Chapter complete!'
+                                    : 'Task passed'}
+                              </>
+                            ) : (
+                              <>
+                                <TriangleAlert /> Check failed
+                              </>
+                            )}
+                          </strong>
+                        )
                       )}
-                      {output.checked && task.calls && task.calls !== output.calls && (
+                      {output.logs.map(([method, line], i) => (
+                        <pre
+                          key={i}
+                          className={method === 'error' ? 'red' : method === 'warn' ? 'accent' : ''}
+                        >
+                          {line}
+                        </pre>
+                      ))}
+                      {!output.error && (!success || !output.checked) && (
                         <>
-                          <pre>Calls {output.calls}</pre>
-                          <pre className="green">Expected calls {task.calls}</pre>
+                          <pre>Result {output.value}</pre>
+                          {output.checked && !hideAnswer && task.expected !== output.value && (
+                            <pre className="green">Expected {task.expected}</pre>
+                          )}
+                          {output.checked && task.calls && task.calls !== output.calls && (
+                            <>
+                              <pre>Calls {output.calls}</pre>
+                              <pre className="green">Expected calls {task.calls}</pre>
+                            </>
+                          )}
                         </>
+                      )}
+                      {success && (
+                        <a className="advance" href={next?.url ?? home}>
+                          {!next
+                            ? 'Review progress'
+                            : next.chapter === c
+                              ? 'Next task'
+                              : 'Next chapter'}{' '}
+                          <ArrowRight />
+                        </a>
                       )}
                     </>
                   )}
-                  {success && (
-                    <a className="advance" href={next?.url ?? '#/'}>
-                      {!next
-                        ? 'Review progress'
-                        : next.chapter === c
-                          ? 'Next task'
-                          : 'Next chapter'}{' '}
-                      <ArrowRight />
-                    </a>
-                  )}
-                </>
-              )}
-            </div>
-            <form
-              className="repl"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (expression.trim()) execute(false, expression.trim())
-              }}
-            >
-              <ChevronRight />
-              <input
-                value={expression}
-                onChange={(e) => setExpression(e.target.value)}
-                placeholder="Try an expression with your code…"
-                aria-label="Evaluate expression"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <button
-                disabled={busy || !expression.trim()}
-                title="Evaluate expression"
-                aria-label="Evaluate"
-              >
-                <ArrowRight />
-              </button>
-            </form>
-          </div>
+                </div>
+                <form
+                  className="repl"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (expression.trim()) execute(false, expression.trim())
+                  }}
+                >
+                  <ChevronRight />
+                  <input
+                    value={expression}
+                    onChange={(e) => setExpression(e.target.value)}
+                    placeholder="Try an expression with your code…"
+                    aria-label="Evaluate expression"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <button
+                    disabled={busy || !expression.trim()}
+                    title="Evaluate expression"
+                    aria-label="Evaluate"
+                  >
+                    <ArrowRight />
+                  </button>
+                </form>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </main>
